@@ -43,7 +43,9 @@ ears.
 - [ ] **NVDA.** The verdict is read when a check ends; headings make sense (h2 sections, h3 groups, h4 files); each
       status is read as a word; the role menus are named for their file.
 - [ ] **Windows high contrast.** Every state still shows.
-- [ ] **ACX Audio Lab (2.05)**: [docs/audio-lab-comparison.md](docs/audio-lab-comparison.md).
+- [x] **ACX Audio Lab, one real file (Recording E)**: every value matches (2026-11-27).
+- [ ] **ACX Audio Lab, the comparison set (2.05)**: `narrate-proto comparison-set` into an empty folder, upload the
+      eleven MP3s, and bring back Audio Lab's report; [docs/audio-lab-comparison.md](docs/audio-lab-comparison.md).
 - [ ] **Clean install and offline (2.06)**: [docs/clean-install-test.md](docs/clean-install-test.md).
 
 ## The owner's narration (labels as in docs/phase-02b-real-narration.md; the key is private)

@@ -114,13 +114,15 @@ pub fn measure_file_with(path: &Path, ov: &FileOverride, cancelled: &dyn Fn() ->
 
 // ---- Formatting -------------------------------------------------------------------------------------------------
 
+/// A duration to the hundredth of a second, as ACX Audio Lab shows run times ("14:14.49", "2:00:00.00").
 pub fn format_duration(s: f64) -> String {
-    if s < 60.0 {
+    if (s * 100.0).round() < 6000.0 {
         return format!("{s:.2} s");
     }
-    let total = s.round() as u64;
-    let (h, m, sec) = (total / 3600, total / 60 % 60, total % 60);
-    if h > 0 { format!("{h}:{m:02}:{sec:02}") } else { format!("{m}:{sec:02}") }
+    let total = (s * 100.0).round() as u64;
+    let (cs, secs) = (total % 100, total / 100);
+    let (h, m, sec) = (secs / 3600, secs / 60 % 60, secs % 60);
+    if h > 0 { format!("{h}:{m:02}:{sec:02}.{cs:02}") } else { format!("{m}:{sec:02}.{cs:02}") }
 }
 
 fn clock(s: f64) -> String {
@@ -782,6 +784,14 @@ mod tests {
         let mut v = vec!["Chapter 10.mp3", "Chapter 2.mp3", "chapter 1.mp3", "Chapter 02b.mp3"];
         v.sort_by(|a, b| natural_cmp(a, b));
         assert_eq!(v, vec!["chapter 1.mp3", "Chapter 2.mp3", "Chapter 02b.mp3", "Chapter 10.mp3"]);
+    }
+
+    #[test]
+    fn durations_show_hundredths_like_audio_lab() {
+        assert_eq!(format_duration(854.49), "14:14.49");
+        assert_eq!(format_duration(7200.0), "2:00:00.00");
+        assert_eq!(format_duration(59.999), "1:00.00");
+        assert_eq!(format_duration(119.996), "2:00.00");
     }
 
     #[test]

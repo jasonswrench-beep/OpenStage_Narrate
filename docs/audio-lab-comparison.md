@@ -1,6 +1,6 @@
 # Comparing with ACX Audio Lab (checklist 2.05)
 
-**State: prepared, not run.** It needs a person signed in to ACX. Audio Lab is ACX's own checker; the point is to
+**State: started.** One real file compared (below); the comparison set is still to be run. It needs a person signed in to ACX. Audio Lab is ACX's own checker; the point is to
 log every difference between its readings and ours on the same files, investigate each, and publish the ones that
 stay. ACX's own help page says Audio Lab checks RMS, peak, bit rate and method, sample rate, mixed channels,
 duplicates and spacing, and **not** the noise floor or editing errors.
@@ -42,3 +42,28 @@ the passing side, because LAME lowered it by about 0.27 dB.
    fixed (a new measurement version) or written up in [checker-preview.md](checker-preview.md) as a known limit.
 
 Record the date, the Audio Lab page used and anything it says about its version.
+
+## Results
+
+### 2026-11-27: Recording E (the owner's narration; see phase-02b-real-narration.md)
+
+A 14-minute mono 192 kbps MP3, run through Audio Lab by the owner and through OpenStage Narrate
+(narrate-measure-2, profile 2026.11.27). Audio Lab's report gives one decimal for levels.
+
+| | Audio Lab | OpenStage Narrate (unrounded) | Agree |
+|---|---|---|---|
+| Run time | 0:14:14.49 | 854.49 s | Yes, to the hundredth |
+| RMS | −24.0 dB | −24.0027 dB | Yes |
+| Peak | −3.5 dB | −3.5239 dBFS | Yes |
+| Bit rate | 192, VBR: N | 192 kbps CBR | Yes |
+| Sample rate | 44.1 kHz | 44,100 Hz | Yes |
+| Beginning/ending silence | not flagged | head 1.53 s, tail 1.28 s: pass | Yes |
+| MP3-as-WAV file type | PASS | MP3 by its contents: pass | Yes |
+| Noise floor | not reported | −72.05 dB RMS: pass | Audio Lab does not check it |
+
+Every value Audio Lab reports matches ours. Both put the RMS outside the −23 to −18 dB range. What this does not
+show: because Audio Lab rounds to 0.1 dB, it confirms our levels only to within ±0.05 dB, and a file this far from
+every limit cannot show how the two checkers decide right at one. That is what the comparison set is for.
+
+Change made from this comparison: reports now give durations to the hundredth of a second, as Audio Lab gives run
+times ("14:14.49" rather than "14:14"), so the two can be compared directly.
