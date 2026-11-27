@@ -193,39 +193,76 @@ fn read_layout(file: &mut File) -> Result<Layout, WavError> {
     }
 }
 
-/// Reads a WAV file by its contents, whatever its name. A file cut short is read as far as it goes, with an issue.
+/// Reads a WAV's audio a piece at a time, so a two-hour chapter never has to be held in memory. Opening it judges
+/// the header against the file's real length and records any issue; reading then returns whole frames only.
+pub struct WavReader {
+    file: File,
+    pub format: WavFormat,
+    pub data_offset: u64,
+    /// Bytes of audio that will be read (whole frames only).
+    pub data_bytes: u64,
+    pub issues: Vec<WavIssue>,
+    remaining: u64,
+    raw: Vec<u8>,
+}
+
+impl WavReader {
+    pub fn open(path: &Path) -> Result<Self, WavError> {
+        let mut file = File::open(path)?;
+        let layout = read_layout(&mut file)?;
+        let file_len = file.metadata()?.len();
+        let available = file_len.saturating_sub(layout.data_offset);
+        let mut issues = Vec::new();
+
+        // A header written before recording started holds 0 (or the 0xFFFFFFFF placeholder some recorders use).
+        let unset = layout.data_header_bytes == 0 || layout.data_header_bytes == 0xFFFF_FFFF;
+        let mut bytes = if unset && available > 0 {
+            issues.push(WavIssue::HeaderSizeUnset { available_bytes: available });
+            available
+        } else if layout.data_header_bytes > available {
+            issues.push(WavIssue::DataShorterThanHeader { header_bytes: layout.data_header_bytes, available_bytes: available });
+            available
+        } else {
+            layout.data_header_bytes
+        };
+        let align = layout.format.block_align() as u64;
+        if bytes % align != 0 {
+            issues.push(WavIssue::PartialFrame { extra_bytes: bytes % align });
+            bytes -= bytes % align;
+        }
+        if layout.riff_size != file_len - 8 && issues.is_empty() {
+            issues.push(WavIssue::RiffSizeMismatch { header: layout.riff_size, actual: file_len - 8 });
+        }
+        file.seek(SeekFrom::Start(layout.data_offset))?;
+        Ok(Self { file, format: layout.format, data_offset: layout.data_offset, data_bytes: bytes, issues, remaining: bytes, raw: Vec::new() })
+    }
+
+    pub fn frames(&self) -> u64 {
+        self.data_bytes / self.format.block_align() as u64
+    }
+
+    /// Appends up to `max_frames` frames of interleaved samples to `out`; returns the frames read (0 at the end).
+    pub fn read_frames(&mut self, max_frames: usize, out: &mut Vec<f32>) -> io::Result<usize> {
+        let align = self.format.block_align() as u64;
+        let want = (max_frames as u64 * align).min(self.remaining);
+        if want == 0 {
+            return Ok(0);
+        }
+        self.raw.resize(want as usize, 0);
+        self.file.read_exact(&mut self.raw)?;
+        self.remaining -= want;
+        out.extend(decode_samples(&self.raw, self.format));
+        Ok((want / align) as usize)
+    }
+}
+
+/// Reads a whole WAV file by its contents, whatever its name. A file cut short is read as far as it goes, with an
+/// issue. For long files use `WavReader`.
 pub fn read(path: &Path) -> Result<WavFile, WavError> {
-    let mut file = File::open(path)?;
-    let layout = read_layout(&mut file)?;
-    let file_len = file.metadata()?.len();
-    let available = file_len.saturating_sub(layout.data_offset);
-    let mut issues = Vec::new();
-
-    // A header written before recording started holds 0 (or the 0xFFFFFFFF placeholder some recorders use).
-    let unset = layout.data_header_bytes == 0 || layout.data_header_bytes == 0xFFFF_FFFF;
-    let mut bytes = if unset && available > 0 {
-        issues.push(WavIssue::HeaderSizeUnset { available_bytes: available });
-        available
-    } else if layout.data_header_bytes > available {
-        issues.push(WavIssue::DataShorterThanHeader { header_bytes: layout.data_header_bytes, available_bytes: available });
-        available
-    } else {
-        layout.data_header_bytes
-    };
-    let align = layout.format.block_align() as u64;
-    if bytes % align != 0 {
-        issues.push(WavIssue::PartialFrame { extra_bytes: bytes % align });
-        bytes -= bytes % align;
-    }
-    if layout.riff_size != file_len - 8 && issues.is_empty() {
-        issues.push(WavIssue::RiffSizeMismatch { header: layout.riff_size, actual: file_len - 8 });
-    }
-
-    let mut raw = vec![0u8; bytes as usize];
-    file.seek(SeekFrom::Start(layout.data_offset))?;
-    file.read_exact(&mut raw)?;
-    let samples = decode_samples(&raw, layout.format);
-    Ok(WavFile { format: layout.format, data_offset: layout.data_offset, data_bytes: bytes, samples, issues })
+    let mut r = WavReader::open(path)?;
+    let mut samples = Vec::with_capacity((r.data_bytes / r.format.bytes_per_sample() as u64) as usize);
+    while r.read_frames(1 << 16, &mut samples)? > 0 {}
+    Ok(WavFile { format: r.format, data_offset: r.data_offset, data_bytes: r.data_bytes, samples, issues: r.issues })
 }
 
 fn decode_samples(raw: &[u8], f: WavFormat) -> Vec<f32> {

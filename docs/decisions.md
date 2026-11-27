@@ -45,11 +45,11 @@ The options:
 
 Recommendation: option 1. The owner decides before phase 07.
 
-## D4. Measurement convention (working until checklist 1.03)
+## D4. Measurement convention (fixed in 1.03 as narrate-measure-1; to be calibrated in 2.05)
 
 Decibels relative to full scale, where samples all at ±1.0 measure 0 dB, so a full-scale sine is −3.01 dB RMS
 (the convention ACX's published figures follow). RMS over all samples of all channels; sample peak, not true peak.
-Decisions use unrounded values. Written down in `core/src/measure.rs`; 1.03 confirms it against ACX Audio Lab.
+Decisions use unrounded values, with a 0.0001 dB tolerance at limits. The full method is `docs/measurement.md`; checklist 2.05 compares it with ACX Audio Lab.
 
 ## D5. Naming other products (working, 2026-11-27)
 
@@ -65,3 +65,15 @@ the take at the rate the device delivered (an immutable original) and converts t
 high-quality resampler (rubato's FFT resampler) when the take enters the timeline. Measured in the prototype: a 48 kHz
 tone converted to 44.1 kHz kept its level to within 0.001 dB and its length to the sample. Exclusive-mode WASAPI at
 44.1 kHz is not needed for release 2 and is not planned.
+
+## D7. The checker's engine has no encoder (working, 2026-11-27)
+
+`narrate-core` reads and decodes MP3 but cannot write it, so the checker preview (release 1) ships with no LGPL
+code at all. The MP3 golden tests that need real encoded files live in `prototype/`, which uses LAME and is never
+shipped. Phase 07 adds encoding as decision D3 settles.
+
+## D8. ACX's room-tone wording (decided by the source, 2026-11-27)
+
+ACX's requirements page, read on 2026-11-27, recommends 1 to 5 seconds of room tone at the start and end of each
+file and allows no more than 5. Under 1 second is a warning; over 5 seconds a failure when the boundary is trusted,
+and review required when it is not.

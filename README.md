@@ -21,21 +21,23 @@ the Apache License 2.0.
 
 ## Where this stands
 
-**Phase 00, foundation and risk prototypes.** There is no checker or recorder yet. What exists:
+**Phase 01 done: the ACX checking engine.** It checks finished WAV and MP3 files against ACX's published
+requirements, from the command line, with no window yet. Phase 02 puts it in the window as the checker preview.
 
 | Part | What it is | State |
 |---|---|---|
-| `core/` | The engine (Rust): WAV reading that copes with damaged files, a WAV writer that survives a crash, recovery, MP3 frame reading and decoding, level measurements, generated test audio | 14 tests pass |
-| `prototype/` | Command-line prototypes (Rust): list devices, record, play, recover, convert sample rate, inspect, MP3 round trip | Run on Windows with generated audio; **not yet with a real microphone** |
+| `core/` | The engine (Rust): reads WAV and MP3 by their contents, measures levels, peaks, room tone, noise floor and spacing in one pass, applies the versioned ACX profile, and reports. `narrate-check` is its command line | 53 tests pass, including golden files at every ACX limit |
+| `prototype/` | Phase 00's command-line prototypes, and the MP3 golden tests | Run on Windows with generated audio; **not yet with a real microphone** |
 | `app/` | The window (Tauri, TypeScript): a start page that proves the program starts and its engine runs | Built and run on Windows |
-| `fixtures/benchmark/` | The benchmark script in Markdown, Word and EPUB | Ready |
-| `docs/` | Release boundaries, decisions, setup, fixtures, the benchmark, and Phase 00's evidence | |
+| `docs/` | [checks.md](docs/checks.md) (every rule, generated from the profile), [measurement.md](docs/measurement.md), decisions, setup, fixtures, the benchmark, and each phase's evidence | |
 
-[docs/phase-00-evidence.md](docs/phase-00-evidence.md) says exactly what was tried and what is still to do;
-[TESTING-TODO.md](TESTING-TODO.md) lists what needs a person and a microphone.
+What the checks have **not** met yet: real narration (every test file is generated) and ACX Audio Lab's own readings
+of the same files. [docs/phase-01-evidence.md](docs/phase-01-evidence.md) has the detail.
 
 ## Using it
 
+- `CHECK FILES.bat`: drag a folder of finished chapters (or single files) onto it to check them against ACX's
+  requirements. Nothing is changed or uploaded.
 - `OPEN NARRATE.bat`: builds the program the first time, then opens it.
 - `RUN TESTS.bat`: runs every automated test and keeps a copy of the results in `test-results\`.
 - `TEST MY MICROPHONE.bat`: records 10 seconds from a microphone you choose and plays it back.

@@ -16,14 +16,17 @@ pub enum Segment {
     Silence { seconds: f64 },
     /// A sine tone. RMS is in dB as `measure` defines it, so the peak is RMS + 3.0103 dB.
     Sine { seconds: f64, hz: f64, rms_db: f64 },
-    /// Steady noise from a fixed seed, uniform in amplitude, at this RMS.
+    /// Steady noise from a fixed seed, uniform in amplitude, scaled so the segment's RMS is exactly this.
     Noise { seconds: f64, rms_db: f64, seed: u64 },
+    /// A single sample at this level (positive), for exact peak tests.
+    Impulse { peak_db: f64 },
 }
 
 impl Segment {
     fn seconds(&self) -> f64 {
         match *self {
             Segment::Silence { seconds } | Segment::Sine { seconds, .. } | Segment::Noise { seconds, .. } => seconds,
+            Segment::Impulse { .. } => 0.0,
         }
     }
 }
@@ -65,7 +68,10 @@ impl Rng {
 
 impl Fixture {
     fn segment_frames(&self, s: &Segment) -> u64 {
-        (s.seconds() * self.format.sample_rate as f64).round() as u64
+        match s {
+            Segment::Impulse { .. } => 1,
+            _ => (s.seconds() * self.format.sample_rate as f64).round() as u64,
+        }
     }
 
     /// Renders the fixture's samples (interleaved; every channel the same).
@@ -74,20 +80,23 @@ impl Fixture {
         let ch = self.format.channels as usize;
         let mut out = Vec::new();
         for seg in &self.segments {
-            let n = self.segment_frames(seg);
-            let mut rng = match *seg {
-                Segment::Noise { seed, .. } => Rng(seed.max(1)),
-                _ => Rng(1),
+            let n = self.segment_frames(seg) as usize;
+            let mono: Vec<f64> = match *seg {
+                Segment::Silence { .. } => vec![0.0; n],
+                Segment::Sine { hz, rms_db, .. } => (0..n)
+                    .map(|i| db_to_linear(rms_db) * std::f64::consts::SQRT_2 * (std::f64::consts::TAU * hz * i as f64 / sr).sin())
+                    .collect(),
+                Segment::Noise { rms_db, seed, .. } => {
+                    let mut rng = Rng(seed.max(1));
+                    let raw: Vec<f64> = (0..n).map(|_| rng.next_f64()).collect();
+                    // Scale so this segment's RMS is exactly the one asked for.
+                    let ms = raw.iter().map(|x| x * x).sum::<f64>() / n.max(1) as f64;
+                    let k = if ms > 0.0 { db_to_linear(rms_db) / ms.sqrt() } else { 0.0 };
+                    raw.into_iter().map(|x| x * k).collect()
+                }
+                Segment::Impulse { peak_db } => vec![db_to_linear(peak_db)],
             };
-            for i in 0..n {
-                let x = match *seg {
-                    Segment::Silence { .. } => 0.0,
-                    Segment::Sine { hz, rms_db, .. } => {
-                        db_to_linear(rms_db) * std::f64::consts::SQRT_2 * (std::f64::consts::TAU * hz * i as f64 / sr).sin()
-                    }
-                    // Uniform noise on [-a, a] has RMS a/√3.
-                    Segment::Noise { rms_db, .. } => db_to_linear(rms_db) * 3f64.sqrt() * rng.next_f64(),
-                };
+            for x in mono {
                 for _ in 0..ch {
                     out.push(x as f32);
                 }
@@ -96,8 +105,8 @@ impl Fixture {
         out
     }
 
-    /// The values a measurement must find, from the description alone. For noise the RMS and peak are the
-    /// distribution's (exact only in the long run), and its peak is the bound √3 × RMS; tests allow for that.
+    /// The values a measurement must find, from the description alone. Noise is scaled to its exact RMS; its peak
+    /// is only bounded (about √3 × RMS), so tests do not hold noise peaks to it.
     pub fn expected(&self) -> Expected {
         let mut frames = 0u64;
         let mut energy = 0.0f64;
@@ -114,6 +123,10 @@ impl Fixture {
                 Segment::Noise { rms_db, .. } => {
                     energy += db_to_linear(rms_db).powi(2) * n as f64;
                     peak = peak.max(db_to_linear(rms_db) * 3f64.sqrt());
+                }
+                Segment::Impulse { peak_db } => {
+                    energy += db_to_linear(peak_db).powi(2);
+                    peak = peak.max(db_to_linear(peak_db));
                 }
             }
         }
@@ -266,8 +279,8 @@ mod tests {
             large: false,
         };
         let s = f.render();
-        assert!((measure::rms_db(&s) + 65.0).abs() < 0.05);
-        assert!(measure::sample_peak_db(&s) <= f.expected().sample_peak_db + 1e-6);
+        assert!((measure::rms_db(&s) + 65.0).abs() < 1e-4, "scaled to the exact RMS");
+        assert!(measure::sample_peak_db(&s) <= f.expected().sample_peak_db + 0.1);
     }
 
     #[test]

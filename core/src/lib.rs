@@ -1,9 +1,16 @@
 //! OpenStage Narrate's engine. Everything that reads, writes or measures audio lives here, so the checker, the
 //! recorder and the export use one implementation, and all of it can be tested without a window.
 
+pub mod analysis;
+pub mod check;
 pub mod fixtures;
+pub mod intake;
 pub mod measure;
 pub mod mp3;
+pub mod profile;
+pub mod report;
+pub mod roomtone;
+pub mod spacing;
 pub mod wav;
 
 #[cfg(test)]

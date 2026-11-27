@@ -20,3 +20,13 @@ ears.
       first, into `fixtures/speech/` (kept out of the repository).
 - [ ] **Fresh-clone build (0.02 gate).** On a second computer, or after the first push, clone and double-click
       `OPEN NARRATE.bat`.
+
+## Phase 01 (the checking engine)
+
+- [ ] **Real finished chapters.** Drag a folder of a real audiobook's finished MP3s onto `CHECK FILES.bat`. For each
+      finding, listen at the place it gives: is the problem real? Is anything you can hear missing from the report?
+      Note especially the noise floor's chosen region and the head and tail times.
+- [ ] **A real voice's edges.** On a few chapters with soft first words, breaths before the first word, or a page
+      turn in the room tone, compare the head and tail times with where you hear the reading start and end.
+- [ ] **ACX Audio Lab (2.05, but worth starting now).** Upload the same files to Audio Lab and write down its RMS,
+      peak and spacing beside ours (`--json` gives the unrounded values). Any difference over 0.1 dB is a finding.

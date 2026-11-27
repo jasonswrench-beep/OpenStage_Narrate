@@ -176,7 +176,7 @@ pub fn scan(data: &[u8]) -> Mp3Scan {
                 unsynced += 1;
                 continue;
             }
-        } else if !first.unwrap().same_stream(&h) {
+        } else if first.is_some_and(|f0| !f0.same_stream(&h)) {
             pos += 1;
             unsynced += 1;
             continue;
@@ -256,8 +256,20 @@ impl Decoded {
     }
 }
 
-/// Decodes an MP3 file to PCM with Symphonia.
-pub fn decode(path: &Path, gapless: bool) -> Result<Decoded, String> {
+/// What a streaming decode found, apart from the samples it handed over.
+#[derive(Debug, Clone, Default, serde::Serialize)]
+pub struct DecodeStats {
+    pub sample_rate: u32,
+    pub channels: u16,
+    pub frames: u64,
+    /// Packets the decoder could not decode and skipped.
+    pub decode_errors: u64,
+}
+
+/// Decodes an MP3 file with Symphonia, handing each block of interleaved samples to `sink` as it is decoded, so a
+/// long file is never held in memory. With `gapless`, the encoder's delay and padding recorded in a LAME tag are
+/// removed, so the samples are the audio the listener hears.
+pub fn decode_with(path: &Path, gapless: bool, mut sink: impl FnMut(u32, u16, &[f32])) -> Result<DecodeStats, String> {
     use symphonia::core::audio::SampleBuffer;
     use symphonia::core::codecs::DecoderOptions;
     use symphonia::core::errors::Error;
@@ -281,7 +293,8 @@ pub fn decode(path: &Path, gapless: bool) -> Result<Decoded, String> {
         .make(&track.codec_params, &DecoderOptions::default())
         .map_err(|e| format!("no decoder for this audio: {e}"))?;
 
-    let mut out = Decoded { sample_rate: 0, channels: 0, samples: Vec::new(), decode_errors: 0 };
+    let mut stats = DecodeStats::default();
+    let mut sb: Option<SampleBuffer<f32>> = None;
     loop {
         let packet = match format.next_packet() {
             Ok(p) => p,
@@ -295,17 +308,29 @@ pub fn decode(path: &Path, gapless: bool) -> Result<Decoded, String> {
         match decoder.decode(&packet) {
             Ok(buf) => {
                 let spec = *buf.spec();
-                out.sample_rate = spec.rate;
-                out.channels = spec.channels.count() as u16;
-                let mut sb = SampleBuffer::<f32>::new(buf.capacity() as u64, spec);
-                sb.copy_interleaved_ref(buf);
-                out.samples.extend_from_slice(sb.samples());
+                stats.sample_rate = spec.rate;
+                stats.channels = spec.channels.count() as u16;
+                if sb.as_ref().is_none_or(|b| b.capacity() < buf.capacity() * spec.channels.count()) {
+                    sb = Some(SampleBuffer::<f32>::new(buf.capacity() as u64, spec));
+                }
+                let b = sb.as_mut().unwrap();
+                b.copy_interleaved_ref(buf);
+                let samples = b.samples();
+                stats.frames += (samples.len() / spec.channels.count().max(1)) as u64;
+                sink(spec.rate, stats.channels, samples);
             }
-            Err(Error::DecodeError(_)) => out.decode_errors += 1,
+            Err(Error::DecodeError(_)) => stats.decode_errors += 1,
             Err(e) => return Err(format!("decoding failed: {e}")),
         }
     }
-    Ok(out)
+    Ok(stats)
+}
+
+/// Decodes a whole MP3 file into memory. For long files use `decode_with`.
+pub fn decode(path: &Path, gapless: bool) -> Result<Decoded, String> {
+    let mut samples = Vec::new();
+    let stats = decode_with(path, gapless, |_, _, s| samples.extend_from_slice(s))?;
+    Ok(Decoded { sample_rate: stats.sample_rate, channels: stats.channels, samples, decode_errors: stats.decode_errors })
 }
 
 #[cfg(test)]

@@ -1,0 +1,29 @@
+Not ready: some checks failed
+5 failed, 4 need review, 0 warnings, 75 passed, 4 not applicable
+Profile: ACX (Audible) 2026.11.27. Measurement: narrate-measure-1. Checked as files to upload.
+
+Chapter 01 cbr192.mp3  (MP3, 44100 Hz, mono, 9.50 s)
+  Every machine check passed.
+
+Chapter 02 cbr128.mp3  (MP3, 44100 Hz, mono, 9.50 s)
+  Fail: 192 kbps or higher, constant bit rate. Found 128 kbps CBR; expected at least 192 kbps. Export again as constant bit rate (CBR) at 192 kbps or higher. Variable (VBR) and average (ABR) bit rates are not accepted.
+
+Chapter 03 vbr.mp3  (MP3, 44100 Hz, mono, 9.50 s)
+  Fail: 192 kbps or higher, constant bit rate. Found variable bit rate, 32 to 224 kbps; expected at least 192 kbps. (the file's Xing tag was also read) Export again as constant bit rate (CBR) at 192 kbps or higher. Variable (VBR) and average (ABR) bit rates are not accepted.
+
+Chapter 04 48k.mp3  (MP3, 48000 Hz, mono, 9.50 s)
+  Fail: Sample rate 44.1 kHz. Found 48000 Hz; expected 44100 Hz. Export again at 44.1 kHz (44100 Hz).
+
+Chapter 05 stereo.mp3  (MP3, 44100 Hz, stereo, 9.50 s)
+  Every machine check passed.
+
+Chapter 06 cut.mp3  (MP3, 44100 Hz, mono, 9.48 s)
+  Fail: Complete and undamaged. Found its last MP3 frame is cut off. Required: The file must be complete: no cut-off end, no damaged frames, nothing the decoder cannot read. Export the file again from your master. If the damage is in the master, recover the take or record it again.
+
+The book as a whole
+  Fail: All mono or all stereo. Found mono: Chapter 01 cbr192.mp3, Chapter 02 cbr128.mp3, Chapter 03 vbr.mp3, Chapter 04 48k.mp3, Chapter 06 cut.mp3; stereo: Chapter 05 stereo.mp3. Required: Every file must have the same channel format. Export every file in the same format; mono is usual for a single narrator.
+  Pass: No duplicate files.
+  Review required: Each file starts with its spoken heading. (a person must listen; no measurement can confirm this) Listen to the start of every file and confirm the heading is spoken and matches the file.
+  Review required: Credits say the right things. (a person must listen; no measurement can confirm this) Listen to both credits against the title's metadata and cover.
+  Review required: The sample is clean and from the book. (a person must listen; no measurement can confirm this) Listen to the whole sample.
+  Review required: Consistent sound, no extra sounds. (a person must listen; no measurement can confirm this) Proof-listen to every file at normal speed. Editing errors and extra sounds are not something a meter can find.

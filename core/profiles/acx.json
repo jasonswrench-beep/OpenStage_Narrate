@@ -1,0 +1,475 @@
+{
+  "id": "acx",
+  "version": "2026.11.27",
+  "name": "ACX (Audible)",
+  "destination": "Audible through ACX",
+  "custom": false,
+  "label": null,
+  "based_on": null,
+  "measurement_version": "narrate-measure-1",
+  "sources": [
+    {
+      "title": "ACX audio submission requirements",
+      "url": "https://www.acx.com/help/article/what-are-the-acx-audio-submission-requirements",
+      "verified": "2026-11-27"
+    },
+    {
+      "title": "Check your audio quality (ACX Audio Lab)",
+      "url": "https://www.acx.com/help/article/acx-audio-analysis-tool-faq-s",
+      "verified": "2026-11-27"
+    }
+  ],
+  "rules": [
+    {
+      "id": "acx.file.format",
+      "scope": "file",
+      "check": "machine",
+      "title": "MP3 file",
+      "requirement": "Each file must be an MP3, judged by what is inside it.",
+      "source": {
+        "url": "https://www.acx.com/help/article/what-are-the-acx-audio-submission-requirements",
+        "quote": "Each file must be a 192 kbps or higher CBR, 44.1kHz MP3.",
+        "verified": "2026-11-27"
+      },
+      "method": "container-by-contents",
+      "units": null,
+      "comparator": {
+        "type": "equals",
+        "value": "mp3"
+      },
+      "severity": "fail",
+      "guidance": "Export this chapter as an MP3 (192 kbps CBR, 44.1 kHz). Keep the WAV as your master."
+    },
+    {
+      "id": "acx.file.integrity",
+      "scope": "file",
+      "check": "machine",
+      "title": "Complete and undamaged",
+      "requirement": "The file must be complete: no cut-off end, no damaged frames, nothing the decoder cannot read.",
+      "source": {
+        "url": null,
+        "quote": "OpenStage Narrate's own check: a damaged file may be refused or may play wrongly.",
+        "verified": "2026-11-27"
+      },
+      "method": "intake-issues",
+      "units": null,
+      "comparator": {
+        "type": "none"
+      },
+      "severity": "fail",
+      "guidance": "Export the file again from your master. If the damage is in the master, recover the take or record it again."
+    },
+    {
+      "id": "acx.file.name",
+      "scope": "file",
+      "check": "machine",
+      "title": "File name",
+      "requirement": "Use only standard US letters and numbers in file names, and an extension that matches the contents.",
+      "source": {
+        "url": "https://www.acx.com/help/article/what-are-the-acx-audio-submission-requirements",
+        "quote": "Use only standard US alphabetical/numeric characters in file names",
+        "verified": "2026-11-27"
+      },
+      "method": "file-name-characters",
+      "units": null,
+      "comparator": {
+        "type": "none"
+      },
+      "severity": "fail",
+      "guidance": "Rename the file using only letters A to Z, digits, spaces, hyphens and underscores, ending in .mp3."
+    },
+    {
+      "id": "acx.file.sample_rate",
+      "scope": "file",
+      "check": "machine",
+      "title": "Sample rate 44.1 kHz",
+      "requirement": "The audio must be at 44.1 kHz.",
+      "source": {
+        "url": "https://www.acx.com/help/article/what-are-the-acx-audio-submission-requirements",
+        "quote": "Each file must be a 192 kbps or higher CBR, 44.1kHz MP3.",
+        "verified": "2026-11-27"
+      },
+      "method": "decoded-sample-rate",
+      "units": "Hz",
+      "comparator": {
+        "type": "equals",
+        "value": 44100
+      },
+      "severity": "fail",
+      "guidance": "Export again at 44.1 kHz (44100 Hz)."
+    },
+    {
+      "id": "acx.file.bitrate",
+      "scope": "file",
+      "check": "machine",
+      "title": "192 kbps or higher, constant bit rate",
+      "requirement": "Every MP3 frame must have the same bit rate (CBR), of 192 kbps or more.",
+      "source": {
+        "url": "https://www.acx.com/help/article/what-are-the-acx-audio-submission-requirements",
+        "quote": "Each file must be a 192 kbps or higher CBR, 44.1kHz MP3.",
+        "verified": "2026-11-27"
+      },
+      "method": "mp3-frame-bitrates",
+      "units": "kbps",
+      "comparator": {
+        "type": "at_least",
+        "value": 192
+      },
+      "severity": "fail",
+      "guidance": "Export again as constant bit rate (CBR) at 192 kbps or higher. Variable (VBR) and average (ABR) bit rates are not accepted."
+    },
+    {
+      "id": "acx.file.rms",
+      "scope": "file",
+      "check": "machine",
+      "title": "RMS between -23 and -18 dB",
+      "requirement": "The file's overall RMS level must be between -23 dB and -18 dB.",
+      "source": {
+        "url": "https://www.acx.com/help/article/what-are-the-acx-audio-submission-requirements",
+        "quote": "fall between the specific volume range of -23dB and -18dB RMS",
+        "verified": "2026-11-27"
+      },
+      "method": "rms-whole-file",
+      "units": "dB RMS",
+      "comparator": {
+        "type": "between",
+        "min": -23.0,
+        "max": -18.0
+      },
+      "severity": "fail",
+      "guidance": "Raise or lower the whole file's level in mastering (aim near -20 dB RMS), then check the peak again."
+    },
+    {
+      "id": "acx.file.peak",
+      "scope": "file",
+      "check": "machine",
+      "title": "Peaks no higher than -3 dB",
+      "requirement": "No sample may be higher than -3 dBFS.",
+      "source": {
+        "url": "https://www.acx.com/help/article/what-are-the-acx-audio-submission-requirements",
+        "quote": "Each file must have peak values no higher than -3dB",
+        "verified": "2026-11-27"
+      },
+      "method": "sample-peak",
+      "units": "dBFS",
+      "comparator": {
+        "type": "at_most",
+        "value": -3.0
+      },
+      "severity": "fail",
+      "guidance": "Use a limiter set to about -3.5 dB in mastering, or lower the level, and listen to the loudest passage afterwards."
+    },
+    {
+      "id": "acx.file.noise_floor",
+      "scope": "file",
+      "check": "machine",
+      "title": "Noise floor no higher than -60 dB",
+      "requirement": "The room tone's RMS must be no higher than -60 dB.",
+      "source": {
+        "url": "https://www.acx.com/help/article/what-are-the-acx-audio-submission-requirements",
+        "quote": "Each file must have a noise floor no higher than -60dB RMS",
+        "verified": "2026-11-27"
+      },
+      "method": "room-tone-rms",
+      "units": "dB RMS",
+      "comparator": {
+        "type": "at_most",
+        "value": -60.0
+      },
+      "severity": "fail",
+      "guidance": "Find the source of the noise in the room and record again, or reduce noise gently in editing and listen for artefacts. ACX Audio Lab does not check this, so it matters that this check does."
+    },
+    {
+      "id": "acx.file.digital_silence",
+      "scope": "file",
+      "check": "machine",
+      "title": "Room tone, not digital silence",
+      "requirement": "Gaps and the ends of the file should hold room tone, not pure digital silence.",
+      "source": {
+        "url": "https://www.acx.com/help/article/what-are-the-acx-audio-submission-requirements",
+        "quote": "between 1 and 5 seconds of room tone at the beginning and end",
+        "verified": "2026-11-27"
+      },
+      "method": "zero-sample-runs",
+      "units": "s",
+      "comparator": {
+        "type": "none"
+      },
+      "severity": "warning",
+      "guidance": "Replace the silent stretch with room tone recorded in the same session, so the sound does not drop out."
+    },
+    {
+      "id": "acx.file.head_room_tone",
+      "scope": "file",
+      "check": "machine",
+      "title": "Room tone at the start: 1 to 5 seconds",
+      "requirement": "Between 1 and 5 seconds of room tone is recommended before the first word; more than 5 seconds is not allowed.",
+      "source": {
+        "url": "https://www.acx.com/help/article/what-are-the-acx-audio-submission-requirements",
+        "quote": "Room tone spacing must not exceed 5 seconds.",
+        "verified": "2026-11-27"
+      },
+      "method": "head-spacing",
+      "units": "s",
+      "comparator": {
+        "type": "spacing",
+        "recommended_min": 1.0,
+        "max": 5.0
+      },
+      "severity": "fail",
+      "guidance": "Trim or add room tone at the start so the first word comes after 1 to 5 seconds."
+    },
+    {
+      "id": "acx.file.tail_room_tone",
+      "scope": "file",
+      "check": "machine",
+      "title": "Room tone at the end: 1 to 5 seconds",
+      "requirement": "Between 1 and 5 seconds of room tone is recommended after the last word; more than 5 seconds is not allowed.",
+      "source": {
+        "url": "https://www.acx.com/help/article/what-are-the-acx-audio-submission-requirements",
+        "quote": "Room tone spacing must not exceed 5 seconds.",
+        "verified": "2026-11-27"
+      },
+      "method": "tail-spacing",
+      "units": "s",
+      "comparator": {
+        "type": "spacing",
+        "recommended_min": 1.0,
+        "max": 5.0
+      },
+      "severity": "fail",
+      "guidance": "Trim or add room tone at the end so 1 to 5 seconds follow the last word."
+    },
+    {
+      "id": "acx.file.duration",
+      "scope": "file",
+      "check": "machine",
+      "title": "No longer than 120 minutes",
+      "requirement": "Each file must be no longer than 120 minutes.",
+      "source": {
+        "url": "https://www.acx.com/help/article/what-are-the-acx-audio-submission-requirements",
+        "quote": "Each file must be no longer than 120 minutes.",
+        "verified": "2026-11-27"
+      },
+      "method": "decoded-duration",
+      "units": "min",
+      "comparator": {
+        "type": "at_most",
+        "value": 120.0
+      },
+      "severity": "fail",
+      "guidance": "Split the section at a natural pause into two files, and give the second a continuation heading (for example \"Chapter 12, continued\")."
+    },
+    {
+      "id": "acx.file.size",
+      "scope": "file",
+      "check": "machine",
+      "title": "File size (guidance)",
+      "requirement": "Files of 170 MB or less, as the product proposal records from ACX's production checklist.",
+      "source": {
+        "url": null,
+        "quote": "Not on ACX's audio submission requirements page when checked on 2026-11-27; kept as guidance until its source is confirmed.",
+        "verified": null
+      },
+      "method": "file-bytes",
+      "units": "MB",
+      "comparator": {
+        "type": "at_most",
+        "value": 170.0
+      },
+      "severity": "warning",
+      "guidance": "If ACX refuses the upload for its size, split the section into two files."
+    },
+    {
+      "id": "acx.book.channels",
+      "scope": "book",
+      "check": "machine",
+      "title": "All mono or all stereo",
+      "requirement": "Every file must have the same channel format.",
+      "source": {
+        "url": "https://www.acx.com/help/article/what-are-the-acx-audio-submission-requirements",
+        "quote": "All files must be in the same channel format (all mono or all stereo).",
+        "verified": "2026-11-27"
+      },
+      "method": "channel-counts",
+      "units": null,
+      "comparator": {
+        "type": "none"
+      },
+      "severity": "fail",
+      "guidance": "Export every file in the same format; mono is usual for a single narrator."
+    },
+    {
+      "id": "acx.book.duplicates",
+      "scope": "book",
+      "check": "machine",
+      "title": "No duplicate files",
+      "requirement": "No two files may hold the same audio.",
+      "source": {
+        "url": "https://www.acx.com/help/article/acx-audio-analysis-tool-faq-s",
+        "quote": "bitrate method, sample rate, mixed channels, duplicate files, and spacing",
+        "verified": "2026-11-27"
+      },
+      "method": "file-and-audio-hashes",
+      "units": null,
+      "comparator": {
+        "type": "none"
+      },
+      "severity": "fail",
+      "guidance": "Check which chapter each file should be and replace the copy with the right recording."
+    },
+    {
+      "id": "acx.book.order",
+      "scope": "book",
+      "check": "machine",
+      "title": "Files in listening order",
+      "requirement": "The files are in the order the package lists.",
+      "source": {
+        "url": "https://www.acx.com/help/article/what-are-the-acx-audio-submission-requirements",
+        "quote": "Upload each file individually.",
+        "verified": "2026-11-27"
+      },
+      "method": "manifest-order",
+      "units": null,
+      "comparator": {
+        "type": "none"
+      },
+      "severity": "fail",
+      "guidance": "Rename or reorder the files so they sort in listening order, and upload them in that order."
+    },
+    {
+      "id": "acx.book.sections",
+      "scope": "book",
+      "check": "machine",
+      "title": "Every expected section has a file",
+      "requirement": "Every section the package lists is present, once.",
+      "source": {
+        "url": "https://www.acx.com/help/article/what-are-the-acx-audio-submission-requirements",
+        "quote": "Each file must contain only one chapter or section.",
+        "verified": "2026-11-27"
+      },
+      "method": "manifest-sections",
+      "units": null,
+      "comparator": {
+        "type": "none"
+      },
+      "severity": "fail",
+      "guidance": "Add the missing file, or correct the package list."
+    },
+    {
+      "id": "acx.book.credits",
+      "scope": "book",
+      "check": "machine",
+      "title": "Opening and closing credits as separate files",
+      "requirement": "The opening and closing credits are each a file of their own.",
+      "source": {
+        "url": "https://www.acx.com/help/article/what-are-the-acx-audio-submission-requirements",
+        "quote": "Opening and closing credits should be separate files.",
+        "verified": "2026-11-27"
+      },
+      "method": "manifest-roles",
+      "units": null,
+      "comparator": {
+        "type": "none"
+      },
+      "severity": "fail",
+      "guidance": "Record the opening credits (title, author, narrator) and closing credits as separate files."
+    },
+    {
+      "id": "acx.book.sample",
+      "scope": "book",
+      "check": "machine",
+      "title": "Retail sample of 5 minutes or less",
+      "requirement": "A retail sample is included and is 5 minutes or less.",
+      "source": {
+        "url": "https://www.acx.com/help/article/what-are-the-acx-audio-submission-requirements",
+        "quote": "Include a retail sample of 5 minutes or less",
+        "verified": "2026-11-27"
+      },
+      "method": "manifest-roles",
+      "units": "min",
+      "comparator": {
+        "type": "at_most",
+        "value": 5.0
+      },
+      "severity": "fail",
+      "guidance": "Make a sample of 5 minutes or less, preferably the first five minutes of the book."
+    },
+    {
+      "id": "acx.review.headers",
+      "scope": "book",
+      "check": "listening",
+      "title": "Each file starts with its spoken heading",
+      "requirement": "Each file includes its section heading, spoken (for example \"Prologue\", \"Chapter 1\").",
+      "source": {
+        "url": "https://www.acx.com/help/article/what-are-the-acx-audio-submission-requirements",
+        "quote": "Each file must include the section header",
+        "verified": "2026-11-27"
+      },
+      "method": "listening",
+      "units": null,
+      "comparator": {
+        "type": "none"
+      },
+      "severity": "fail",
+      "guidance": "Listen to the start of every file and confirm the heading is spoken and matches the file."
+    },
+    {
+      "id": "acx.review.credits",
+      "scope": "book",
+      "check": "listening",
+      "title": "Credits say the right things",
+      "requirement": "Opening credits state the title, author(s) and narrator(s), matching the metadata and cover; closing credits make clear the book has ended.",
+      "source": {
+        "url": "https://www.acx.com/help/article/what-are-the-acx-audio-submission-requirements",
+        "quote": "must state the audiobook's title, author(s), and narrator(s)",
+        "verified": "2026-11-27"
+      },
+      "method": "listening",
+      "units": null,
+      "comparator": {
+        "type": "none"
+      },
+      "severity": "fail",
+      "guidance": "Listen to both credits against the title's metadata and cover."
+    },
+    {
+      "id": "acx.review.sample",
+      "scope": "book",
+      "check": "listening",
+      "title": "The sample is clean and from the book",
+      "requirement": "The retail sample comes from the audiobook and contains no explicit material.",
+      "source": {
+        "url": "https://www.acx.com/help/article/what-are-the-acx-audio-submission-requirements",
+        "quote": "Samples must not contain any explicit (e.g., violent or pornographic) material.",
+        "verified": "2026-11-27"
+      },
+      "method": "listening",
+      "units": null,
+      "comparator": {
+        "type": "none"
+      },
+      "severity": "fail",
+      "guidance": "Listen to the whole sample."
+    },
+    {
+      "id": "acx.review.quality",
+      "scope": "book",
+      "check": "listening",
+      "title": "Consistent sound, no extra sounds",
+      "requirement": "Consistent levels, tone, noise, spacing and pronunciation; no plosives, pops, clicks, mouth noise or outtakes.",
+      "source": {
+        "url": "https://www.acx.com/help/article/what-are-the-acx-audio-submission-requirements",
+        "quote": "free of extra sounds like plosives, microphone pops, mouse clicks",
+        "verified": "2026-11-27"
+      },
+      "method": "listening",
+      "units": null,
+      "comparator": {
+        "type": "none"
+      },
+      "severity": "fail",
+      "guidance": "Proof-listen to every file at normal speed. Editing errors and extra sounds are not something a meter can find."
+    }
+  ]
+}

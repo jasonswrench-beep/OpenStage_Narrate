@@ -29,6 +29,11 @@ Symphonia (decoding MP3 to check the file actually written; Rust crates linked i
   The source code of Symphonia is available at https://github.com/pdeljanov/Symphonia
   The full text of the MPL 2.0 is at https://mozilla.org/MPL/2.0/
 
+sha2 (file and audio fingerprints in reports)
+  Copyright (c) 2017 Artyom Pavlov and the RustCrypto contributors
+  Apache License 2.0 or MIT License
+  https://github.com/RustCrypto/hashes
+
 serde and serde_json (reading and writing settings and reports)
   Copyright (c) David Tolnay and the serde contributors
   Apache License 2.0 or MIT License

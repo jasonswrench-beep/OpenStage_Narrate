@@ -9,11 +9,18 @@ on `ROADMAP.md` is agreed with the owner first. The product proposal is `docs/so
 
 ## Layout
 
-- `core/`: the engine, `narrate-core` (Rust). Every read, write and measurement of audio. `wav.rs` (tolerant reader,
-  crash-safe `SafeWavWriter`, `recover` to a new file), `mp3.rs` (frame scanner, Symphonia decode), `measure.rs`
-  (the dB convention, decision D4), `fixtures.rs` (generated audio with expected values worked out independently).
-  Tested with `cargo test -p narrate-core`, no window.
-- `prototype/`: Phase 00's command-line prototypes, `narrate-proto`. Never shipped. `audio.rs` is the capture shape the
+- `core/`: the engine, `narrate-core` (Rust). Every read, write and measurement of audio, and the checker.
+  `intake.rs` (identify a file by its contents, never stop on a bad one), `analysis.rs` (one streaming pass: RMS,
+  sample peak, true-peak diagnostic, 10 ms level timeline, audio fingerprint; `MEASUREMENT_VERSION`), `roomtone.rs`
+  (noise floor: measured, intermittent or insufficient; digital silence apart), `spacing.rs` (head and tail, a
+  confidence per end, boundaries a person sets), `profile.rs` + `profiles/acx.json` (the versioned rules as data),
+  `check.rs` (applies file and book rules; package manifest; overrides), `report.rs` (five statuses, findings, verdict,
+  text report). `wav.rs` (tolerant streaming reader, crash-safe writer, `recover`), `mp3.rs` (frame scanner,
+  streaming Symphonia decode), `fixtures.rs` (generated audio with expected values). `src/bin/narrate-check.rs` is the
+  command line. `tests/golden.rs` is the Phase 01 gate; `tests/docs.rs` keeps `docs/checks.md` in step with the
+  profile (`UPDATE_DOCS=1 cargo test -p narrate-core --test docs` rewrites it).
+- `prototype/`: Phase 00's command-line prototypes, `narrate-proto`, and `tests/golden_mp3.rs` (MP3 golden files
+  made with LAME). Never shipped; the engine itself has no encoder (decision D7). `audio.rs` is the capture shape the
   recorder will use (cpal callback → rtrb ring buffer → writer thread); `tests/crash.rs` kills a real recording process
   and checks recovery sample by sample.
 - `app/`: the Tauri window, laid out like OpenStage Package Doctor's. `src/` TypeScript, bundled by `build.mjs` into
@@ -37,7 +44,10 @@ on `ROADMAP.md` is agreed with the owner first. The product proposal is `docs/so
 - **Takes are immutable.** Nothing overwrites a recording: `SafeWavWriter::create` and `recover` refuse to. Edits are
   operations over untouched originals.
 - **Honest results.** Pass, fail, warning, review required, not applicable. Anything that needs listening is never
-  shown as a pass. Decisions use unrounded values.
+  shown as a pass. Decisions use unrounded values. When a measurement is unsure (no clear room tone, a click near a
+  boundary) the result is review required, not a guess.
+- **Rules are data.** Limits live in `core/profiles/acx.json` with their source URL and the date checked; change the
+  profile's version when a rule changes, and `MEASUREMENT_VERSION` when a method changes. Keep source quotes short.
 - **Keep the states apart** in every record of progress: implemented, verified in a test, verified on real hardware,
   verified with a retailer. Never claim hardware or listening that did not happen.
 - **Wording** (decision D5): the program, README and release notes do not describe it as an alternative to a named

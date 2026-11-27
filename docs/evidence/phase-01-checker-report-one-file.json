@@ -1,0 +1,330 @@
+{
+  "tool": "OpenStage Narrate",
+  "engine_version": "0.0.1",
+  "profile_id": "acx",
+  "profile_version": "2026.11.27",
+  "profile_name": "ACX (Audible) 2026.11.27",
+  "profile_custom": false,
+  "measurement_version": "narrate-measure-1",
+  "purpose": "delivery",
+  "package": false,
+  "files": [
+    {
+      "file": "Chapter 01 cbr192.mp3",
+      "path": "target/test-scratch/golden-mp3/Chapter 01 cbr192.mp3",
+      "file_bytes": 229458,
+      "file_sha256": "cf1c26e25fd8fe8041391997790e66fdbaf77f68fdc34efd0269e313ff787828",
+      "contents": "MP3",
+      "sample_rate": 44100,
+      "channels": 1,
+      "duration_seconds": 9.5,
+      "rms_db": -21.260260804001113,
+      "sample_peak_db": -16.251812277093066,
+      "true_peak_db": -16.25170828515863,
+      "noise_floor_db": -70.68778213696393,
+      "head_seconds": 1.5,
+      "tail_seconds": 2.0,
+      "role": null,
+      "findings": [
+        {
+          "rule_id": "acx.file.format",
+          "rule_title": "MP3 file",
+          "status": "pass",
+          "file": "Chapter 01 cbr192.mp3",
+          "measured": "MP3",
+          "measured_value": null,
+          "expected": "MP3",
+          "action": "",
+          "region": null,
+          "note": null
+        },
+        {
+          "rule_id": "acx.file.integrity",
+          "rule_title": "Complete and undamaged",
+          "status": "pass",
+          "file": "Chapter 01 cbr192.mp3",
+          "measured": null,
+          "measured_value": null,
+          "expected": "The file must be complete: no cut-off end, no damaged frames, nothing the decoder cannot read",
+          "action": "",
+          "region": null,
+          "note": null
+        },
+        {
+          "rule_id": "acx.file.name",
+          "rule_title": "File name",
+          "status": "pass",
+          "file": "Chapter 01 cbr192.mp3",
+          "measured": null,
+          "measured_value": null,
+          "expected": "Use only standard US letters and numbers in file names, and an extension that matches the contents",
+          "action": "",
+          "region": null,
+          "note": null
+        },
+        {
+          "rule_id": "acx.file.sample_rate",
+          "rule_title": "Sample rate 44.1 kHz",
+          "status": "pass",
+          "file": "Chapter 01 cbr192.mp3",
+          "measured": "44100 Hz",
+          "measured_value": 44100.0,
+          "expected": "44100 Hz",
+          "action": "",
+          "region": null,
+          "note": null
+        },
+        {
+          "rule_id": "acx.file.bitrate",
+          "rule_title": "192 kbps or higher, constant bit rate",
+          "status": "pass",
+          "file": "Chapter 01 cbr192.mp3",
+          "measured": "192 kbps CBR",
+          "measured_value": 192.0,
+          "expected": "at least 192 kbps",
+          "action": "",
+          "region": null,
+          "note": null
+        },
+        {
+          "rule_id": "acx.file.rms",
+          "rule_title": "RMS between -23 and -18 dB",
+          "status": "pass",
+          "file": "Chapter 01 cbr192.mp3",
+          "measured": "−21.26 dB RMS",
+          "measured_value": -21.260260804001113,
+          "expected": "between −23 and −18 dB RMS",
+          "action": "",
+          "region": null,
+          "note": null
+        },
+        {
+          "rule_id": "acx.file.peak",
+          "rule_title": "Peaks no higher than -3 dB",
+          "status": "pass",
+          "file": "Chapter 01 cbr192.mp3",
+          "measured": "−16.25 dBFS",
+          "measured_value": -16.251812277093066,
+          "expected": "no more than −3 dBFS",
+          "action": "",
+          "region": {
+            "start_seconds": 3.2392063492063494,
+            "end_seconds": 4.239206349206349
+          },
+          "note": "true peak, a mastering diagnostic only: −16.25 dBTP"
+        },
+        {
+          "rule_id": "acx.file.noise_floor",
+          "rule_title": "Noise floor no higher than -60 dB",
+          "status": "pass",
+          "file": "Chapter 01 cbr192.mp3",
+          "measured": "−70.69 dB RMS",
+          "measured_value": -70.68778213696393,
+          "expected": "no more than −60 dB RMS",
+          "action": "",
+          "region": {
+            "start_seconds": 7.5,
+            "end_seconds": 9.5
+          },
+          "note": "room tone found automatically"
+        },
+        {
+          "rule_id": "acx.file.digital_silence",
+          "rule_title": "Room tone, not digital silence",
+          "status": "pass",
+          "file": "Chapter 01 cbr192.mp3",
+          "measured": null,
+          "measured_value": null,
+          "expected": "Gaps and the ends of the file should hold room tone, not pure digital silence",
+          "action": "",
+          "region": null,
+          "note": null
+        },
+        {
+          "rule_id": "acx.file.head_room_tone",
+          "rule_title": "Room tone at the start: 1 to 5 seconds",
+          "status": "pass",
+          "file": "Chapter 01 cbr192.mp3",
+          "measured": "1.50 s",
+          "measured_value": 1.5,
+          "expected": "1 to 5 s (more than 5 s is not allowed)",
+          "action": "",
+          "region": {
+            "start_seconds": 0.0,
+            "end_seconds": 1.5
+          },
+          "note": null
+        },
+        {
+          "rule_id": "acx.file.tail_room_tone",
+          "rule_title": "Room tone at the end: 1 to 5 seconds",
+          "status": "pass",
+          "file": "Chapter 01 cbr192.mp3",
+          "measured": "2.00 s",
+          "measured_value": 2.0,
+          "expected": "1 to 5 s (more than 5 s is not allowed)",
+          "action": "",
+          "region": {
+            "start_seconds": 7.5,
+            "end_seconds": 9.5
+          },
+          "note": null
+        },
+        {
+          "rule_id": "acx.file.duration",
+          "rule_title": "No longer than 120 minutes",
+          "status": "pass",
+          "file": "Chapter 01 cbr192.mp3",
+          "measured": "9.50 s",
+          "measured_value": 0.15833333333333333,
+          "expected": "no more than 120 min",
+          "action": "",
+          "region": null,
+          "note": null
+        },
+        {
+          "rule_id": "acx.file.size",
+          "rule_title": "File size (guidance)",
+          "status": "pass",
+          "file": "Chapter 01 cbr192.mp3",
+          "measured": "0.2 MB",
+          "measured_value": 0.229458,
+          "expected": "no more than 170 MB",
+          "action": "",
+          "region": null,
+          "note": "1 MB = 1,000,000 bytes"
+        }
+      ]
+    }
+  ],
+  "book": [
+    {
+      "rule_id": "acx.book.channels",
+      "rule_title": "All mono or all stereo",
+      "status": "not_applicable",
+      "file": null,
+      "measured": null,
+      "measured_value": null,
+      "expected": "Every file must have the same channel format",
+      "action": "",
+      "region": null,
+      "note": "there is only one readable file"
+    },
+    {
+      "rule_id": "acx.book.duplicates",
+      "rule_title": "No duplicate files",
+      "status": "not_applicable",
+      "file": null,
+      "measured": null,
+      "measured_value": null,
+      "expected": "No two files may hold the same audio",
+      "action": "",
+      "region": null,
+      "note": "there is only one file"
+    },
+    {
+      "rule_id": "acx.book.order",
+      "rule_title": "Files in listening order",
+      "status": "not_applicable",
+      "file": null,
+      "measured": null,
+      "measured_value": null,
+      "expected": "The files are in the order the package lists",
+      "action": "",
+      "region": null,
+      "note": "no package list gives the files roles and an order, so this was not checked"
+    },
+    {
+      "rule_id": "acx.book.sections",
+      "rule_title": "Every expected section has a file",
+      "status": "not_applicable",
+      "file": null,
+      "measured": null,
+      "measured_value": null,
+      "expected": "Every section the package lists is present, once",
+      "action": "",
+      "region": null,
+      "note": "no package list gives the files roles and an order, so this was not checked"
+    },
+    {
+      "rule_id": "acx.book.credits",
+      "rule_title": "Opening and closing credits as separate files",
+      "status": "not_applicable",
+      "file": null,
+      "measured": null,
+      "measured_value": null,
+      "expected": "The opening and closing credits are each a file of their own",
+      "action": "",
+      "region": null,
+      "note": "no package list gives the files roles and an order, so this was not checked"
+    },
+    {
+      "rule_id": "acx.book.sample",
+      "rule_title": "Retail sample of 5 minutes or less",
+      "status": "not_applicable",
+      "file": null,
+      "measured": null,
+      "measured_value": null,
+      "expected": "no more than 5 min",
+      "action": "",
+      "region": null,
+      "note": "no package list gives the files roles and an order, so this was not checked"
+    },
+    {
+      "rule_id": "acx.review.headers",
+      "rule_title": "Each file starts with its spoken heading",
+      "status": "review_required",
+      "file": null,
+      "measured": null,
+      "measured_value": null,
+      "expected": "Each file includes its section heading, spoken (for example \"Prologue\", \"Chapter 1\")",
+      "action": "Listen to the start of every file and confirm the heading is spoken and matches the file.",
+      "region": null,
+      "note": "a person must listen; no measurement can confirm this"
+    },
+    {
+      "rule_id": "acx.review.credits",
+      "rule_title": "Credits say the right things",
+      "status": "review_required",
+      "file": null,
+      "measured": null,
+      "measured_value": null,
+      "expected": "Opening credits state the title, author(s) and narrator(s), matching the metadata and cover; closing credits make clear the book has ended",
+      "action": "Listen to both credits against the title's metadata and cover.",
+      "region": null,
+      "note": "a person must listen; no measurement can confirm this"
+    },
+    {
+      "rule_id": "acx.review.sample",
+      "rule_title": "The sample is clean and from the book",
+      "status": "review_required",
+      "file": null,
+      "measured": null,
+      "measured_value": null,
+      "expected": "The retail sample comes from the audiobook and contains no explicit material",
+      "action": "Listen to the whole sample.",
+      "region": null,
+      "note": "a person must listen; no measurement can confirm this"
+    },
+    {
+      "rule_id": "acx.review.quality",
+      "rule_title": "Consistent sound, no extra sounds",
+      "status": "review_required",
+      "file": null,
+      "measured": null,
+      "measured_value": null,
+      "expected": "Consistent levels, tone, noise, spacing and pronunciation; no plosives, pops, clicks, mouth noise or outtakes",
+      "action": "Proof-listen to every file at normal speed. Editing errors and extra sounds are not something a meter can find.",
+      "region": null,
+      "note": "a person must listen; no measurement can confirm this"
+    }
+  ],
+  "summary": {
+    "verdict": "review_required",
+    "fail": 0,
+    "review_required": 4,
+    "warning": 0,
+    "pass": 13,
+    "not_applicable": 6
+  }
+}
