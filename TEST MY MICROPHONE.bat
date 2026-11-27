@@ -5,6 +5,7 @@ REM and plays the take back. Takes are kept in test-results\mic\ (not in the rep
 
 setlocal
 cd /d "%~dp0"
+call "%~dp0tools\find-tools.bat"
 where cargo >nul 2>nul
 if errorlevel 1 (
   echo Rust was not found. Install it from https://rustup.rs, restart this window, then run this again.

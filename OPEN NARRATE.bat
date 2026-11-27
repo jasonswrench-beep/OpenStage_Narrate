@@ -3,6 +3,7 @@ REM Double-click to open OpenStage Narrate. The first run builds it, which takes
 
 setlocal
 cd /d "%~dp0"
+call "%~dp0tools\find-tools.bat"
 
 where node >nul 2>nul
 if errorlevel 1 (

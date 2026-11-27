@@ -3,6 +3,7 @@ REM Double-click to run OpenStage Narrate's automated tests. A copy of the outpu
 
 setlocal
 cd /d "%~dp0"
+call "%~dp0tools\find-tools.bat"
 if not exist "%~dp0test-results" mkdir "%~dp0test-results"
 for /f %%t in ('powershell -NoProfile -Command "Get-Date -Format yyyy-MM-dd_HHmmss"') do set STAMP=%%t
 set "LOG=%~dp0test-results\%STAMP%.txt"
