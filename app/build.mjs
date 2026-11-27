@@ -7,7 +7,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 const version = JSON.parse(readFileSync("package.json", "utf-8")).version;
 
 await build({
-  entryPoints: ["src/main.ts"],
+  entryPoints: ["src/app.ts"],
   bundle: true,
   format: "iife",
   target: "es2022",

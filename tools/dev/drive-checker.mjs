@@ -34,6 +34,8 @@ const evaluate = async (expression) => {
 };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 await wait(1500);
+// The checker is under the "Check files" tab.
+await evaluate(`document.getElementById("tab-checker")?.click()`);
 
 if (mode === "eval") {
   console.log(await evaluate(rest.join(" ")));

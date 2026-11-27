@@ -47,6 +47,8 @@ const check = (name, ok, detail = "") => {
   if (!ok) failures++;
 };
 await wait(1500);
+// The checker is under the "Check files" tab.
+await ev(`document.getElementById("tab-checker")?.click()`);
 
 // 1. Cancel partway: the long file is checked first, and cancelled while it is being read.
 await inv("clear_files");

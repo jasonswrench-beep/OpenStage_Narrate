@@ -18,6 +18,22 @@ fn main() {
         "play",
         "stop_playback",
         "dev_add_paths",
+        "book_view",
+        "book_set_active",
+        "book_new",
+        "book_open",
+        "book_open_recent",
+        "book_close",
+        "book_apply",
+        "book_import",
+        "book_preview_edit",
+        "book_import_commit",
+        "book_import_cancel",
+        "book_attach_clip",
+        "book_play_clip",
+        "dev_book_open_path",
+        "dev_book_import_path",
+        "dev_book_attach_path",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(commands)).expect("the program's build settings are wrong");
 }

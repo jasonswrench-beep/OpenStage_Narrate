@@ -1,5 +1,5 @@
-// The OpenStage Narrate checker preview (checklist phase 02): add files or a folder (button, Ctrl+O, Ctrl+Shift+O or
-// drop), choose how to check them, check, then read and listen to the findings and save the report.
+// The checker (checklist phase 02), under the window's "Check files" tab: add files or a folder (button, Ctrl+O,
+// Ctrl+Shift+O or drop), choose how to check them, check, then read and listen to the findings and save the report.
 //
 // Accessibility: one h1; sections under h2; each file under h3. States always in words (colour only repeats them).
 // The status line says each result once. Focus goes to the results heading when a check ends, and stays on the
@@ -14,7 +14,7 @@ import { countsLine, facts, fileHeadline, listenRange, regionLabel, ROLE_WORDS, 
 declare const __NARRATE_VERSION__: string;
 const VERSION = typeof __NARRATE_VERSION__ === "string" ? __NARRATE_VERSION__ : "";
 
-const main = document.getElementById("main")!;
+const main = document.getElementById("checker-view")!;
 const status = document.getElementById("status")!;
 const addFilesButton = document.getElementById("add-files") as HTMLButtonElement;
 const addFolderButton = document.getElementById("add-folder") as HTMLButtonElement;
@@ -400,11 +400,17 @@ function play(file: number, start: number, end: number, name: string): void {
 
 // ---- Events ---------------------------------------------------------------------------------------------------
 
-async function main_(): Promise<void> {
+/** Whether the checker's tab is the one showing (its keys and drops only apply then). */
+function showing(): boolean {
+  return !main.hidden;
+}
+
+/** Starts the checker. Called once by app.ts. */
+export async function startChecker(): Promise<void> {
   addFilesButton.addEventListener("click", () => void addFiles());
   addFolderButton.addEventListener("click", () => void addFolder());
   document.addEventListener("keydown", (e) => {
-    if (e.ctrlKey && e.key.toLowerCase() === "o" && !session.running) {
+    if (showing() && e.ctrlKey && e.key.toLowerCase() === "o" && !session.running) {
       e.preventDefault();
       void (e.shiftKey ? addFolder() : addFiles());
     }
@@ -415,7 +421,12 @@ async function main_(): Promise<void> {
     return;
   }
   await listen("session-changed", () => void refresh());
-  await listen<boolean>("drop-hover", (e) => (dropVeil.hidden = !e.payload));
+  await listen<boolean>("drop-hover", (e) => {
+    if (!showing()) return;
+    const words = document.getElementById("drop-words");
+    if (words) words.textContent = "Drop the files or folder to add them";
+    dropVeil.hidden = !e.payload;
+  });
   await listen<Progress>("check-progress", (e) => {
     progress = e.payload;
     const bar = main.querySelector("progress");
@@ -443,4 +454,3 @@ async function main_(): Promise<void> {
   await refresh();
 }
 
-void main_();

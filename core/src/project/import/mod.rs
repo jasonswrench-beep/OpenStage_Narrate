@@ -93,9 +93,13 @@ impl Preview {
         let first = sections.first().map(|s| s.start).unwrap_or(self.drafts.len());
         if self.drafts[..first].iter().any(|d| d.kind != BlockKind::SceneBreak && !d.text.is_empty() && !matches!(d.kind, BlockKind::Heading { level: 0 })) {
             sections.insert(0, ProposedSection { spoken_heading: "Front matter".into(), role: SectionRole::FrontMatter, start: 0 });
-        } else if let Some(s) = sections.first_mut() {
-            // A title or blank lines before the first heading go with it.
-            s.start = 0;
+        } else if first > 0 && first < self.drafts.len() {
+            // Only the book's title (and ornaments) come before the first heading: it is kept with the manuscript but
+            // is not read as part of a section; the opening credits say the title.
+            let title = self.drafts[..first].iter().find(|d| matches!(d.kind, BlockKind::Heading { level: 0 })).map(|d| d.text.clone());
+            if let Some(t) = title {
+                self.notices.push(format!("The title page (\u{201C}{t}\u{201D}) is kept with the manuscript but is not read as part of any section; the opening credits say the title."));
+            }
         }
         if sections.is_empty() && !self.drafts.is_empty() {
             self.notices.push("No headings were found, so the whole manuscript is one section; split it where each chapter starts.".into());

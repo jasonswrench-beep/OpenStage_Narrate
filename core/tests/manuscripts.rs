@@ -49,6 +49,12 @@ fn the_benchmark_reads_the_same_from_word_epub_and_markdown() {
         assert_eq!(p.drafts.iter().filter(|d| d.kind == BlockKind::SceneBreak).count(), 1, "{:?}: one scene break", p.kind);
         assert!(p.flagged().is_empty(), "{:?}: nothing to flag in the benchmark: {:?}", p.kind, p.flagged());
     }
+    for p in [&word, &md] {
+        // The title page is not read as the start of the prologue: the opening credits say the title.
+        let first = &p.drafts[p.section_range(0)][0];
+        assert_eq!(first.text, "Prologue", "{:?}", p.kind);
+        assert!(p.notices.iter().any(|n| n.contains("title page")), "{:?}: {:?}", p.kind, p.notices);
+    }
     assert_eq!(spoken(&word), spoken(&md), "Word and Markdown give the same spoken text");
     assert_eq!(spoken(&epub), spoken(&md), "EPUB and Markdown give the same spoken text");
     assert!(spoken(&md).iter().any(|t| t.contains("Marisol Achterberg")));

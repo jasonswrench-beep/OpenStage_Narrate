@@ -21,10 +21,11 @@ the Apache License 2.0.
 
 ## Where this stands
 
-**Phase 03 under way: book projects.** The engine can make a project, import a manuscript (plain text, Markdown,
-Word or EPUB) with a structure preview, keep an outline, notes and a reading position, survive a crash, and match a
-revised manuscript to the recorded one; `narrate-project` drives it from the command line. The window for it comes
-next.
+**Phase 03 built: book projects.** The window's **Book** tab makes or opens a project, imports a manuscript (Word,
+EPUB, Markdown or plain text) through a preview you correct, and shows it in a reading workspace: the outline, the
+chapter text with type size, spacing and colours, search, keyboard reading that remembers your place, performance
+notes with reference clips, and the locked text to record against. `narrate-project` does the same from the command
+line.
 
 **Phase 02 built: the ACX checker preview.** The window checks finished WAV and MP3 files against ACX's published
 requirements. Add files or a folder (or drop them), check each file on its own or as one book with roles and order,

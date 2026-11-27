@@ -29,15 +29,18 @@ on `ROADMAP.md` is agreed with the owner first. The product proposal is `docs/so
   made with LAME). Never shipped; the engine itself has no encoder (decision D7). `audio.rs` is the capture shape the
   recorder will use (cpal callback → rtrb ring buffer → writer thread); `tests/crash.rs` kills a real recording process
   and checks recovery sample by sample.
-- `app/`: the Tauri window, laid out like OpenStage Package Doctor's: the checker preview. `src/main.ts` draws it,
-  `src/view.ts` holds its words and ordering (tested under Node), `src/types.ts` the shapes Rust sends;
+- `app/`: the Tauri window, laid out like OpenStage Package Doctor's, with two tabs (`src/app.ts`): **Book**
+  (`src/book.ts`, with `bookview.ts` for its words and look-ups, tested under Node, and `booktypes.ts`) and **Check
+  files** (`src/checker.ts`, with `view.ts` and `types.ts`). `src/dom.ts` has the shared drawing helpers;
   `src/openstage-ui.css` is the suite's shared look, version 1, copied unchanged from
   `openstage-author/design/openstage-ui.css` (change the master first); `src/app.css` is this product's styles.
-  `src-tauri/src/session.rs` holds the files, mode, roles, the background check (with cancel) and staleness;
+  `src-tauri/src/book.rs` holds the open project, the import being previewed and the recent projects;
+  `src-tauri/src/session.rs` holds the checker's files, mode, roles, the background check (with cancel) and staleness;
   `playback.rs` plays a range through cpal; `lib.rs` has the commands. **The page never handles a path**: pickers,
   folder picker, drops and the save dialog all run in Rust, and the page names files by their place in the list.
   Each command is listed in `build.rs` and granted only in `capabilities/default.json`; the page has no file-system
-  or dialog permission. `dev_add_paths` exists only in development builds, for the drive scripts.
+  or dialog permission. Inline `style` attributes are refused by the content policy: set styles through `element.style`.
+  The `dev_*` commands exist only in development builds, for the drive scripts.
   `src-tauri` is **not** in the root Cargo workspace (`exclude`), like the other OpenStage programs.
 - `fixtures/benchmark/`: the benchmark script; `tools/make_benchmark.py` rebuilds its Word and EPUB copies.
 - `tools/dev/`: drive and inspect the running program through WebView2's DevTools port (start it with

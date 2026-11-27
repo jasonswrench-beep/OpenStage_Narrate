@@ -3,12 +3,15 @@
 // ask this program to read or write a path of its own choosing. build.rs lists every command, so a window may call
 // one only if its capability says so.
 
+mod book;
 mod playback;
 mod session;
 
 use narrate_core::check::Role;
 use narrate_core::{fixtures, measure, wav};
 use serde::Serialize;
+use book::{BookState, BookView, PreviewAction};
+use narrate_core::project::Op;
 use session::{Mode, SessionView, Shared};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
@@ -211,14 +214,184 @@ fn dev_add_paths(paths: Vec<String>, app: AppHandle, state: State<Shared>) -> Se
     v
 }
 
+
+// ---- Book projects ----------------------------------------------------------------------------------------------
+
+fn book_changed(app: &AppHandle) {
+    let _ = app.emit("book-changed", ());
+}
+
+#[tauri::command]
+fn book_view(book: State<BookState>) -> Result<BookView, String> {
+    book.lock().unwrap().view()
+}
+
+#[tauri::command]
+fn book_set_active(view: String, book: State<BookState>) {
+    book.lock().unwrap().active = view;
+}
+
+/// Makes a new project: the person chooses the folder to put it in; the project gets a folder of its own there.
+#[tauri::command]
+async fn book_new(title: String, app: AppHandle, book: State<'_, BookState>) -> Result<Option<BookView>, String> {
+    let Some(parent) = app.dialog().file().set_title("Choose where to keep the new book project").blocking_pick_folder().and_then(|f| f.into_path().ok()) else {
+        return Ok(None);
+    };
+    let mut b = book.lock().unwrap();
+    b.create(&parent, &title)?;
+    b.view().map(Some)
+}
+
+#[tauri::command]
+async fn book_open(app: AppHandle, book: State<'_, BookState>) -> Result<Option<BookView>, String> {
+    let Some(root) = app.dialog().file().set_title("Open a book project (its folder)").blocking_pick_folder().and_then(|f| f.into_path().ok()) else {
+        return Ok(None);
+    };
+    let mut b = book.lock().unwrap();
+    b.open(&root)?;
+    b.view().map(Some)
+}
+
+#[tauri::command]
+fn book_open_recent(index: usize, book: State<BookState>) -> Result<BookView, String> {
+    let mut b = book.lock().unwrap();
+    let root = b.recent_path(index)?;
+    b.open(&root)?;
+    b.view()
+}
+
+#[tauri::command]
+fn book_close(book: State<BookState>, player: State<playback::Player>) -> Result<BookView, String> {
+    player.stop();
+    let mut b = book.lock().unwrap();
+    b.close()?;
+    b.view()
+}
+
+#[tauri::command]
+fn book_apply(op: Op, book: State<BookState>) -> Result<BookView, String> {
+    let mut b = book.lock().unwrap();
+    b.apply(op)?;
+    b.view()
+}
+
+/// Chooses a manuscript and previews it. Nothing is written until the import is finished.
+#[tauri::command]
+async fn book_import(app: AppHandle, book: State<'_, BookState>) -> Result<Option<BookView>, String> {
+    let Some(path) = app
+        .dialog()
+        .file()
+        .set_title("Choose the manuscript")
+        .add_filter("Manuscript (Word, EPUB, Markdown or text)", &["docx", "epub", "md", "markdown", "txt"])
+        .blocking_pick_file()
+        .and_then(|f| f.into_path().ok())
+    else {
+        return Ok(None);
+    };
+    let mut b = book.lock().unwrap();
+    b.preview_file(path)?;
+    b.view().map(Some)
+}
+
+#[tauri::command]
+fn book_preview_edit(action: PreviewAction, book: State<BookState>) -> Result<BookView, String> {
+    let mut b = book.lock().unwrap();
+    b.edit_preview(action)?;
+    b.view()
+}
+
+#[tauri::command]
+fn book_import_commit(book: State<BookState>) -> Result<BookView, String> {
+    let mut b = book.lock().unwrap();
+    b.commit_preview()?;
+    b.view()
+}
+
+#[tauri::command]
+fn book_import_cancel(book: State<BookState>) -> Result<BookView, String> {
+    let mut b = book.lock().unwrap();
+    b.cancel_preview();
+    b.dismiss_import_report();
+    b.view()
+}
+
+/// Brings an audio clip into the project as a reference; returns its place in the project for a note to use.
+#[tauri::command]
+async fn book_attach_clip(app: AppHandle, book: State<'_, BookState>) -> Result<Option<String>, String> {
+    let Some(path) = app
+        .dialog()
+        .file()
+        .set_title("Choose a reference clip")
+        .add_filter("Audio (WAV or MP3)", &["wav", "mp3"])
+        .blocking_pick_file()
+        .and_then(|f| f.into_path().ok())
+    else {
+        return Ok(None);
+    };
+    book.lock().unwrap().attach_clip(&path).map(Some)
+}
+
+#[tauri::command]
+fn book_play_clip(reference: String, app: AppHandle, book: State<BookState>, player: State<playback::Player>) -> Result<(), String> {
+    let path = book.lock().unwrap().clip_path(&reference)?;
+    player.play(app, path, 0.0, narrate_core::clip::MAX_SECONDS);
+    Ok(())
+}
+
+#[cfg(debug_assertions)]
+#[tauri::command]
+fn dev_book_open_path(path: String, app: AppHandle, book: State<BookState>) -> Result<BookView, String> {
+    let mut b = book.lock().unwrap();
+    let p = std::path::PathBuf::from(path);
+    if p.join("project.json").exists() {
+        b.open(&p)?;
+    } else {
+        let parent = p.parent().ok_or("no parent")?.to_path_buf();
+        let title = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        b.create(&parent, &title)?;
+    }
+    let v = b.view();
+    drop(b);
+    book_changed(&app);
+    v
+}
+
+#[cfg(debug_assertions)]
+#[tauri::command]
+fn dev_book_import_path(path: String, app: AppHandle, book: State<BookState>) -> Result<BookView, String> {
+    let mut b = book.lock().unwrap();
+    b.preview_file(std::path::PathBuf::from(path))?;
+    let v = b.view();
+    drop(b);
+    book_changed(&app);
+    v
+}
+
+#[cfg(debug_assertions)]
+#[tauri::command]
+fn dev_book_attach_path(path: String, book: State<BookState>) -> Result<String, String> {
+    book.lock().unwrap().attach_clip(std::path::Path::new(&path))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(Shared::default())
         .manage(playback::Player::default())
+        .manage(BookState::default())
+        .setup(|app| {
+            if let Ok(dir) = app.path().app_config_dir() {
+                app.state::<BookState>().lock().unwrap().load_recent(dir.join("recent-projects.json"));
+            }
+            Ok(())
+        })
         .on_window_event(|window, event| {
             use tauri::{DragDropEvent, WindowEvent};
+            if let WindowEvent::CloseRequested { .. } = event {
+                // Save the open project as the window closes (the journal already holds every change).
+                let _ = window.app_handle().state::<BookState>().lock().unwrap().close();
+            }
             if let WindowEvent::DragDrop(e) = event {
                 let app = window.app_handle();
                 match e {
@@ -230,6 +403,25 @@ pub fn run() {
                     }
                     DragDropEvent::Drop { paths, .. } => {
                         let _ = app.emit("drop-hover", false);
+                        // On the Book tab, one dropped manuscript is previewed for import.
+                        {
+                            let state = app.state::<BookState>();
+                            let mut b = state.lock().unwrap();
+                            if b.active == "book" {
+                                let result = match paths.as_slice() {
+                                    [one] if one.is_file() => b.preview_file(one.clone()),
+                                    _ => Err("Drop one manuscript file (Word, EPUB, Markdown or text) to import it.".to_string()),
+                                };
+                                drop(b);
+                                match result {
+                                    Ok(()) => book_changed(app),
+                                    Err(e) => {
+                                        let _ = app.emit("book-error", e);
+                                    }
+                                }
+                                return;
+                            }
+                        }
                         let state = app.state::<Shared>();
                         let mut s = state.lock().unwrap();
                         if s.view_running() {
@@ -246,12 +438,16 @@ pub fn run() {
     #[cfg(debug_assertions)]
     let builder = builder.invoke_handler(tauri::generate_handler![
         engine_check, get_session, add_files, add_folder, remove_file, move_file, set_role, mark_rest_as_sections, set_mode, clear_files,
-        start_check, cancel_check, get_report, export_report, play, stop_playback, dev_add_paths
+        start_check, cancel_check, get_report, export_report, play, stop_playback, dev_add_paths,
+        book_view, book_set_active, book_new, book_open, book_open_recent, book_close, book_apply, book_import, book_preview_edit,
+        book_import_commit, book_import_cancel, book_attach_clip, book_play_clip, dev_book_open_path, dev_book_import_path, dev_book_attach_path
     ]);
     #[cfg(not(debug_assertions))]
     let builder = builder.invoke_handler(tauri::generate_handler![
         engine_check, get_session, add_files, add_folder, remove_file, move_file, set_role, mark_rest_as_sections, set_mode, clear_files,
-        start_check, cancel_check, get_report, export_report, play, stop_playback
+        start_check, cancel_check, get_report, export_report, play, stop_playback,
+        book_view, book_set_active, book_new, book_open, book_open_recent, book_close, book_apply, book_import, book_preview_edit,
+        book_import_commit, book_import_cancel, book_attach_clip, book_play_clip
     ]);
     builder.run(tauri::generate_context!()).expect("OpenStage Narrate could not start");
 }

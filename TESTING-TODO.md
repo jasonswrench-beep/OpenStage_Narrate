@@ -57,3 +57,14 @@ ears.
       sentences (a gate or heavy noise reduction)?
 - [ ] **Each recording's noise-floor region** (in the JSON report): is it really room tone, with no breath or noise?
 - [ ] **Each head and tail**: does the reading start and end where the report says (to about a hundredth of a second)?
+
+## Phase 03 (book projects)
+
+- [ ] **Your own manuscript.** Make a project and import a real manuscript (Word or EPUB). Are the chapters right? Is
+      everything that should be flagged flagged, and nothing else? Correct a section in the preview and import.
+- [ ] **Read a chapter at the microphone distance** with the text size and colours you would use: is it comfortable?
+      Do the arrow keys and Page Up and Page Down do what you expect?
+- [ ] **Close and reopen** the program: does it come back to the same passage?
+- [ ] **Notes**: add a pronunciation note with a clip; is it clear at a glance which words are notes and which are text?
+- [ ] **A revised manuscript**: import a second version with a few edits; is the list of changes right?
+- [ ] **NVDA and keyboard only** on the Book tab: the tabs, the outline, the passages, the note form.
