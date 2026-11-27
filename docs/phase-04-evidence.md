@@ -30,6 +30,12 @@ nothing was recorded from a person's microphone.
   half second, and is **killed** (TerminateProcess) after about 2.7 seconds. On opening: the recorder had reported
   123,784 frames; 132,843 were recovered (2.77 s) although the header said 96,521; every recovered sample is the test
   signal; all 6 anchors were kept; the original take file was unchanged; a second open finds nothing more to recover.
+  **Corrected on 2026-11-27 (phase 06):** the test compared the recovery with the frames handed to the writer, which
+  claims too much. Frames still in the ring between the device and the writer when the program is killed (a few
+  milliseconds' worth) are lost; only frames the writer has written are certain to survive. Under the load of the
+  whole test suite running at once, the writer was behind and the test failed. The recorder now also counts the
+  frames written (`Levels::written_frames`); the test checks that every frame written was recovered, and prints how
+  many handed over were not (in the runs since: none; handed over 122,838, written 122,050, recovered 131,765).
 
 ## On real hardware
 

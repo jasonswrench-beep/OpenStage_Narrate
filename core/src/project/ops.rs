@@ -3,6 +3,7 @@
 //! including the same new ids.
 
 use super::model::*;
+use super::proof::{self, PickupText};
 use super::timeline::{self, Edit};
 use serde::{Deserialize, Serialize};
 
@@ -49,6 +50,19 @@ pub enum Op {
     Redo { section: String },
     /// Turns ripple editing on or off for a section (checklist 5.03).
     SetRipple { section: String, ripple: bool },
+    /// Logs a problem heard at a place in a chapter (checklist 6.02). `at` is the time it was logged (UTC).
+    AddPickup { section: String, position: u64, span: u64, block: Option<String>, text: PickupText, by: String, at: String },
+    EditPickup { pickup: String, text: PickupText, by: String, at: String },
+    /// Reopens, verifies, accepts as read (with a reason) or dismisses (with a reason) a pickup.
+    SetPickupStatus { pickup: String, status: PickupStatus, reason: String, by: String, at: String },
+    /// The fix was recorded in a take.
+    PickupRecorded { pickup: String, take: String, by: String, at: String },
+    /// Puts the fix into the chapter with one edit, and marks the pickup placed (checklist 6.04).
+    PlacePickup { pickup: String, edit: Edit, by: String, at: String },
+    /// Signs off a chapter, or the book (section None) (checklist 6.06).
+    SignOff { section: Option<String>, by: String, role: String, approved: bool, notes: String, at: String },
+    /// Where the proof-listener is, and at what speed (checklist 6.01).
+    SetReviewPlace { section: String, position: u64, speed: f64 },
 }
 
 fn err<T>(words: impl Into<String>) -> Result<T, String> {
@@ -265,6 +279,21 @@ fn apply_inner(m: &mut Manifest, op: &Op) -> Result<(), String> {
         }
         Op::SetRipple { section, ripple } => {
             m.timelines.iter_mut().find(|t| &t.section == section).ok_or("this section has no edit")?.ripple = *ripple;
+        }
+        Op::AddPickup { section, position, span, block, text, by, at } => proof::add(m, section, *position, *span, block.as_deref(), text, by, at)?,
+        Op::EditPickup { pickup, text, by, at } => proof::edit(m, pickup, text, by, at)?,
+        Op::SetPickupStatus { pickup, status, reason, by, at } => proof::set_status(m, pickup, *status, reason, by, at)?,
+        Op::PickupRecorded { pickup, take, by, at } => proof::recorded(m, pickup, take, by, at)?,
+        Op::PlacePickup { pickup, edit, by, at } => proof::place(m, pickup, edit, by, at)?,
+        Op::SignOff { section, by, role, approved, notes, at } => proof::sign(m, section.as_deref(), by, role, *approved, notes, at)?,
+        Op::SetReviewPlace { section, position, speed } => {
+            if m.section(section).is_none() {
+                return err("that section is not in the outline");
+            }
+            if !(0.5..=3.0).contains(speed) {
+                return err("listening speed is from 0.5 to 3 times");
+            }
+            m.review = Some(ReviewPlace { section: section.clone(), position: *position, speed: *speed });
         }
         Op::LockRevision { revision } => {
             let r = m.revisions.iter_mut().find(|r| &r.id == revision).ok_or("there is no such revision")?;

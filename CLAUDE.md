@@ -45,6 +45,11 @@ on `ROADMAP.md` is agreed with the owner first. The product proposal is `docs/so
   pauses, room-tone level, pickup bounds, punch and roll with its cue; locks booth, then book, then editor). Edits go
   through `book_apply`. `playback.rs` plays rendered audio (`play_samples`) and shares its progress for lining a
   punch-in up. `tools/dev/drive-editor.mjs` drives it with the test signal and the output silenced.
+- `core/src/project/proof.rs`: pickups and signoffs (phase 06): logging a problem against the passage and the take
+  frame heard, its place now, recording and placing its fix (`place_pickup` is the edit and the pickup in one
+  operation), verification, deviations accepted with a reason, and signoffs that go stale after a change.
+  `packet.rs` writes the pickup packet (CSV, readable list, clips). `core/src/stretch.rs` is pitch-preserving faster
+  listening (WSOLA). `core/tests/proofing.rs` is checklist 6.07.
 - `prototype/`: Phase 00's command-line prototypes, `narrate-proto`, and `tests/golden_mp3.rs` (MP3 golden files
   made with LAME). Never shipped; the engine itself has no encoder (decision D7). `audio.rs` is the capture shape the
   recorder will use (cpal callback → rtrb ring buffer → writer thread); `tests/crash.rs` kills a real recording process

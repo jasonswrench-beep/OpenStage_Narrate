@@ -52,6 +52,9 @@ struct Shared {
     clipped: AtomicU64,
     /// Frames handed to the writer since the take started.
     recorded: AtomicU64,
+    /// Frames the writer has passed to the operating system (these survive the program being killed; frames handed
+    /// over but not yet written, a few milliseconds' worth, do not).
+    written: AtomicU64,
     /// Frames lost because the ring was full, and where the first loss since last asked happened.
     overrun_frames: AtomicU64,
     overrun_at: AtomicU64,
@@ -168,6 +171,8 @@ pub struct Levels {
     /// Whether the input is being sent to the headphones.
     pub monitoring: bool,
     pub recorded_frames: u64,
+    /// Frames written to the file so far: what a crash cannot take away.
+    pub written_frames: u64,
     pub recorded_seconds: f64,
     pub overrun_frames: u64,
     /// A fault that stopped the recording (the device lost, the disk full).
@@ -304,6 +309,7 @@ impl Recorder {
             take_peak_db: measure::to_db(f32::from_bits(s.take_peak.load(Ordering::Relaxed)) as f64),
             monitoring: s.monitor.load(Ordering::Relaxed),
             recorded_frames: recorded,
+            written_frames: s.written.load(Ordering::Relaxed),
             recorded_seconds: recorded as f64 / self.sample_rate.max(1) as f64,
             overrun_frames: s.overrun_frames.load(Ordering::Relaxed),
             interrupted: self.ended.lock().unwrap().as_ref().and_then(|f| f.interrupted.clone()),
@@ -357,13 +363,15 @@ fn writer_loop(mut consumer: rtrb::Consumer<f32>, commands: mpsc::Receiver<Comma
             let _ = w.write(&buf[..room]);
             return Err("the disk is full (simulated)".into());
         }
-        w.write(buf).map_err(|e| {
+        let r = w.write(buf).map_err(|e| {
             if e.raw_os_error() == Some(112) || e.kind() == std::io::ErrorKind::StorageFull {
                 format!("the disk is full: {e}")
             } else {
                 format!("writing the take failed: {e}")
             }
-        })
+        });
+        shared.written.store(w.frames(), Ordering::Relaxed);
+        r
     };
     let finish = |file: &mut Option<SafeWavWriter>, overruns_at: &mut Vec<u64>, interrupted: Option<String>| -> Finished {
         let frames = match file.take() {
@@ -379,6 +387,7 @@ fn writer_loop(mut consumer: rtrb::Consumer<f32>, commands: mpsc::Receiver<Comma
                 // Anything left from listening is not part of the take.
                 while consumer.pop().is_ok() {}
                 overruns_at.clear();
+                shared.written.store(0, Ordering::Relaxed);
                 last_checkpoint = Instant::now();
                 last_sync = Instant::now();
                 let _ = reply.send(match SafeWavWriter::create(&path, format) {

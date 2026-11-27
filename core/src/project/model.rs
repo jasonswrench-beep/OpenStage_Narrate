@@ -14,8 +14,9 @@ use serde::{Deserialize, Serialize};
 pub const FORMAT: &str = "openstage-narrate-project";
 /// The manifest's schema. Any change an older reader could misread, or drop when it saves, must raise it.
 /// 1: phase 03 (manuscript, outline, notes). 2: phase 04 adds takes, which a schema-1 program would silently drop.
-/// 3: phase 05 adds chapter timelines (edits) and resolved marks.
-pub const SCHEMA: u32 = 3;
+/// 3: phase 05 adds chapter timelines (edits) and resolved marks. 4: phase 06 adds pickups, signoffs and the review
+/// place.
+pub const SCHEMA: u32 = 4;
 pub const MANIFEST: &str = "project.json";
 pub const JOURNAL: &str = "project.journal";
 pub const LOCK: &str = ".lock";
@@ -252,6 +253,15 @@ pub struct Manifest {
     /// Each section's edited audio (phase 05): at most one per section.
     #[serde(default)]
     pub timelines: Vec<Timeline>,
+    /// Problems found by listening, and what was done about them (phase 06), in the order they were logged.
+    #[serde(default)]
+    pub pickups: Vec<Pickup>,
+    /// Chapter and book signoffs, oldest first. A signoff is never changed; a later one supersedes it.
+    #[serde(default)]
+    pub signoffs: Vec<Signoff>,
+    /// Where the proof-listener was, and at what speed.
+    #[serde(default)]
+    pub review: Option<ReviewPlace>,
 }
 
 impl Manifest {
@@ -277,6 +287,9 @@ impl Manifest {
             media: Vec::new(),
             takes: Vec::new(),
             timelines: Vec::new(),
+            pickups: Vec::new(),
+            signoffs: Vec::new(),
+            review: None,
         }
     }
 
@@ -305,6 +318,10 @@ impl Manifest {
 
     pub fn timeline(&self, section: &str) -> Option<&Timeline> {
         self.timelines.iter().find(|t| t.section == section)
+    }
+
+    pub fn pickup(&self, id: &str) -> Option<&Pickup> {
+        self.pickups.iter().find(|p| p.id == id)
     }
 }
 
@@ -510,4 +527,130 @@ pub struct Timeline {
     pub undo: Vec<Change>,
     #[serde(default)]
     pub redo: Vec<Change>,
+}
+
+// ---- Proofing and pickups (phase 06) --------------------------------------------------------------------------
+
+/// What kind of problem a proof-listener heard.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum PickupKind {
+    /// A word read wrongly (a wrong name, a wrong word).
+    Misread,
+    /// Words in the script that were not read.
+    Omission,
+    /// Words read that are not in the script.
+    Addition,
+    /// A line or words read twice.
+    Repetition,
+    Mispronunciation,
+    /// A click, mouth noise, breath, or a sound in the room.
+    Noise,
+    /// A pause too long or too short.
+    Pacing,
+    /// Tone, emphasis or a character's voice.
+    Performance,
+    /// A join or an edit that can be heard.
+    Edit,
+    Other,
+}
+
+/// Where a pickup stands (checklist 6.03).
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum PickupStatus {
+    /// Logged; nothing done yet.
+    Open,
+    /// The narrator has recorded the fix (`take`).
+    Recorded,
+    /// The fix is in the chapter (`placed`).
+    Placed,
+    /// A listener has heard the fix in place and agrees.
+    Verified,
+    /// Kept as read: an agreed deviation from the script, with its reason (`resolution`).
+    Accepted,
+    /// Not a problem after all, with the reason. Kept in the list and the history.
+    Dismissed,
+}
+
+/// A frame of a take: a place in the recordings that does not move when the chapter is edited.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct TakeFrame {
+    pub take: String,
+    pub frame: u64,
+}
+
+/// One thing that happened to a pickup, with the chapter's edit revision at the time.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct PickupEvent {
+    pub at: String,
+    pub by: String,
+    pub what: String,
+    pub edit_revision: u64,
+}
+
+/// A pickup (checklist 6.02): a problem heard in a chapter, tied to the text and to the recording, so it stays found
+/// through edits, and what was done about it.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Pickup {
+    pub id: String,
+    pub section: String,
+    /// The passage it is in (a stable block id).
+    pub block: Option<String>,
+    /// The manuscript revision the text was taken from.
+    pub text_revision: Option<String>,
+    /// Where it was heard, in the recording (None if it was heard in silence or before the chapter had an edit).
+    pub heard: Option<TakeFrame>,
+    /// How long the problem is, in frames (0: a point).
+    pub span: u64,
+    /// Where it was heard in the chapter, and the chapter's edit revision then.
+    pub logged_position: u64,
+    pub logged_revision: u64,
+    pub kind: PickupKind,
+    /// The exact words to read now (for an omission, the missing words; for a misread, the right words).
+    pub replacement: String,
+    /// The script's words just before and after, so the narrator reads into and out of it.
+    pub context_before: String,
+    pub context_after: String,
+    /// Anything else: what was heard, a character's voice, a pronunciation.
+    pub note: String,
+    pub status: PickupStatus,
+    /// Why it was accepted as read or dismissed.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub resolution: String,
+    /// The take the fix was recorded in, and where in it the fix starts once placed.
+    pub take: Option<String>,
+    pub placed: Option<TakeFrame>,
+    /// What was heard at the pickup's place when it was verified: if that changes, it needs listening again.
+    pub verified: Option<TakeFrame>,
+    /// Whether the pickup packet includes a short playable clip around it.
+    pub clip: bool,
+    pub history: Vec<PickupEvent>,
+}
+
+/// A signoff (checklist 6.06): a chapter, or the whole book, reviewed by someone at given edit revisions.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Signoff {
+    /// The section, or None for the whole book.
+    pub section: Option<String>,
+    pub by: String,
+    /// The role they reviewed in ("proof-listener", "narrator", "rights holder").
+    pub role: String,
+    pub at: String,
+    pub approved: bool,
+    pub notes: String,
+    /// Each section covered and its edit revision when reviewed.
+    pub revisions: Vec<(String, u64)>,
+    /// Pickups still open, recorded or placed when it was signed.
+    pub unresolved: Vec<String>,
+    /// Pickups accepted as read (agreed deviations), whose reasons stand with the signoff.
+    pub deviations: Vec<String>,
+}
+
+/// Where the proof-listener was, and at what speed (checklist 6.01).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ReviewPlace {
+    pub section: String,
+    pub position: u64,
+    pub speed: f64,
 }

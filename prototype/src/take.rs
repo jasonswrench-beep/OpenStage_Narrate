@@ -131,7 +131,7 @@ pub fn run(r: &Request) -> Result<serde_json::Value, String> {
         }
         if r.progress && last_print.elapsed() >= Duration::from_millis(250) {
             let l = rec.levels();
-            println!("recorded {} peak {:.1} rms {:.1}", l.recorded_frames, l.peak_db, l.rms_db);
+            println!("recorded {} written {} peak {:.1} rms {:.1}", l.recorded_frames, l.written_frames, l.peak_db, l.rms_db);
             last_print = Instant::now();
         }
         std::thread::sleep(Duration::from_millis(10));

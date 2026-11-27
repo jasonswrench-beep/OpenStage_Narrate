@@ -15,8 +15,9 @@ My Book/
 
 ## The manifest
 
-`project.json`, written as JSON. `format` is `"openstage-narrate-project"` and `schema` is `3` (1 was phase 03; 2 adds
-`takes`; 3 adds `timelines` and resolved marks; an older project is upgraded when it is opened); a program refuses a
+`project.json`, written as JSON. `format` is `"openstage-narrate-project"` and `schema` is `4` (1 was phase 03; 2 adds
+`takes`; 3 adds `timelines` and resolved marks; 4 adds `pickups`, `signoffs` and `review`; an older project is upgraded
+when it is opened); a program refuses a
 schema newer than it knows rather than misreading it. The engine's types are in `core/src/project/model.rs`.
 
 | Field | What it holds |
@@ -105,6 +106,36 @@ Passages are found in the edited audio from the takes' anchors: the newest take 
 pickup's own anchor takes over from the reading it replaced). A passage whose linked audio was cut or replaced, or is
 heard twice, is flagged for a person, with an estimate where there is one. `edits/peaks/` caches each take's waveform
 peaks (worked out again if missing or damaged); it can be deleted.
+
+### Pickups and signoffs (phase 06)
+
+A pickup (`pickups`, ids `k-…`) is a problem heard by a listener, tied to the text and the recording so it stays found
+through edits:
+
+| Field | What it holds |
+|---|---|
+| `section`, `block`, `text_revision` | The chapter, the passage (stable id) and the manuscript revision its words come from |
+| `heard`, `span` | The take and frame where it was heard (which never move), and its length in frames |
+| `logged_position`, `logged_revision` | Its time in the chapter when logged, and the chapter's edit revision then |
+| `kind` | `misread`, `omission`, `addition`, `repetition`, `mispronunciation`, `noise`, `pacing`, `performance`, `edit`, `other` |
+| `replacement`, `context_before`, `context_after`, `note` | The exact words to read, the script's words around them, anything else |
+| `status`, `resolution` | `open`, `recorded`, `placed`, `verified`, `accepted` (kept as read: an agreed deviation) or `dismissed`; the reason for the last two |
+| `take`, `placed`, `verified` | The take the fix was recorded in; the take and frame where the fix is heard once placed; what was heard at its place when verified |
+| `clip` | Whether the pickup packet includes a playable clip around it |
+| `history` | Every step (logged, recorded, placed, verified, accepted...) with when, who, and the chapter's edit revision |
+
+Its place in the chapter now is worked out when asked: where its fix is heard, else where the audio it was logged
+against is heard, else where its passage starts. A placed or verified pickup whose fix is no longer heard (an undo), or
+whose audio changed after it was verified, asks for attention. Placing a pickup and its edit are one operation
+(`place_pickup`).
+
+`signoffs` keeps every signoff, oldest first, never changed: the section (none for the whole book), who and in what
+role, when, approved or not, notes, each section's edit revision then, the pickups still unresolved, and the accepted
+deviations. A signoff no longer stands once a section it covers is edited, a pickup is logged or reopened there, or a
+deviation is accepted; it says which. `review` is the proof-listener's section, place and speed.
+
+Operations: `add_pickup`, `edit_pickup`, `set_pickup_status`, `pickup_recorded`, `place_pickup`, `sign_off`,
+`set_review_place`.
 
 ## Saving safely
 

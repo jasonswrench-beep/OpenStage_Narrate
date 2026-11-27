@@ -285,6 +285,7 @@ export interface Levels {
   take_peak_db: number;
   monitoring: boolean;
   recorded_frames: number;
+  written_frames: number;
   recorded_seconds: number;
   overrun_frames: number;
   interrupted: string | null;

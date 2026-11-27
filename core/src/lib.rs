@@ -18,6 +18,7 @@ pub mod report;
 pub mod resample;
 pub mod roomtone;
 pub mod spacing;
+pub mod stretch;
 pub mod wav;
 
 #[cfg(test)]

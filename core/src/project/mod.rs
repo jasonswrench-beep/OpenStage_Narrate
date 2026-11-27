@@ -4,6 +4,8 @@
 pub mod import;
 pub mod model;
 pub mod ops;
+pub mod packet;
+pub mod proof;
 pub mod revision;
 pub mod store;
 pub mod takes;

@@ -383,7 +383,7 @@ fn a_custom_profile_changes_the_limits_and_says_so() {
     let p = write(&d, "Chapter 1.wav", float(44100, 1), chapter(1.5, 5.0, 2.0, -14.0)); // about -16.3 dB RMS overall
     let mut custom = Profile::acx().custom_copy("Louder partner");
     custom.rules.iter_mut().find(|r| r.id == "acx.file.rms").unwrap().comparator = Comparator::Between { min: -20.0, max: -14.0 };
-    let r = check::check(&[p.clone()], &custom, &master());
+    let r = check::check(std::slice::from_ref(&p), &custom, &master());
     assert_eq!(status(&r, "Chapter 1.wav", "acx.file.rms"), Status::Pass);
     assert!(r.profile_custom && r.profile_name.contains("custom: Louder partner"));
     let r = run(&[p], &master());
@@ -398,7 +398,7 @@ fn folders_are_opened_in_name_order_and_skip_non_audio() {
     }
     std::fs::write(d.join("cover.jpg"), b"\xFF\xD8\xFF\xE0 not audio").unwrap();
     std::fs::write(d.join("notes.txt"), b"hello").unwrap();
-    let paths = check::collect_paths(&[d.clone()]);
+    let paths = check::collect_paths(std::slice::from_ref(&d));
     let names: Vec<String> = paths.iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
     assert_eq!(names, vec!["Chapter 1.wav", "Chapter 2.wav", "Chapter 10.wav"]);
 }

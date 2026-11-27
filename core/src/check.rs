@@ -804,6 +804,6 @@ mod tests {
     fn file_names() {
         assert_eq!(name_ok("Chapter 01 - The Ledger.mp3"), (true, vec![]));
         assert_eq!(name_ok("Teodor's Shop.mp3"), (true, vec!['\'']));
-        assert_eq!(name_ok("Café.mp3").0, false);
+        assert!(!name_ok("Café.mp3").0);
     }
 }
