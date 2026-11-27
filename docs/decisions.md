@@ -25,8 +25,8 @@ The icon's lemon (`#FAF448`) on the navy bar. Words and buttons in the product c
 
 ## D3. The MP3 encoder (open; needed by phase 07)
 
-ACX requires CBR MP3, so release 2 must encode MP3. The checker (release 1) only decodes, with Symphonia (MPL-2.0,
-used unchanged, which allows it to be bundled in an Apache-2.0 program).
+ACX requires CBR MP3, so release 2 must encode MP3. The checker (release 1) only decodes, with nanomp3 (MIT or
+Apache-2.0; decision D9).
 
 The Phase 00 prototype uses **LAME 3.100**, built from source and linked statically through the `mp3lame-encoder`
 crate. It produced correct 44.1 kHz 192 kbps CBR files (see `docs/phase-00-evidence.md`). LAME is LGPL-2.0, and the
@@ -77,3 +77,11 @@ shipped. Phase 07 adds encoding as decision D3 settles.
 ACX's requirements page, read on 2026-11-27, recommends 1 to 5 seconds of room tone at the start and end of each
 file and allows no more than 5. Under 1 second is a warning; over 5 seconds a failure when the boundary is trusted,
 and review required when it is not.
+
+## D9. The MP3 decoder is nanomp3 (decided by evidence, 2026-11-27)
+
+The first real narration showed Symphonia 0.5.5 refusing 443 valid, near-silent frames of a 320 kbps MP3 that FFmpeg
+decodes cleanly, so the checker called a good file damaged. nanomp3 0.2.0 (a bit-exact, pure-Rust port of minimp3,
+MIT or Apache-2.0) decoded every file in agreement with FFmpeg and seeks to the exact sample. It replaces Symphonia in
+the engine (measurement version narrate-measure-2), which also removes the program's only MPL component. Because it
+skips non-frame bytes silently, our own frame scanner remains the judge of damage.

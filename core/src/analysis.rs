@@ -14,7 +14,10 @@ use sha2::{Digest, Sha256};
 
 /// The version of the measurement methods. Every report carries it; any change to how a value is measured that could
 /// change a result must change this.
-pub const MEASUREMENT_VERSION: &str = "narrate-measure-1";
+/// History: narrate-measure-1 decoded MP3 with Symphonia. narrate-measure-2 (2026-11-27, after the first real
+/// narration; docs/phase-02b-real-narration.md) decodes with nanomp3 (minimp3), doubts a spacing edge only for a
+/// sound near the reading's level, and measures room tone from the quietest steady stretch.
+pub const MEASUREMENT_VERSION: &str = "narrate-measure-2";
 
 /// Window length for the level timeline, in seconds.
 pub const WINDOW_SECONDS: f64 = 0.01;

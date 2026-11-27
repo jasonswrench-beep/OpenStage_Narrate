@@ -243,11 +243,9 @@ pub fn scan(data: &[u8]) -> Mp3Scan {
 pub struct Decoded {
     pub sample_rate: u32,
     pub channels: u16,
-    /// Interleaved, -1.0..1.0. With gapless trimming, the encoder's delay and padding are removed when the file's
-    /// LAME tag records them.
+    /// Interleaved, -1.0..1.0, with the encoder's delay and padding removed when the file's LAME or Xing tag
+    /// records them (gapless), so the samples are the audio a listener hears.
     pub samples: Vec<f32>,
-    /// Packets the decoder could not decode and skipped.
-    pub decode_errors: u64,
 }
 
 impl Decoded {
@@ -262,144 +260,72 @@ pub struct DecodeStats {
     pub sample_rate: u32,
     pub channels: u16,
     pub frames: u64,
-    /// Packets the decoder could not decode and skipped.
-    pub decode_errors: u64,
 }
 
-/// Decodes an MP3 file with Symphonia, handing each block of interleaved samples to `sink` as it is decoded, so a
-/// long file is never held in memory. With `gapless`, the encoder's delay and padding recorded in a LAME tag are
-/// removed, so the samples are the audio the listener hears.
-pub fn decode_with(path: &Path, gapless: bool, mut sink: impl FnMut(u32, u16, &[f32])) -> Result<DecodeStats, String> {
-    use symphonia::core::audio::SampleBuffer;
-    use symphonia::core::codecs::DecoderOptions;
-    use symphonia::core::errors::Error;
-    use symphonia::core::formats::FormatOptions;
-    use symphonia::core::io::MediaSourceStream;
-    use symphonia::core::meta::MetadataOptions;
-    use symphonia::core::probe::Hint;
+// The decoder is nanomp3, a bit-exact Rust port of minimp3. It replaced Symphonia in measurement version
+// narrate-measure-2, after Symphonia refused 443 valid frames of a narrator's 320 kbps MP3 ("invalid main_data
+// offset") that FFmpeg and minimp3 decode cleanly; see docs/phase-02b-real-narration.md. Like minimp3 it skips bytes
+// that are not frames, so damage is found by our own frame scanner (`scan`), not by the decoder.
 
+fn open_reader(path: &Path) -> Result<nanomp3::Reader<std::io::BufReader<std::fs::File>, f32>, String> {
     let file = std::fs::File::open(path).map_err(|e| format!("could not open the file: {e}"))?;
-    let mss = MediaSourceStream::new(Box::new(file), Default::default());
-    let mut hint = Hint::new();
-    hint.with_extension("mp3");
-    let opts = FormatOptions { enable_gapless: gapless, ..Default::default() };
-    let probed = symphonia::default::get_probe()
-        .format(&hint, mss, &opts, &MetadataOptions::default())
-        .map_err(|e| format!("not a readable MP3: {e}"))?;
-    let mut format = probed.format;
-    let track = format.default_track().ok_or("the file has no audio track")?;
-    let track_id = track.id;
-    let mut decoder = symphonia::default::get_codecs()
-        .make(&track.codec_params, &DecoderOptions::default())
-        .map_err(|e| format!("no decoder for this audio: {e}"))?;
+    nanomp3::Reader::new(std::io::BufReader::new(file)).map_err(|e| format!("not a readable MP3: {e}"))
+}
 
+/// Decodes an MP3 file, handing each frame's interleaved samples to `sink` as it is decoded, so a long file is never
+/// held in memory. Gapless: see `Decoded`.
+pub fn decode_with(path: &Path, mut sink: impl FnMut(u32, u16, &[f32])) -> Result<DecodeStats, String> {
+    let mut r = open_reader(path)?;
     let mut stats = DecodeStats::default();
-    let mut sb: Option<SampleBuffer<f32>> = None;
     loop {
-        let packet = match format.next_packet() {
-            Ok(p) => p,
-            Err(Error::IoError(e)) if e.kind() == std::io::ErrorKind::UnexpectedEof => break,
-            Err(Error::ResetRequired) => break,
-            Err(e) => return Err(format!("reading the file failed: {e}")),
-        };
-        if packet.track_id() != track_id {
-            continue;
-        }
-        match decoder.decode(&packet) {
-            Ok(buf) => {
-                let spec = *buf.spec();
-                stats.sample_rate = spec.rate;
-                stats.channels = spec.channels.count() as u16;
-                if sb.as_ref().is_none_or(|b| b.capacity() < buf.capacity() * spec.channels.count()) {
-                    sb = Some(SampleBuffer::<f32>::new(buf.capacity() as u64, spec));
-                }
-                let b = sb.as_mut().unwrap();
-                b.copy_interleaved_ref(buf);
-                let samples = b.samples();
-                stats.frames += (samples.len() / spec.channels.count().max(1)) as u64;
-                sink(spec.rate, stats.channels, samples);
+        let rate = r.sample_rate();
+        let ch = r.channels().map(|c| c.num() as u16).unwrap_or(1);
+        match r.read_frame() {
+            Ok(Some(samples)) => {
+                let ch = r_channels_after(ch, samples.len());
+                stats.sample_rate = rate;
+                stats.channels = ch;
+                stats.frames += (samples.len() / ch as usize) as u64;
+                sink(rate, ch, samples);
             }
-            Err(Error::DecodeError(_)) => stats.decode_errors += 1,
+            Ok(None) => break,
             Err(e) => return Err(format!("decoding failed: {e}")),
         }
     }
     Ok(stats)
 }
 
-/// Decodes `seconds` of audio starting at `start` seconds, seeking rather than decoding everything before it.
-/// Returns the sample rate, channel count and interleaved samples.
-pub fn decode_range(path: &Path, start: f64, seconds: f64) -> Result<(u32, u16, Vec<f32>), String> {
-    use symphonia::core::audio::SampleBuffer;
-    use symphonia::core::codecs::DecoderOptions;
-    use symphonia::core::errors::Error;
-    use symphonia::core::formats::{FormatOptions, SeekMode, SeekTo};
-    use symphonia::core::io::MediaSourceStream;
-    use symphonia::core::meta::MetadataOptions;
-    use symphonia::core::probe::Hint;
-    use symphonia::core::units::Time;
+/// The channel count for a decoded block: the reader's, kept consistent with the block's length.
+fn r_channels_after(ch: u16, len: usize) -> u16 {
+    if ch > 1 && len % ch as usize != 0 { 1 } else { ch.max(1) }
+}
 
-    let file = std::fs::File::open(path).map_err(|e| format!("could not open the file: {e}"))?;
-    let mss = MediaSourceStream::new(Box::new(file), Default::default());
-    let mut hint = Hint::new();
-    hint.with_extension("mp3");
-    let opts = FormatOptions { enable_gapless: true, ..Default::default() };
-    let probed = symphonia::default::get_probe().format(&hint, mss, &opts, &MetadataOptions::default()).map_err(|e| format!("not a readable MP3: {e}"))?;
-    let mut format = probed.format;
-    let track = format.default_track().ok_or("the file has no audio track")?;
-    let track_id = track.id;
-    let rate = track.codec_params.sample_rate.ok_or("the MP3 does not say its sample rate")?;
-    let mut decoder = symphonia::default::get_codecs().make(&track.codec_params, &DecoderOptions::default()).map_err(|e| e.to_string())?;
-    // Frames to drop after the seek: from where it landed to where playback should start.
-    let mut skip: u64 = 0;
-    if start > 0.0 {
-        let seeked = format
-            .seek(SeekMode::Accurate, SeekTo::Time { time: Time::from(start), track_id: Some(track_id) })
-            .map_err(|e| format!("could not move to {start:.2} s: {e}"))?;
-        skip = seeked.required_ts.saturating_sub(seeked.actual_ts);
-        decoder.reset();
-    }
-    let want = (seconds * rate as f64).round() as usize;
-    let mut out: Vec<f32> = Vec::new();
-    let mut channels = 0u16;
-    loop {
-        let packet = match format.next_packet() {
-            Ok(p) => p,
-            Err(Error::IoError(e)) if e.kind() == std::io::ErrorKind::UnexpectedEof => break,
-            Err(Error::ResetRequired) => break,
-            Err(e) => return Err(format!("reading the file failed: {e}")),
-        };
-        if packet.track_id() != track_id {
-            continue;
+/// Decodes `seconds` of audio starting at `start` seconds, seeking to the exact sample rather than decoding
+/// everything before it. Returns the sample rate, channel count and interleaved samples.
+pub fn decode_range(path: &Path, start: f64, seconds: f64) -> Result<(u32, u16, Vec<f32>), String> {
+    let mut r = open_reader(path)?;
+    let rate = r.sample_rate();
+    let channels = r.channels().map(|c| c.num() as u16).unwrap_or(1);
+    r.seek((start.max(0.0) * rate as f64).round() as u64).map_err(|e| format!("could not move to {start:.2} s: {e}"))?;
+    let want = (seconds.max(0.0) * rate as f64).round() as usize * channels as usize;
+    let mut out = vec![0f32; want];
+    let mut got = 0;
+    while got < want {
+        let n = r.read(&mut out[got..]).map_err(|e| format!("decoding failed: {e}"))?;
+        if n == 0 {
+            break;
         }
-        match decoder.decode(&packet) {
-            Ok(buf) => {
-                let spec = *buf.spec();
-                channels = spec.channels.count() as u16;
-                let mut sb = SampleBuffer::<f32>::new(buf.capacity() as u64, spec);
-                sb.copy_interleaved_ref(buf);
-                let ch = channels as usize;
-                let mut frames = sb.samples();
-                let drop = (skip as usize).min(frames.len() / ch);
-                skip -= drop as u64;
-                frames = &frames[drop * ch..];
-                out.extend_from_slice(frames);
-                if out.len() / ch >= want {
-                    out.truncate(want * ch);
-                    break;
-                }
-            }
-            Err(Error::DecodeError(_)) => {}
-            Err(e) => return Err(format!("decoding failed: {e}")),
-        }
+        got += n;
     }
-    Ok((rate, channels.max(1), out))
+    out.truncate(got);
+    Ok((rate, channels, out))
 }
 
 /// Decodes a whole MP3 file into memory. For long files use `decode_with`.
-pub fn decode(path: &Path, gapless: bool) -> Result<Decoded, String> {
+pub fn decode(path: &Path) -> Result<Decoded, String> {
     let mut samples = Vec::new();
-    let stats = decode_with(path, gapless, |_, _, s| samples.extend_from_slice(s))?;
-    Ok(Decoded { sample_rate: stats.sample_rate, channels: stats.channels, samples, decode_errors: stats.decode_errors })
+    let stats = decode_with(path, |_, _, s| samples.extend_from_slice(s))?;
+    Ok(Decoded { sample_rate: stats.sample_rate, channels: stats.channels, samples })
 }
 
 #[cfg(test)]

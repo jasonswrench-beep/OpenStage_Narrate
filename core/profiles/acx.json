@@ -6,7 +6,7 @@
   "custom": false,
   "label": null,
   "based_on": null,
-  "measurement_version": "narrate-measure-1",
+  "measurement_version": "narrate-measure-2",
   "sources": [
     {
       "title": "ACX audio submission requirements",

@@ -44,6 +44,13 @@ pub struct Spacing {
 /// with the reading itself: there is no room tone there, whatever the room sounds like.
 pub const ABRUPT_WITHIN_DB: f64 = 6.0;
 
+/// A short sound outside the reading puts the edge in doubt only if it is within this many dB of the reading's level
+/// (a word fragment, a loud click). Real rooms flicker by 10 to 20 dB in single 10 ms windows, far below the reading;
+/// those do not move the edge. A sustained sound, such as a breath before the first word, is audible, so it counts
+/// as the start (or end) of the reading. (Learned from the owner's narration, 2026-11-27: the first rule, any 10 ms
+/// window 12 dB above the room tone, sent most real files to review over inaudible flicker.)
+pub const DOUBT_WITHIN_READING_DB: f64 = 30.0;
+
 fn percentile(sorted: &[f64], p: f64) -> f64 {
     if sorted.is_empty() {
         return crate::measure::FLOOR_DB;
@@ -98,9 +105,23 @@ pub fn estimate(a: &Analysis, room_tone_db: Option<f64>) -> Spacing {
         if separation < MIN_SEPARATION_DB {
             notes.push(format!("the reading is only {separation:.1} dB above the room tone, so its edges are hard to place"));
         }
-        let loud_outside = outside.filter(|&i| db[i] > room + MAX_THRESHOLD_ABOVE_ROOM_DB).count();
-        if loud_outside > 0 {
-            notes.push(format!("{loud_outside} short sound(s) outside the reading (a click, a breath or a cut-off word?)"));
+        // Runs of windows above the threshold outside the reading: only those nearly as loud as the reading count.
+        let mut near = 0;
+        let mut run: Option<f64> = None;
+        for i in outside.map(Some).chain(std::iter::once(None)) {
+            match (i.filter(|&i| db[i] >= threshold), run) {
+                (Some(i), r) => run = Some(r.unwrap_or(f64::MIN).max(db[i])),
+                (None, Some(peak)) => {
+                    if peak >= reading - DOUBT_WITHIN_READING_DB {
+                        near += 1;
+                    }
+                    run = None;
+                }
+                (None, None) => {}
+            }
+        }
+        if near > 0 {
+            notes.push(format!("{near} sound(s) outside the reading nearly as loud as it (a cut-off word or a loud click?)"));
         }
         if notes.is_empty() { (Confidence::High, None) } else { (Confidence::Low, Some(notes.join("; "))) }
     };
@@ -182,7 +203,26 @@ mod tests {
         assert!((s.head_seconds - 1.51).abs() < 0.011, "{}", s.head_seconds);
         assert_eq!(s.head_confidence, Confidence::Low);
         assert_eq!(s.tail_confidence, Confidence::High, "the clean end is still trusted");
-        assert!(s.head_note.unwrap().contains("short sound"));
+        assert!(s.head_note.unwrap().contains("nearly as loud"));
+    }
+
+    #[test]
+    fn room_flicker_far_below_the_reading_does_not_raise_doubt() {
+        // Single 10 ms ticks 15 dB above the room tone, 30 dB and more below the reading: the edges stand.
+        let tick = |rms_db| Segment::Sine { seconds: 0.01, hz: 3000.0, rms_db };
+        let a = render(vec![room(0.6), tick(-50.0), room(0.6), tone(4.0, -20.0), room(0.7), tick(-51.0), room(0.6)]);
+        let s = estimate(&a, Some(-65.0));
+        assert_eq!((s.head_confidence, s.tail_confidence), (Confidence::High, Confidence::High), "{:?} {:?}", s.head_note, s.tail_note);
+        assert!((s.head_seconds - 1.21).abs() < 0.011, "{}", s.head_seconds);
+    }
+
+    #[test]
+    fn a_breath_before_the_first_word_starts_the_reading() {
+        // 0.3 s at -45 dB, half a second before the first word: audible, so the room tone at the head ends there.
+        let a = render(vec![room(0.8), Segment::Noise { seconds: 0.3, rms_db: -45.0, seed: 9 }, room(0.5), tone(4.0, -18.0), room(1.5)]);
+        let s = estimate(&a, Some(-65.0));
+        assert!((s.head_seconds - 0.8).abs() < 0.011, "{}", s.head_seconds);
+        assert_eq!((s.head_confidence, s.tail_confidence), (Confidence::High, Confidence::High));
     }
 
     #[test]

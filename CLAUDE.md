@@ -16,7 +16,7 @@ on `ROADMAP.md` is agreed with the owner first. The product proposal is `docs/so
   confidence per end, boundaries a person sets), `profile.rs` + `profiles/acx.json` (the versioned rules as data),
   `check.rs` (applies file and book rules; package manifest; overrides), `report.rs` (five statuses, findings, verdict,
   text report). `wav.rs` (tolerant streaming reader, crash-safe writer, `recover`), `mp3.rs` (frame scanner,
-  streaming Symphonia decode), `fixtures.rs` (generated audio with expected values). `src/bin/narrate-check.rs` is the
+  streaming nanomp3 decode and exact seeking), `fixtures.rs` (generated audio with expected values). `src/bin/narrate-check.rs` is the
   command line. `tests/golden.rs` is the Phase 01 gate; `tests/docs.rs` keeps `docs/checks.md` in step with the
   profile (`UPDATE_DOCS=1 cargo test -p narrate-core --test docs` rewrites it).
 - `prototype/`: Phase 00's command-line prototypes, `narrate-proto`, and `tests/golden_mp3.rs` (MP3 golden files
@@ -61,8 +61,12 @@ on `ROADMAP.md` is agreed with the owner first. The product proposal is `docs/so
   product. Comparisons with other tools stay in `ROADMAP.md` and `docs/`.
 - **Accessibility of the window**: everything by keyboard and screen reader; states always in words, never colour
   alone; contrast measured and written beside each colour.
-- **Private material stays out of git**: recordings of people, manuscripts that are not ours, generated audio
-  (`.gitignore`).
+- **Private material stays out of git**: recordings of people, manuscripts that are not ours, generated audio, and
+  zips (`.gitignore`). The owner's narration lives in `fixtures/private/` and is never committed or pushed; refer to
+  it in committed documents only by label (Recording A, B...). `tools/hooks/pre-commit` (installed with
+  `git config core.hooksPath tools/hooks`) refuses any staged audio, archive or file over 5 MB. Before every commit,
+  look at the full list of staged files, not only a search for some extensions: a zip once slipped into a commit
+  that way and had to be removed and purged before anything was pushed.
 - **Licences**: every component that ships is listed in `NOTICE`. No GPL; LGPL only as decided in D3.
 
 ## Checks before a commit

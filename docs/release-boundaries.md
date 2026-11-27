@@ -61,4 +61,4 @@ These are used as they stand so work can go on. Each needs the owner's confirmat
 | Installer identity | `com.openstageauthor.narrate`, per-user NSIS | Checker preview |
 | Repository | `jasonswrench-beep/openstage-narrate` (not yet created) | First push |
 | Project file extension | none chosen (project is a folder with a manifest) | Phase 03 |
-| Dependencies | Tauri 2, Rust engine, cpal, Symphonia, rubato; encoder open (D3) | Each phase that adds one |
+| Dependencies | Tauri 2, Rust engine, cpal, nanomp3, rubato; encoder open (D3) | Each phase that adds one |

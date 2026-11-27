@@ -17,6 +17,7 @@ Options:
   --out FILE           also write the JSON report to FILE (never overwrites)
   --pdf FILE           also write the report as a PDF to FILE (never overwrites)
   --master             the files are lossless masters (levels are checked, delivery format is not)
+  --by-file            each file on its own terms: a WAV as a master, an MP3 as a file to upload
   --manifest FILE      a package list (JSON) giving each file's role and the listening order
   --overrides FILE     regions a person chose (JSON): { \"file name\": { \"room_tone\": {...}, \"content\": {...} } }
   --profile FILE       a profile (JSON) to use instead of the built-in ACX profile
@@ -57,6 +58,7 @@ fn run() -> Result<i32, String> {
             }
             "--json" => json = true,
             "--master" => opts.purpose = Purpose::Master,
+            "--by-file" => opts.purpose = Purpose::ByFile,
             "--out" => out = Some(value("--out")?),
             "--pdf" => pdf = Some(value("--pdf")?),
             "--manifest" => opts.manifest = Some(read_json::<Manifest>(&value("--manifest")?, "package list")?),

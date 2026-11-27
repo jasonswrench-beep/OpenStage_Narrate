@@ -19,6 +19,10 @@ pub const MIN_GAP_BELOW_PROGRAMME_DB: f64 = 12.0;
 pub const REGION_SPREAD_DB: f64 = 3.0;
 /// A 10 ms window this far above the region's own level means a transient in the room tone (a click, a knock).
 pub const TRANSIENT_DB: f64 = 12.0;
+/// How many of the quietest stretches the finder tries before deciding the room tone is intermittent.
+pub const CANDIDATES: usize = 40;
+/// A steady stretch may stand for the room only if it is within this many dB of the quietest stretch.
+pub const STEADY_WITHIN_DB: f64 = 6.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -153,23 +157,47 @@ fn find_noise_floor(a: &Analysis) -> NoiseFloor {
             region: Some(a.windows_region(q_start, q_start + block)),
         };
     }
-    // Grow the region over neighbouring blocks at nearly the same level, so the reading covers the whole stretch.
-    let limit = q_ms * 10f64.powf(REGION_SPREAD_DB / 10.0);
-    let idx = blocks.iter().position(|b| b.0 == q_start).unwrap();
-    let (mut lo, mut hi) = (idx, idx);
-    while lo > 0 && blocks[lo - 1].0 + hop == blocks[lo].0 && blocks[lo - 1].1 <= limit {
-        lo -= 1;
+    // Try the quietest stretches in turn and measure the first steady one: a tick in one gap does not make the room
+    // noisy. Only when every quiet stretch holds a sudden sound is the result "intermittent". A stretch may stand for
+    // the room only if it is within `STEADY_WITHIN_DB` of the quietest.
+    let mut order: Vec<usize> = (0..blocks.len()).collect();
+    order.sort_by(|&x, &y| blocks[x].1.total_cmp(&blocks[y].1));
+    let quietest = q_ms;
+    let mut tried: Vec<(usize, usize)> = Vec::new();
+    let mut first: Option<NoiseFloor> = None;
+    for &idx in order.iter().take(CANDIDATES) {
+        let (b_start, b_ms) = blocks[idx];
+        if tried.iter().any(|&(f, t)| b_start < t && b_start + block > f) {
+            continue;
+        }
+        if to_db(b_ms) > to_db(quietest) + STEADY_WITHIN_DB {
+            break;
+        }
+        // Grow the region over neighbouring blocks at nearly the same level, so the reading covers the whole stretch.
+        let limit = b_ms * 10f64.powf(REGION_SPREAD_DB / 10.0);
+        let (mut lo, mut hi) = (idx, idx);
+        while lo > 0 && blocks[lo - 1].0 + hop == blocks[lo].0 && blocks[lo - 1].1 <= limit {
+            lo -= 1;
+        }
+        while hi + 1 < blocks.len() && blocks[hi].0 + hop == blocks[hi + 1].0 && blocks[hi + 1].1 <= limit {
+            hi += 1;
+        }
+        let (from, to) = (blocks[lo].0, blocks[hi].0 + block);
+        tried.push((from, to));
+        let region = a.windows_region(from, to);
+        let rms_db = a.region_rms_db(region);
+        match transient(a, from, to, rms_db) {
+            None => return NoiseFloor::Measured { rms_db, region, source: RegionSource::Automatic },
+            Some(loudest) => {
+                first.get_or_insert(NoiseFloor::Intermittent { rms_db, loudest_window_db: loudest, region, source: RegionSource::Automatic });
+            }
+        }
     }
-    while hi + 1 < blocks.len() && blocks[hi].0 + hop == blocks[hi + 1].0 && blocks[hi + 1].1 <= limit {
-        hi += 1;
-    }
-    let (from, to) = (blocks[lo].0, blocks[hi].0 + block);
-    let region = a.windows_region(from, to);
-    let rms_db = a.region_rms_db(region);
-    match transient(a, from, to, rms_db) {
-        Some(loudest) => NoiseFloor::Intermittent { rms_db, loudest_window_db: loudest, region, source: RegionSource::Automatic },
-        None => NoiseFloor::Measured { rms_db, region, source: RegionSource::Automatic },
-    }
+    first.expect("the quietest block is always tried")
+}
+
+fn to_db(mean_square: f64) -> f64 {
+    measure::to_db(mean_square.sqrt())
 }
 
 #[cfg(test)]
@@ -240,6 +268,32 @@ mod tests {
         // ...but a person choosing the whole stretch is told it is not steady.
         let chosen = measure_region(&a, Region::new(0.0, 2.02));
         assert!(matches!(chosen, NoiseFloor::Intermittent { source: RegionSource::Chosen, .. }), "{chosen:?}");
+    }
+
+    #[test]
+    fn a_tick_in_the_quietest_gap_does_not_hide_steady_room_tone() {
+        // The quietest gap (-72 dB) holds a tick; a second gap at -70 dB is steady. The steady one is measured.
+        let tick = Segment::Sine { seconds: 0.01, hz: 3000.0, rms_db: -55.0 };
+        let a = render(vec![
+            Segment::Noise { seconds: 0.7, rms_db: -72.0, seed: 4 },
+            tick,
+            Segment::Noise { seconds: 0.7, rms_db: -72.0, seed: 5 },
+            tone(3.0),
+            Segment::Noise { seconds: 1.5, rms_db: -70.0, seed: 6 },
+            tone(3.0),
+        ]);
+        let nf = find(&a).noise_floor;
+        let NoiseFloor::Measured { rms_db, region, .. } = nf else { panic!("{nf:?}") };
+        assert!(region.start_seconds >= 4.4, "measured the steady gap, not the ticking one: {region:?}");
+        assert!((rms_db + 70.0).abs() < 0.2, "{rms_db}");
+    }
+
+    #[test]
+    fn ticks_in_every_gap_are_intermittent() {
+        let tick = || Segment::Sine { seconds: 0.01, hz: 3000.0, rms_db: -50.0 };
+        let gap = |seed| Segment::Noise { seconds: 0.3, rms_db: -70.0, seed };
+        let a = render(vec![gap(1), tick(), gap(2), tone(3.0), gap(3), tick(), gap(4), tone(3.0), gap(5), tick(), gap(6), tone(2.0)]);
+        assert!(matches!(find(&a).noise_floor, NoiseFloor::Intermittent { .. }), "{:?}", find(&a).noise_floor);
     }
 
     #[test]

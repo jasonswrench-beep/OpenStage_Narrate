@@ -1,5 +1,5 @@
 //! The MP3 round trip (checklist 0.06): encode a WAV as 44.1 kHz CBR MP3 with LAME, then check the file actually
-//! written with two independent readers: our own frame scanner (narrate-core) and Symphonia's decoder.
+//! written with two independent readers: our own frame scanner (narrate-core) and the engine's decoder (nanomp3).
 
 use mp3lame_encoder::{Bitrate, Builder, DualPcm, FlushGap, Mode, MonoPcm, Quality, VbrMode};
 use narrate_core::{measure, mp3, wav};
@@ -65,17 +65,16 @@ pub struct RoundTrip {
     encode_seconds: f64,
     /// What our own frame scanner found in the bytes written.
     frames: mp3::Mp3Scan,
-    /// What Symphonia decoded, trimming the encoder delay and padding the LAME tag records.
+    /// What the decoder gave, trimming the encoder delay and padding the LAME tag records.
     decoded_sample_rate: u32,
     decoded_channels: u16,
     decoded_seconds: f64,
     decoded_frames_minus_source_frames: i64,
-    decode_errors: u64,
     decoded_rms_db: f64,
     decoded_peak_db: f64,
     rms_change_db: f64,
     peak_change_db: f64,
-    /// Without gapless trimming: how many extra frames the encoder added (its delay plus padding).
+    /// Without gapless trimming (counted from the frames): how many extra frames the encoder added.
     untrimmed_extra_frames: i64,
     /// Plain-language verdicts on what ACX asks of the encoding.
     checks: Vec<(String, bool)>,
@@ -101,8 +100,8 @@ pub fn run(input: &Path, output: &Path, kbps: u32) -> Result<RoundTrip, String> 
     // Read back from disk, not from memory: the point is to check the file that exists.
     let on_disk = std::fs::read(output).map_err(|e| e.to_string())?;
     let frames = mp3::scan(&on_disk);
-    let d = mp3::decode(output, true)?;
-    let raw = mp3::decode(output, false)?;
+    let untrimmed = (frames.duration_seconds * 44100.0).round() as i64 - w.frames() as i64;
+    let d = mp3::decode(output)?;
     let src_frames = w.frames() as i64;
     let rms = measure::rms_db(&d.samples);
     let peak = measure::sample_peak_db(&d.samples);
@@ -114,7 +113,6 @@ pub fn run(input: &Path, output: &Path, kbps: u32) -> Result<RoundTrip, String> 
         ("bitrate is at least 192 kbps".into(), matches!(frames.bitrate_mode, mp3::BitrateMode::Cbr { kbps } if kbps >= 192)),
         ("channel mode matches the source".into(), frames.channel_modes == if w.format.channels == 1 { vec![mp3::ChannelMode::Mono] } else { vec![mp3::ChannelMode::JointStereo] }),
         ("no damaged or unsynced bytes".into(), frames.unsynced_bytes == 0 && !frames.truncated_last_frame),
-        ("decoder found no errors".into(), d.decode_errors == 0),
         ("decoded length equals the source (gapless)".into(), d.frames() as i64 == src_frames),
     ];
     Ok(RoundTrip {
@@ -133,12 +131,11 @@ pub fn run(input: &Path, output: &Path, kbps: u32) -> Result<RoundTrip, String> 
         decoded_channels: d.channels,
         decoded_seconds: d.frames() as f64 / d.sample_rate.max(1) as f64,
         decoded_frames_minus_source_frames: d.frames() as i64 - src_frames,
-        decode_errors: d.decode_errors,
         decoded_rms_db: rms,
         decoded_peak_db: peak,
         rms_change_db: rms - src_rms,
         peak_change_db: peak - src_peak,
-        untrimmed_extra_frames: raw.frames() as i64 - src_frames,
+        untrimmed_extra_frames: untrimmed,
         checks,
     })
 }

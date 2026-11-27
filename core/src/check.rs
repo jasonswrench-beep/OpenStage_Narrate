@@ -245,7 +245,6 @@ fn issue_words(i: &IntakeIssue) -> (Status, String) {
         IntakeIssue::Mp3UnsyncedBytes { bytes } => {
             (Status::Warning, format!("{bytes} bytes between frames belong to no frame (damage, or a tag this program does not know)"))
         }
-        IntakeIssue::DecodeErrors { count } => (Status::Fail, format!("{count} part(s) could not be decoded")),
         _ => (Status::Pass, String::new()),
     }
 }

@@ -374,7 +374,7 @@ fn same_file_same_profile_same_result() {
     let a = serde_json::to_string(&run(&paths, &CheckOptions::default())).unwrap();
     let b = serde_json::to_string(&run(&paths, &CheckOptions::default())).unwrap();
     assert_eq!(a, b);
-    assert!(a.contains("\"profile_version\":\"2026.11.27\"") && a.contains("\"measurement_version\":\"narrate-measure-1\""));
+    assert!(a.contains("\"profile_version\":\"2026.11.27\"") && a.contains("\"measurement_version\":\"narrate-measure-2\""));
 }
 
 #[test]

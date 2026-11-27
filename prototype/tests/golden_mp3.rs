@@ -142,7 +142,7 @@ fn mp3_golden_fixtures() {
     assert_eq!(r.summary.verdict, Verdict::Fail);
 
     // Playing a finding's region seeks into the MP3: the stretch must be the same audio a full decode gives there.
-    let full = mp3::decode(&paths[0], true).unwrap();
+    let full = mp3::decode(&paths[0]).unwrap();
     let (rate, ch, part) = mp3::decode_range(&paths[0], 3.0, 1.0).unwrap();
     assert_eq!((rate, ch, part.len()), (44100, 1, 44100));
     let same = &full.samples[3 * 44100..4 * 44100];

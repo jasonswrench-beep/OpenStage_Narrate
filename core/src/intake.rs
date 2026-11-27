@@ -45,8 +45,6 @@ pub enum IntakeIssue {
     Mp3Truncated,
     /// Bytes between MP3 frames that belong to no frame (damage, or a tag this program does not know).
     Mp3UnsyncedBytes { bytes: u64 },
-    /// Packets the decoder could not decode.
-    DecodeErrors { count: u64 },
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -223,7 +221,7 @@ fn inspect_mp3(path: &Path, bytes: &[u8], intake: &mut Intake, cancelled: &dyn F
     }
     let mut z: Option<Analyzer> = None;
     let mut stopped = false;
-    let result = mp3::decode_with(path, true, |rate, ch, s| {
+    let result = mp3::decode_with(path, |rate, ch, s| {
         if stopped || cancelled() {
             stopped = true;
             return;
@@ -234,10 +232,7 @@ fn inspect_mp3(path: &Path, bytes: &[u8], intake: &mut Intake, cancelled: &dyn F
         return false;
     }
     match result {
-        Ok(stats) => {
-            if stats.decode_errors > 0 {
-                intake.issues.push(IntakeIssue::DecodeErrors { count: stats.decode_errors });
-            }
+        Ok(_) => {
             intake.analysis = z.map(Analyzer::finish);
             if intake.analysis.is_none() {
                 intake.issues.push(IntakeIssue::Unreadable { reason: "the MP3 holds no decodable audio".into() });

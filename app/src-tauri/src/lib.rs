@@ -66,7 +66,7 @@ fn engine_check() -> Result<EngineCheck, String> {
     Ok(EngineCheck {
         engine_version: narrate_core::version(),
         libraries: vec![
-            Library { name: "Symphonia", version: "0.5.5", licence: "MPL-2.0" },
+            Library { name: "nanomp3", version: "0.2.0", licence: "MIT or Apache-2.0" },
             Library { name: "Tauri", version: "2.12.6", licence: "Apache-2.0 or MIT" },
         ],
         self_test: self_test()?,

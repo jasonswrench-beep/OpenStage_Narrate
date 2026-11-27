@@ -68,7 +68,7 @@ pub fn versions() -> serde_json::Value {
         "cpal": "0.15.3",
         "lame": mp3lame_encoder::mp3lame_version().to_string(),
         "mp3lame-encoder crate": "0.2.5",
-        "symphonia": "0.5.5",
+        "nanomp3": "0.2.0",
         "rubato": "0.16.2",
     })
 }
@@ -196,7 +196,7 @@ pub fn inspect_value(path: &Path) -> Result<serde_json::Value, String> {
     if scan.frames == 0 {
         return Err(format!("{} is neither a WAV nor an MP3 by its contents", path.display()));
     }
-    let decoded = mp3::decode(path, true)?;
+    let decoded = mp3::decode(path)?;
     Ok(serde_json::json!({
         "file": path.display().to_string(), "contents": "MP3", "extension": ext,
         "extension_matches": ext == "mp3", "file_bytes": bytes.len(),
@@ -204,7 +204,6 @@ pub fn inspect_value(path: &Path) -> Result<serde_json::Value, String> {
         "decoded": {
             "sample_rate": decoded.sample_rate, "channels": decoded.channels, "frames": decoded.frames(),
             "duration_seconds": decoded.frames() as f64 / decoded.sample_rate.max(1) as f64,
-            "decode_errors": decoded.decode_errors,
             "rms_db": measure::rms_db(&decoded.samples), "sample_peak_db": measure::sample_peak_db(&decoded.samples),
         },
     }))

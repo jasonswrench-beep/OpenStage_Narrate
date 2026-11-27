@@ -23,11 +23,10 @@ into the window)
   Apache License 2.0 or MIT License
   https://tauri.app
 
-Symphonia (decoding MP3 to check the file actually written; Rust crates linked into the program, unmodified)
-  Copyright (c) 2019-2024 The Project Symphonia Developers
-  Mozilla Public License 2.0
-  The source code of Symphonia is available at https://github.com/pdeljanov/Symphonia
-  The full text of the MPL 2.0 is at https://mozilla.org/MPL/2.0/
+nanomp3 and nanomp3-core (decoding MP3 to check the file actually written; Rust crates linked into the program)
+  Copyright (c) the nanomp3 contributors; a port of minimp3 by lieff (CC0)
+  Apache License 2.0 or MIT License
+  https://github.com/robbie01/nanomp3
 
 rubato (converting sample rates for playback; Rust crate linked into the program)
   Copyright (c) 2020 Henrik Enquist

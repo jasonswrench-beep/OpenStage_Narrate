@@ -1,0 +1,22 @@
+#!/bin/sh
+# Refuses a commit that would take in recordings, archives or other large files. The owner's narration and other
+# private audio must never enter the repository (CLAUDE.md, "Private material stays out of git").
+# Installed with: git config core.hooksPath tools/hooks
+status=0
+git diff --cached --name-only --diff-filter=AM -z | while IFS= read -r -d '' f; do
+  case "$f" in
+    fixtures/licensed/*) continue ;;
+  esac
+  lower=$(printf '%s' "$f" | tr '[:upper:]' '[:lower:]')
+  case "$lower" in
+    *.wav|*.wave|*.mp3|*.flac|*.m4a|*.m4b|*.aac|*.ogg|*.aif|*.aiff|*.zip|*.7z|*.rar)
+      echo "pre-commit: refusing $f (audio or archive; recordings never go into the repository)" >&2
+      exit 1 ;;
+  esac
+  size=$(git cat-file -s ":$f" 2>/dev/null || echo 0)
+  if [ "$size" -gt 5000000 ]; then
+    echo "pre-commit: refusing $f ($size bytes; nothing over 5 MB goes into the repository)" >&2
+    exit 1
+  fi
+done || status=1
+exit $status

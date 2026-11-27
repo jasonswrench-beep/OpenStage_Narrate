@@ -2,7 +2,7 @@
 
 Generated from `core/profiles/acx.json` by `core/tests/docs.rs`; do not edit by hand.
 
-Profile **ACX (Audible)**, version `2026.11.27`, measurement version `narrate-measure-1`. Sources, checked on the dates given:
+Profile **ACX (Audible)**, version `2026.11.27`, measurement version `narrate-measure-2`. Sources, checked on the dates given:
 
 - [ACX audio submission requirements](https://www.acx.com/help/article/what-are-the-acx-audio-submission-requirements) (checked 2026-11-27)
 - [Check your audio quality (ACX Audio Lab)](https://www.acx.com/help/article/acx-audio-analysis-tool-faq-s) (checked 2026-11-27)

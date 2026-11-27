@@ -45,3 +45,13 @@ ears.
 - [ ] **Windows high contrast.** Every state still shows.
 - [ ] **ACX Audio Lab (2.05)**: [docs/audio-lab-comparison.md](docs/audio-lab-comparison.md).
 - [ ] **Clean install and offline (2.06)**: [docs/clean-install-test.md](docs/clean-install-test.md).
+
+## The owner's narration (labels as in docs/phase-02b-real-narration.md; the key is private)
+
+- [ ] **Recording C, 20:29.6**: is the sound just after the last word a cut-off word, a click, or nothing?
+- [ ] **Recording C, 2:45**: the peak at −2.93 dBFS. Audible distortion, or just a loud word?
+- [ ] **Recording F, 1:03.5 and the other 31 stretches**: the digital silence. Do the gaps sound like dropouts?
+- [ ] **Recording B**: room tone at −99 dB. Do the pauses sound natural, or does the background vanish between
+      sentences (a gate or heavy noise reduction)?
+- [ ] **Each recording's noise-floor region** (in the JSON report): is it really room tone, with no breath or noise?
+- [ ] **Each head and tail**: does the reading start and end where the report says (to about a hundredth of a second)?
