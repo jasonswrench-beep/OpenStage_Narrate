@@ -1,0 +1,67 @@
+# Decisions
+
+Each has a status: **decided** (by the owner), **working** (used until confirmed), or **open** (must be settled before
+the phase that needs it). Newest at the bottom.
+
+## D1. Layout: a Rust engine, a thin window (working, 2026-11-27)
+
+The proposal puts audio, project operations and export in Rust, and the interface in TypeScript. So:
+
+- `core/` is the engine (`narrate-core`): every read, write and measurement of audio. Tested with `cargo test`, no
+  window. The checker, the recorder and the export all call it, so there is one implementation of each measurement.
+- `app/` is the Tauri window, laid out like OpenStage Package Doctor's (`src/`, `web/`, `build.mjs`, `src-tauri/`),
+  with the suite's shared look (`app/src/openstage-ui.css`, version 1, copied unchanged from OpenStage Author's
+  `design/` master). It reaches the engine only through named commands that `build.rs` lists and the main window's
+  capability grants.
+- `prototype/` holds Phase 00's command-line prototypes. It is never shipped.
+
+Unlike Package Doctor, the engine is Rust rather than TypeScript, because the measurements must be shared with the
+real-time recorder and the export.
+
+## D2. The product colour (working, 2026-11-27)
+
+The icon's lemon (`#FAF448`) on the navy bar. Words and buttons in the product colour use a deep olive (`#665C00`,
+6.8:1 with white), since lemon cannot carry text on white. Measurements are in `app/src/app.css`.
+
+## D3. The MP3 encoder (open; needed by phase 07)
+
+ACX requires CBR MP3, so release 2 must encode MP3. The checker (release 1) only decodes, with Symphonia (MPL-2.0,
+used unchanged, which allows it to be bundled in an Apache-2.0 program).
+
+The Phase 00 prototype uses **LAME 3.100**, built from source and linked statically through the `mp3lame-encoder`
+crate. It produced correct 44.1 kHz 192 kbps CBR files (see `docs/phase-00-evidence.md`). LAME is LGPL-2.0, and the
+suite has so far avoided LGPL and GPL code in shipped programs (Package Doctor avoids FFmpeg for that reason).
+The options:
+
+1. **LAME as a separate DLL** (`libmp3lame.dll`) loaded at run time, with its source offered and the notice in
+   NOTICE. This is the usual way an LGPL library is shipped beside a program under another licence. The program is
+   still Apache-2.0; the DLL stays LGPL and can be replaced by the user.
+2. **LAME linked statically.** Simpler to build, but LGPL then requires that users can relink the program against
+   their own LAME (object files or source supplied). Not recommended.
+3. **A permissively licensed encoder.** None of production quality was found for MP3 at the time of writing; to be
+   checked again before phase 07.
+4. **The person's own encoder** (for example an installed LAME). Keeps the program clean but adds a setup step for
+   every narrator. Not recommended.
+
+Recommendation: option 1. The owner decides before phase 07.
+
+## D4. Measurement convention (working until checklist 1.03)
+
+Decibels relative to full scale, where samples all at ±1.0 measure 0 dB, so a full-scale sine is −3.01 dB RMS
+(the convention ACX's published figures follow). RMS over all samples of all channels; sample peak, not true peak.
+Decisions use unrounded values. Written down in `core/src/measure.rs`; 1.03 confirms it against ACX Audio Lab.
+
+## D5. Naming other products (working, 2026-11-27)
+
+The proposal compares OpenStage Narrate with named products to set the bar for the build. Those comparisons stay in
+the internal documents (`ROADMAP.md`, `docs/`). The program's own words, the README and release notes follow the
+suite's rule: no tool is described as an alternative to a named product. ACX, Audible and the retailers are named,
+since they are destinations, not competitors.
+
+## D6. Capture rate (working, 2026-11-27)
+
+Windows shared mode gives the device's mixer rate, usually 48 kHz, and the projects are 44.1 kHz. The recorder keeps
+the take at the rate the device delivered (an immutable original) and converts to the project rate with a
+high-quality resampler (rubato's FFT resampler) when the take enters the timeline. Measured in the prototype: a 48 kHz
+tone converted to 44.1 kHz kept its level to within 0.001 dB and its length to the sample. Exclusive-mode WASAPI at
+44.1 kHz is not needed for release 2 and is not planned.

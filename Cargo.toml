@@ -1,0 +1,14 @@
+# The Rust workspace: the engine (core) and the Phase 00 hardware prototype (prototype).
+# The window (app/src-tauri) is built on its own, like the other OpenStage programs, and uses core by path.
+[workspace]
+resolver = "2"
+members = ["core", "prototype"]
+exclude = ["app/src-tauri"]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2021"
+license = "Apache-2.0"
+authors = ["Jason S. Wrench"]
+repository = "https://github.com/jasonswrench-beep/openstage-narrate"
+rust-version = "1.85"

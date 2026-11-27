@@ -1,0 +1,15 @@
+[package]
+name = "narrate-core"
+description = "OpenStage Narrate's engine: reading and writing audio, measuring it, and the test fixtures"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+# Decoding MP3 to check the file actually written (MPL-2.0, file-level copyleft; used unchanged).
+symphonia = { version = "0.5", default-features = false, features = ["mp3"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

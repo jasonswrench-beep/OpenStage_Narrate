@@ -1,0 +1,28 @@
+[package]
+name = "openstage-narrate"
+version = "0.0.1"
+description = "OpenStage Narrate: audiobook recording and production"
+authors = ["Jason S. Wrench"]
+edition = "2021"
+license = "Apache-2.0"
+repository = "https://github.com/jasonswrench-beep/openstage-narrate"
+
+[lib]
+name = "openstage_narrate_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "=2.7.5", features = [] }
+
+[dependencies]
+tauri = { version = "=2.12.6", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# The engine, from this repository.
+narrate-core = { path = "../../core" }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

@@ -1,0 +1,118 @@
+/* OpenStage Narrate's own styles, after the suite's shared values (openstage-ui.css, version 1).
+   Its colour is the icon's lemon (#FAF448, branding/OpenStage_Narrate.svg). Lemon cannot carry words on white, so
+   anything pressed or read in the product colour uses a deep olive. Measured (WCAG 2.1): white words on the olive
+   6.8:1; the olive on white 6.8:1, on the page grey 6.0:1 and on the tint 6.3:1; the hover olive 8.2:1 with white;
+   the lemon on the navy bar 14.9:1. */
+
+:root {
+  --nr-action: #665c00;
+  --nr-action-hover: #575000;
+  --nr-action-text: #665c00;
+  --nr-tint: #fbf9d6;
+  --nr-on-shell: #faf448;
+  --nr-logo: #faf448;
+
+  --os-accent: var(--nr-action);
+  --os-accent-hover: var(--nr-action-hover);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  background: var(--os-page);
+  color: var(--os-text);
+  font-family: var(--os-font);
+  font-size: var(--os-text-size);
+  line-height: 1.5;
+}
+/* Whatever gets focus is scrolled clear of the bar at the top and the status line at the bottom (WCAG 2.4.11). */
+html {
+  scroll-padding-top: calc(var(--os-shell-height) + var(--os-space-3));
+  scroll-padding-bottom: 48px;
+}
+
+:focus-visible {
+  outline: 2px solid var(--os-focus);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px var(--os-focus-halo);
+}
+
+.skip {
+  position: absolute;
+  left: var(--os-space-2);
+  top: -100px;
+  background: var(--os-surface);
+  color: var(--os-text);
+  padding: var(--os-space-2) var(--os-space-3);
+  border-radius: var(--os-radius-sm);
+  z-index: 10;
+}
+.skip:focus { top: var(--os-space-2); }
+
+/* The navy bar. */
+.shell {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: var(--os-space-3);
+  height: var(--os-shell-height);
+  padding: 0 var(--os-space-4);
+  background: var(--os-shell);
+  color: var(--os-on-shell);
+}
+.shell-logo { width: 32px; height: 32px; }
+.shell-name { color: var(--nr-on-shell); font-weight: 600; font-size: var(--os-heading-size); white-space: nowrap; }
+.shell-spacer { flex: 1; }
+
+main { display: block; padding: var(--os-space-5) var(--os-space-4) 64px; outline: none; }
+.muted { color: var(--os-muted); }
+h1 { font-size: 24px; line-height: 1.25; margin: var(--os-space-3) 0 var(--os-space-1); }
+h2 { font-size: var(--os-title-size); margin: 0 0 var(--os-space-3); }
+h3 { font-size: var(--os-heading-size); margin: var(--os-space-4) 0 var(--os-space-2); }
+a { color: var(--nr-action-text); }
+
+.welcome {
+  max-width: 640px;
+  margin: 48px auto var(--os-space-5);
+  padding: var(--os-space-5) 32px;
+  background: var(--os-surface);
+  border-radius: var(--os-radius-lg);
+  text-align: center;
+}
+.lede { font-size: var(--os-heading-size); }
+
+.panel {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: var(--os-space-4) var(--os-space-5);
+  background: var(--os-surface);
+  border-radius: var(--os-radius-lg);
+}
+
+/* A result is always in words; the colour and the bar at its side only repeat them. */
+.result { padding: var(--os-space-2) var(--os-space-3); border-left: 4px solid; border-radius: var(--os-radius-sm); }
+.result--ok { background: var(--os-success-tint); border-color: var(--os-success); }
+.result--bad { background: var(--os-danger-tint); border-color: var(--os-danger); }
+.libraries { margin: 0; padding-left: var(--os-space-5); }
+
+.status {
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  padding: var(--os-space-1) var(--os-space-4);
+  background: var(--os-surface);
+  border-top: 1px solid var(--os-divider);
+  color: var(--os-muted);
+  font-size: var(--os-small-size);
+  min-height: 24px;
+}
+
+@media (max-width: 640px) {
+  html { scroll-padding-top: var(--os-space-3); }
+  .shell { position: static; }
+  .welcome { margin: var(--os-space-4) auto; padding: var(--os-space-4); }
+  main { padding-left: var(--os-space-3); padding-right: var(--os-space-3); }
+  .panel { padding: var(--os-space-3); }
+}

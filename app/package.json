@@ -1,0 +1,23 @@
+{
+  "name": "openstage-narrate-app",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "description": "The OpenStage Narrate window: a Tauri shell around a web page; the audio work is in the Rust engine (../core).",
+  "license": "Apache-2.0",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test src/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.12.6",
+    "@types/node": "24.19.4",
+    "esbuild": "0.25.12",
+    "typescript": "5.9.3"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "2.12.5"
+  }
+}

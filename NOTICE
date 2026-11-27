@@ -1,0 +1,43 @@
+OpenStage Narrate
+Copyright 2026 Jason S. Wrench and the OpenStage Narrate contributors
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+---
+
+Third-party components in the program:
+
+Tauri (the program's window; Rust crates linked into the program, and its JavaScript API, @tauri-apps/api, bundled
+into the window)
+  Copyright (c) The Tauri Programme within The Commons Conservancy
+  Apache License 2.0 or MIT License
+  https://tauri.app
+
+Symphonia (decoding MP3 to check the file actually written; Rust crates linked into the program, unmodified)
+  Copyright (c) 2019-2024 The Project Symphonia Developers
+  Mozilla Public License 2.0
+  The source code of Symphonia is available at https://github.com/pdeljanov/Symphonia
+  The full text of the MPL 2.0 is at https://mozilla.org/MPL/2.0/
+
+serde and serde_json (reading and writing settings and reports)
+  Copyright (c) David Tolnay and the serde contributors
+  Apache License 2.0 or MIT License
+  https://serde.rs
+
+---
+
+Not part of the program:
+
+The Phase 00 prototype (prototype/, never shipped) also uses cpal (Apache-2.0), rtrb (MIT or Apache-2.0), rubato
+(MIT) and LAME 3.100 through mp3lame-encoder and mp3lame-sys (LAME is LGPL-2.0). How the program will carry an MP3
+encoder is decided in docs/decisions.md (D3); this notice will list it when it does.

@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "What the main window may do, and nothing more: ask the engine for its self-check. Later phases add each command here as it is written.",
+  "windows": ["main"],
+  "permissions": ["allow-engine-check"]
+}

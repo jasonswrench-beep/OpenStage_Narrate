@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1254 1254" role="img" aria-labelledby="title description">
+  <title id="title">OpenStage Narrate</title>
+  <desc id="description">A lemon-yellow microphone rises from the fold of an open book on a rounded navy tile.</desc>
+  <rect width="1254" height="1254" rx="224" fill="#0D1B2E"/>
+  <g fill="none" stroke="#FAF448" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="499.5" y="194.5" width="251" height="411" rx="125.5" stroke-width="49"/>
+    <path d="M573.5 344.5h105 M573.5 443h105" stroke-width="49"/>
+    <path d="M425 454v33a201 199 0 0 0 402 0v-33" stroke-width="56"/>
+    <path d="M626 687v369" stroke-width="57"/>
+    <path d="M626 825C487 705 348 673 209 758v268c139-73 278-44 417 31 139-75 278-104 417-31V758C904 673 765 705 626 825Z" stroke-width="52"/>
+    <path d="M334 868h164 M754 868h165" stroke-width="48"/>
+  </g>
+</svg>

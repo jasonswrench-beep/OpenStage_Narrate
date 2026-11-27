@@ -1,0 +1,42 @@
+# Checklist 0.03: build and test on Windows from a clean checkout, and keep the results.
+name: Windows build and test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Engine and prototypes
+        shell: bash
+        run: |
+          mkdir -p test-results
+          cargo test --release --workspace 2>&1 | tee test-results/engine.txt
+      - name: Window (TypeScript)
+        working-directory: app
+        shell: bash
+        run: |
+          npm ci
+          node build.mjs
+          npm test 2>&1 | tee ../test-results/window.txt
+          npx tsc --noEmit
+      - name: Window (Rust) and a program build
+        working-directory: app
+        shell: bash
+        run: |
+          (cd src-tauri && cargo test --release 2>&1 | tee ../../test-results/window-rust.txt)
+          npx tauri build --no-bundle
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: test-results/

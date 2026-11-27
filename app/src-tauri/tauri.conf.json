@@ -1,0 +1,50 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "OpenStage Narrate",
+  "mainBinaryName": "openstage-narrate",
+  "version": "0.0.1",
+  "identifier": "com.openstageauthor.narrate",
+  "build": {
+    "frontendDist": "../web",
+    "beforeBuildCommand": "node build.mjs"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "OpenStage Narrate",
+        "width": 1200,
+        "height": 860,
+        "minWidth": 640,
+        "minHeight": 480,
+        "dragDropEnabled": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'none'; script-src http://tauri.localhost/main.js; style-src http://tauri.localhost/style.css; img-src http://tauri.localhost/logo.svg data:; connect-src ipc: http://ipc.localhost; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "Jason S. Wrench",
+    "copyright": "Copyright 2026 Jason S. Wrench and the OpenStage Narrate contributors",
+    "license": "Apache-2.0",
+    "licenseFile": "../../LICENSE",
+    "shortDescription": "Audiobook recording and production",
+    "category": "AudioVideo",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"],
+    "resources": {
+      "../../LICENSE": "LICENSE.txt",
+      "../../NOTICE": "NOTICE.txt"
+    },
+    "windows": {
+      "webviewInstallMode": { "type": "embedBootstrapper" },
+      "nsis": {
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico"
+      }
+    }
+  }
+}
