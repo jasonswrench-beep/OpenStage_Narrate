@@ -1,0 +1,82 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { bleedWords, follow, issueWords, joinAfter, joinBefore, joinNear, joins, lengthChangeWords, linkSummary, moveFor, nearestPause, passageAt, placeWords, rippleWords, segmentAt, snapSelection, zoom } from "./editview.ts";
+import type { EditView, SegmentView } from "./booktypes.ts";
+
+const seg = (id: string, start: number, len: number, take: string | null, sourceStart: number, gainDb = 0): SegmentView => ({ id, start, len, take, sourceStart, roomTone: false, gainDb, fadeIn: 0, fadeOut: 0, crossfade: 0 });
+
+// A 30-second chapter at 1 kHz: t-1 split at 10 s (not a join), then a cut at 20 s (a join) to t-1 later on.
+const view: EditView = {
+  section: "s-1",
+  rate: 1000,
+  length: 30_000,
+  ripple: true,
+  revision: 3,
+  segments: [seg("g-1", 0, 10_000, "t-1", 0), seg("g-2", 10_000, 10_000, "t-1", 10_000), seg("g-3", 20_000, 10_000, "t-1", 25_000)],
+  links: [
+    { block: "b-1", position: 0, take: "t-1", review: null },
+    { block: "b-2", position: 12_000, take: "t-1", review: null },
+    { block: "b-3", position: 21_000, take: "t-1", review: "the audio this passage was linked to was cut or replaced: place it again" },
+    { block: "b-4", position: null, take: null, review: null },
+  ],
+  marks: [],
+  undo: "Delete 0:20.0 to 0:25.0",
+  redo: null,
+  undoCount: 1,
+  repeatedRoomTone: [],
+  roomTone: null,
+  punch: null,
+};
+
+test("joins leave out splits, and the cursor moves between them", () => {
+  assert.deepEqual(joins(view), [20_000]);
+  assert.equal(joinAfter(view, 5000), 20_000);
+  assert.equal(joinBefore(view, 25_000), 20_000);
+  assert.equal(joinBefore(view, 15_000), null);
+  assert.equal(joinNear(view, 19_990, 50)?.id, "g-3");
+  assert.equal(segmentAt(view, 10_000)?.id, "g-2");
+  assert.equal(segmentAt(view, 30_000)?.id, "g-3", "the very end belongs to the last piece");
+  // A gain change between two pieces of the same take is a join.
+  const gained = { ...view, segments: [seg("a", 0, 100, "t-1", 0), seg("b", 100, 100, "t-1", 100, -3)] };
+  assert.deepEqual(joins(gained), [100]);
+});
+
+test("keys move the cursor and select", () => {
+  const w = { from: 0, to: 30_000 };
+  assert.deepEqual(moveFor("ArrowRight", false, false, { at: 1000, sel: null }, view, w), { at: 1100, sel: null });
+  assert.deepEqual(moveFor("ArrowRight", true, true, { at: 1000, sel: null }, view, w), { at: 2000, sel: [1000, 2000] });
+  assert.deepEqual(moveFor("ArrowLeft", true, true, { at: 2000, sel: [1000, 2000] }, view, w), { at: 1000, sel: null }, "back to the anchor: nothing selected");
+  assert.deepEqual(moveFor("ArrowLeft", false, true, { at: 1000, sel: [1000, 2000] }, view, w), { at: 900, sel: [900, 2000] }, "the other end moves");
+  assert.deepEqual(moveFor("End", true, false, { at: 0, sel: null }, view, w), { at: 30_000, sel: null });
+  assert.deepEqual(moveFor("PageUp", false, false, { at: 3000, sel: null }, view, w), { at: 0, sel: null }, "kept inside the chapter");
+  assert.deepEqual(moveFor("]", false, false, { at: 0, sel: null }, view, w), { at: 20_000, sel: null });
+  assert.equal(moveFor("x", false, false, { at: 0, sel: null }, view, w), null);
+});
+
+test("zooming keeps the place under the cursor and stays inside the chapter", () => {
+  const z = zoom({ from: 0, to: 30_000 }, 0.5, 15_000, view);
+  assert.deepEqual(z, { from: 7500, to: 22_500 });
+  assert.deepEqual(zoom({ from: 0, to: 30_000 }, 0.001, 0, view), { from: 0, to: 200 }, "no closer than a fifth of a second");
+  assert.deepEqual(zoom(z, 10, 15_000, view), { from: 0, to: 30_000 });
+  assert.deepEqual(follow({ from: 0, to: 1000 }, 5000, view), { from: 4100, to: 5100 });
+});
+
+test("the place in words, with its passage", () => {
+  const texts = new Map([["b-2", "The lamplighter came down the hill at dusk, as always"]]);
+  assert.equal(passageAt(view.links, 15_000)?.index, 1);
+  assert.equal(placeWords({ at: 15_000, sel: [12_000, 14_500] }, view, texts), "At 0:15.0 of 0:30.0, in passage 2 (“The lamplighter came down the hill…”). Selected 0:12.0 to 0:14.5 (2.5 s).");
+  assert.equal(linkSummary(view), "2 of 4 passage(s) placed in the audio; 1 to check; 1 not marked in any take.");
+  assert.match(rippleWords(false), /nothing after an edit moves/);
+});
+
+test("pickups, punch-ins and pauses in words", () => {
+  assert.equal(lengthChangeWords(5000, 6200, 1000, true), "1.2 s longer than what it replaces; everything after it moves 1.2 s later.");
+  assert.match(lengthChangeWords(5000, 6200, 1000, false), /cannot be accepted/);
+  assert.equal(lengthChangeWords(5000, 4500, 1000, true), "500 ms shorter than what it replaces; everything after it moves 500 ms earlier.");
+  assert.equal(bleedWords({ correlation: 0.05, level_db: -70, delay_frames: 0, audible: false }), "No cue was found in the new take's pre-roll.");
+  assert.match(bleedWords({ correlation: 0.8, level_db: -40, delay_frames: 4800, audible: true }), /80%, about 40 dB down/);
+  assert.equal(nearestPause([[1000, 1200], [5000, 5600]], 4000), 5300);
+  assert.deepEqual(snapSelection([1300, 4000], [[1000, 1200], [5000, 5600]]), [1100, 5300]);
+  assert.equal(issueWords({ take: "t-1", index: 0, kind: "issue", note: "", resolved: false, position: 12_340 }, 1000), "Issue at 0:12.3.");
+  assert.equal(issueWords({ take: "t-1", index: 0, kind: "issue", note: "flubbed", resolved: true, position: null }, 1000), "Issue (its audio was cut out): flubbed. Dealt with.");
+});

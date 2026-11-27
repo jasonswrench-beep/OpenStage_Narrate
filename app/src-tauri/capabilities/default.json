@@ -56,6 +56,17 @@
     "allow-booth-check-take",
     "allow-dev-booth-test-signal",
     "core:event:allow-listen",
-    "core:event:allow-unlisten"
+    "core:event:allow-unlisten",
+    "allow-edit-view",
+    "allow-edit-peaks",
+    "allow-edit-play",
+    "allow-edit-preview",
+    "allow-edit-pauses",
+    "allow-edit-room-tone-gain",
+    "allow-edit-pickup-bounds",
+    "allow-edit-punch-start",
+    "allow-edit-punch-finish",
+    "allow-edit-punch-cancel",
+    "allow-dev-silent-output"
   ]
 }

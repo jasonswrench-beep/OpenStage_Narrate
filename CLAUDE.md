@@ -39,7 +39,12 @@ on `ROADMAP.md` is agreed with the owner first. The product proposal is `docs/so
   splice, undo and redo as the segments replaced (in the manifest, so they survive reopening), ripple, room tone,
   punch-in and pickups, and passages and issue marks placed in the edited audio. `core/src/render.rs` is the one
   renderer for listening and the master file, plus pauses, room-tone level and cue bleed; `core/src/peaks.rs` caches
-  each take's waveform peaks in `edits/peaks/`. `core/tests/editing.rs` is the gate's engine half.
+  each take's waveform peaks in `edits/peaks/`. `core/tests/editing.rs` is the gate's engine half. The editor window:
+  `app/src/editor.ts` (with `editview.ts` for its words, places and keys, tested under Node) and
+  `app/src-tauri/src/editor.rs` (the edit in words and numbers, peaks, listening to the edit as it is or tried,
+  pauses, room-tone level, pickup bounds, punch and roll with its cue; locks booth, then book, then editor). Edits go
+  through `book_apply`. `playback.rs` plays rendered audio (`play_samples`) and shares its progress for lining a
+  punch-in up. `tools/dev/drive-editor.mjs` drives it with the test signal and the output silenced.
 - `prototype/`: Phase 00's command-line prototypes, `narrate-proto`, and `tests/golden_mp3.rs` (MP3 golden files
   made with LAME). Never shipped; the engine itself has no encoder (decision D7). `audio.rs` is the capture shape the
   recorder will use (cpal callback → rtrb ring buffer → writer thread); `tests/crash.rs` kills a real recording process

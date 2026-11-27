@@ -5,6 +5,7 @@
 
 mod book;
 mod booth;
+mod editor;
 mod playback;
 mod session;
 
@@ -263,8 +264,9 @@ fn book_open_recent(index: usize, book: State<BookState>) -> Result<BookView, St
 }
 
 #[tauri::command]
-fn book_close(book: State<BookState>, booth: State<BoothState>, player: State<playback::Player>) -> Result<BookView, String> {
+fn book_close(book: State<BookState>, booth: State<BoothState>, editor: State<editor::EditorState>, player: State<playback::Player>) -> Result<BookView, String> {
     player.stop();
+    editor::forget(&editor);
     let mut booth = booth.lock().unwrap();
     let mut b = book.lock().unwrap();
     booth.shut(b.project.as_mut());
@@ -562,6 +564,7 @@ pub fn run() {
         .manage(playback::Player::default())
         .manage(BookState::default())
         .manage(BoothState::default())
+        .manage(editor::EditorState::default())
         .setup(|app| {
             if let Ok(dir) = app.path().app_config_dir() {
                 app.state::<BookState>().lock().unwrap().load_recent(dir.join("recent-projects.json"));
@@ -634,7 +637,8 @@ pub fn run() {
         book_view, book_set_active, book_new, book_open, book_open_recent, book_close, book_apply, book_import, book_preview_edit,
         book_import_commit, book_import_cancel, book_attach_clip, book_play_clip, dev_book_open_path, dev_book_import_path, dev_book_attach_path,
         booth_devices, booth_choose, booth_arm, booth_disarm, booth_levels, booth_record, booth_pause, booth_resume, booth_stop, booth_anchor,
-        booth_mark, booth_monitor, booth_play_take, booth_take_info, booth_check_take, dev_booth_test_signal
+        booth_mark, booth_monitor, booth_play_take, booth_take_info, booth_check_take, dev_booth_test_signal,
+        editor::edit_view, editor::edit_peaks, editor::edit_play, editor::edit_preview, editor::edit_pauses, editor::edit_room_tone_gain, editor::edit_pickup_bounds, editor::edit_punch_start, editor::edit_punch_finish, editor::edit_punch_cancel, editor::dev_silent_output
     ]);
     #[cfg(not(debug_assertions))]
     let builder = builder.invoke_handler(tauri::generate_handler![
@@ -643,7 +647,8 @@ pub fn run() {
         book_view, book_set_active, book_new, book_open, book_open_recent, book_close, book_apply, book_import, book_preview_edit,
         book_import_commit, book_import_cancel, book_attach_clip, book_play_clip,
         booth_devices, booth_choose, booth_arm, booth_disarm, booth_levels, booth_record, booth_pause, booth_resume, booth_stop, booth_anchor,
-        booth_mark, booth_monitor, booth_play_take, booth_take_info, booth_check_take
+        booth_mark, booth_monitor, booth_play_take, booth_take_info, booth_check_take,
+        editor::edit_view, editor::edit_peaks, editor::edit_play, editor::edit_preview, editor::edit_pauses, editor::edit_room_tone_gain, editor::edit_pickup_bounds, editor::edit_punch_start, editor::edit_punch_finish, editor::edit_punch_cancel
     ]);
     builder.run(tauri::generate_context!()).expect("OpenStage Narrate could not start");
 }

@@ -217,6 +217,16 @@ impl Booth {
         self.take.is_some()
     }
 
+    /// The take being recorded and how many frames of it the recorder has handed over so far.
+    pub fn take_position(&self) -> Option<(String, u64)> {
+        Some((self.take.as_ref()?.id.clone(), self.live.as_ref()?.recorder.position()))
+    }
+
+    /// The rate the open input records at.
+    pub fn input_rate(&self) -> Option<u32> {
+        self.live.as_ref().map(|l| l.recorder.sample_rate())
+    }
+
     pub fn choose(&mut self, s: Settings) -> Result<(), String> {
         if self.recording() {
             return Err("Stop the take before changing the input.".into());

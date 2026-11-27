@@ -67,6 +67,8 @@ export interface Manifest {
   media: MediaRef[];
   takes: Take[];
   timebase: { sample_rate: number };
+  /** Each section's edited audio (phase 05); the editor reads the details through `edit_view`. */
+  timelines?: { section: string; revision: number; ripple: boolean; sample_rate: number }[];
 }
 
 export interface OpenReport {
@@ -133,7 +135,88 @@ export type Op =
   | { op: "remove_mark"; take: string; index: number }
   | { op: "set_room_tone"; take: string; setup: RoomToneSetup }
   | { op: "set_checkpoint"; take: string; checkpoint: Checkpoint | null }
-  | { op: "set_discarded"; take: string; discarded: boolean };
+  | { op: "set_discarded"; take: string; discarded: boolean }
+  | { op: "resolve_mark"; take: string; index: number; resolved: boolean }
+  | { op: "create_timeline"; section: string; takes: string[] }
+  | { op: "edit"; section: string; edit: Edit }
+  | { op: "undo"; section: string }
+  | { op: "redo"; section: string }
+  | { op: "set_ripple"; section: string; ripple: boolean };
+
+/** One edit to a section's audio (phase 05). Positions are frames in the chapter before the edit. */
+export type Edit =
+  | { edit: "split"; at: number }
+  | { edit: "delete"; from: number; to: number }
+  | { edit: "trim"; segment: string; start: number; len: number }
+  | { edit: "move"; from: number; to: number; dest: number }
+  | { edit: "gain"; from: number; to: number; gain_db: number }
+  | { edit: "fades"; segment: string; fade_in: number; fade_out: number }
+  | { edit: "crossfade"; segment: string; frames: number }
+  | { edit: "insert"; at: number; take: string; start: number; len: number; crossfade: number }
+  | { edit: "replace"; from: number; to: number; take: string; start: number; len: number; crossfade: number }
+  | { edit: "punch_in"; at: number; take: string; start: number; crossfade: number }
+  | { edit: "room_tone"; from: number; to: number; take: string | null; gain_db: number }
+  | { edit: "insert_room_tone"; at: number; len: number; take: string | null; gain_db: number };
+
+export interface SegmentView {
+  id: string;
+  start: number;
+  len: number;
+  take: string | null;
+  sourceStart: number;
+  roomTone: boolean;
+  gainDb: number;
+  fadeIn: number;
+  fadeOut: number;
+  crossfade: number;
+}
+export interface PassageLink {
+  block: string;
+  position: number | null;
+  take: string | null;
+  review: string | null;
+}
+export interface MarkLink {
+  take: string;
+  index: number;
+  kind: MarkKind;
+  note: string;
+  resolved: boolean;
+  position: number | null;
+}
+export interface EditView {
+  section: string;
+  rate: number;
+  length: number;
+  ripple: boolean;
+  revision: number;
+  segments: SegmentView[];
+  links: PassageLink[];
+  marks: MarkLink[];
+  undo: string | null;
+  redo: string | null;
+  undoCount: number;
+  repeatedRoomTone: [number, number][];
+  roomTone: string | null;
+  punch: { at: number; preroll: number; take: string } | null;
+}
+export interface Tried {
+  joins: number[];
+  length: number;
+  label: string;
+}
+export interface Bleed {
+  correlation: number;
+  level_db: number;
+  delay_frames: number;
+  audible: boolean;
+}
+export interface PunchDone {
+  label: string;
+  bleed: Bleed;
+  overruns: number;
+  book: BookView;
+}
 
 // ---- Takes and the booth (phase 04) ----
 
@@ -157,6 +240,7 @@ export interface Mark {
   frame: number;
   kind: MarkKind;
   note: string;
+  resolved?: boolean;
 }
 export interface Anchor {
   block: string;

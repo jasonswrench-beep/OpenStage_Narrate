@@ -88,3 +88,14 @@ ears.
 - [ ] **A pedal**: give an action to your pedal (Change, then press the pedal). Does it work while you read?
 - [ ] **Unplug the microphone mid-take** in the window: does it say the take ended and keep the audio?
 - [ ] **NVDA and keyboard only** in the booth: the state line, the buttons, the takes list.
+- [ ] **A retake by punch and roll (the phase 05 gate).** Record part of a chapter, open "Edit the audio", put the
+      cursor at a pause just before a sentence and press Punch and roll. Do you hear the three seconds before it in
+      your headphones, and can you come in on time? Press Stop: does the join sound clean? Does it say whether the cue
+      reached the microphone? Then Undo, close the program, open it again and Undo again.
+- [ ] **A pickup, longer and shorter.** Select a sentence, record a pickup reading it a little slower, hear both joins,
+      accept it. Then undo and do it again, reading faster. Do both joins sound clean, and does the rest of the chapter
+      play as it did?
+- [ ] **Room tone at a join and at the chapter's start**: can you hear where it was put?
+- [ ] **The comparison tasks (5.09)**: time a routine retake and a pickup with the benchmark script; note how many
+      actions each took and whether you lost your place in the text.
+- [ ] **NVDA and keyboard only in the editor**: the waveform's words as the cursor moves, the edit buttons, the lists.

@@ -50,6 +50,17 @@ fn main() {
         "booth_take_info",
         "booth_check_take",
         "dev_booth_test_signal",
+        "edit_view",
+        "edit_peaks",
+        "edit_play",
+        "edit_preview",
+        "edit_pauses",
+        "edit_room_tone_gain",
+        "edit_pickup_bounds",
+        "edit_punch_start",
+        "edit_punch_finish",
+        "edit_punch_cancel",
+        "dev_silent_output",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(commands)).expect("the program's build settings are wrong");
 }

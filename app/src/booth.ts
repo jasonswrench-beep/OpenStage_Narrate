@@ -13,6 +13,7 @@ import { listen } from "@tauri-apps/api/event";
 import type { BookView, BoothSettings, BoothView, Checkpoint, Devices, Manifest, ProjectView, Review, RoomToneSetup, Section, Take, TakeInfo, TakeKind } from "./booktypes.ts";
 import { ACTION_WORDS, ACTIONS, actionFor, assign, audioFor, clock, db, formatWords, frameClock, headroomWords, isTyping, keyLabel, levelWords, markWords, meterFraction, passageAt, readKeys, roomToneTakes, stateWords, takesOf, takeWords, type Action, type Keys } from "./boothview.ts";
 import { button, el, say, type Child } from "./dom.ts";
+import { editorStop, editorWantsStop } from "./editor.ts";
 
 export interface BookHooks {
   setView(v: BookView): void;
@@ -60,6 +61,14 @@ function recording(): boolean {
   return !!bv?.take;
 }
 
+export function boothArmed(): boolean {
+  return open && !!bv?.armed;
+}
+
+export function boothRecording(): boolean {
+  return recording();
+}
+
 function setBooth(v: BoothView | undefined): void {
   if (!v) return;
   bv = v;
@@ -68,6 +77,11 @@ function setBooth(v: BoothView | undefined): void {
 }
 
 /** Runs a booth action that changes the project; the page is drawn again with focus where it was. */
+/** For the editor's pickups: a booth action whose result updates the booth and the book. */
+export function boothCommand(cmd: string, args: Record<string, unknown>, done?: string): Promise<boolean> {
+  return act(cmd, args, done);
+}
+
 async function act(cmd: string, args: Record<string, unknown>, done?: string): Promise<boolean> {
   if (busy) return false;
   busy = true;
@@ -166,6 +180,8 @@ async function run(a: Action): Promise<void> {
       else await act("booth_pause", {}, "Paused. Nothing is recorded until you carry on.");
       return;
     case "stop":
+      // A punch-in or pickup started in the editor is finished there.
+      if (editorWantsStop()) return editorStop();
       if (!recording()) return say("No take is being recorded.");
       await act("booth_stop", {}, "Stopped. The take is saved in the project.");
       return;
@@ -217,7 +233,8 @@ function onKey(e: KeyboardEvent): void {
     hooks.render();
     return;
   }
-  if (e.ctrlKey || e.altKey || e.metaKey || isTyping(e.target as HTMLElement)) return;
+  // The editor's waveform has keys of its own.
+  if (e.ctrlKey || e.altKey || e.metaKey || isTyping(e.target as HTMLElement) || (e.target as HTMLElement).closest?.("#wave")) return;
   const a = actionFor(keys, e.key);
   if (!a) return;
   e.preventDefault();
@@ -587,7 +604,7 @@ export async function initBooth(h: BookHooks): Promise<void> {
   document.addEventListener("keydown", onKey, true);
   await listen<{ playing: boolean; error: string | null; tag: string | null; position: number }>("playback", (e) => {
     const { tag, position, playing } = e.payload;
-    if (!tag) return;
+    if (!tag || tag.startsWith("edit")) return; // the editor's own listening
     if (!playing && playback?.take !== tag) return; // stopped with Stop: nothing to carry on from
     const wasPlaying = playback?.playing;
     playback = { take: tag, position, playing: playing || false };
