@@ -346,3 +346,45 @@ a { color: var(--nr-action-text); }
   main { padding-left: var(--os-space-3); padding-right: var(--os-space-3); }
   .panel { padding: var(--os-space-3); }
 }
+
+/* ---- The recording booth (phase 04). Every state is in words; colour and the border only repeat it. ---- */
+.booth { margin: var(--os-space-3) 0; padding: var(--os-space-3); border: 2px solid var(--os-divider); border-radius: var(--os-radius); background: var(--os-surface); }
+.booth h3 { margin: 0 0 var(--os-space-1); }
+/* Recording: #b44248 edge (4.26:1 on the divider grey, 5.51:1 on white), text #192a43 on #fbe7e8 is 12.2:1. */
+.booth--recording { border-color: var(--os-danger); background: var(--os-danger-tint); }
+/* Paused: #8b5918 edge (5.93:1 on white), text on #fbf0df is 12.8:1. */
+.booth--paused { border-color: var(--os-warning); background: var(--os-warning-tint); }
+.booth-state { font-weight: 700; font-size: var(--os-heading-size); margin: 0 0 var(--os-space-2); }
+/* The meter: a track (#dce3eb) with the level and the peak over it. Level #5a6980 is 4.31:1 on the track; the peak
+   #1d7454 is 4.41:1, #8b5918 near full scale 4.58:1, #b44248 after clipping 4.26:1. The words below say the same. */
+.meter { position: relative; height: 16px; background: var(--os-divider); border-radius: var(--os-radius-sm); overflow: hidden; max-width: 42em; }
+.meter-rms, .meter-peak { position: absolute; left: 0; top: 0; bottom: 0; width: 0; }
+.meter-rms { background: var(--os-muted); }
+.meter-peak { background: var(--os-success); opacity: 1; height: 6px; top: 10px; }
+.meter--hot .meter-peak { background: var(--os-warning); }
+.meter--clip .meter-peak { background: var(--os-danger); }
+.meter-words { margin: var(--os-space-1) 0; font-variant-numeric: tabular-nums; }
+.booth-actions { margin: var(--os-space-2) 0; }
+/* Record: white on #b44248 is 5.51:1. */
+.button--record { background: var(--os-danger); border-color: var(--os-danger); color: #fff; font-weight: 700; }
+.button--record:hover:not(:disabled) { background: #9a353b; border-color: #9a353b; }
+/* The live part stays in view under the navy bar while the text scrolls; passages brought into view by the keys
+   stop below it rather than under it. */
+.booth-live { position: sticky; top: calc(var(--os-shell-height) + var(--os-space-1)); z-index: 5; box-shadow: 0 2px 6px rgba(13, 27, 48, 0.12); }
+.booth-live:not(.booth--recording):not(.booth--paused) { background: var(--os-surface); }
+.reader--booth .passage { scroll-margin-top: 240px; }
+.booth-setup { margin-top: var(--os-space-2); padding: var(--os-space-2) var(--os-space-3); }
+.booth-setup summary { cursor: pointer; font-weight: 600; }
+.format-words { margin: var(--os-space-2) 0; }
+.keys { margin-top: var(--os-space-3); }
+.keys h4 { margin: 0 0 var(--os-space-1); }
+.takes { margin-top: var(--os-space-4); }
+.take-list { padding-left: var(--os-space-4); }
+.take { margin-bottom: var(--os-space-3); }
+.take p { margin: 0 0 var(--os-space-1); }
+.take--aside { opacity: 0.85; }
+.take--aside strong::after { content: ""; }
+.mark-list { margin: var(--os-space-1) 0; }
+.checkpoint-form { background: var(--os-subtle); padding: var(--os-space-2) var(--os-space-3); border-radius: var(--os-radius); margin: var(--os-space-2) 0; }
+.field--check { display: flex; gap: var(--os-space-2); align-items: center; }
+input[type="range"] { vertical-align: middle; accent-color: var(--nr-action); }

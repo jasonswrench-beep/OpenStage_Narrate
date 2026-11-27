@@ -1,0 +1,478 @@
+// The recording booth (checklist phase 04, stage 2): choosing the input, listening to it, recording takes into the
+// open project, input monitoring, and the development builds' test signal.
+//
+// The recorder is the engine's (narrate_core::record). A cpal stream cannot move between threads, so each armed input
+// lives on a thread of its own that builds the stream, plays it and holds it until told to stop. The device callback
+// only calls `CaptureInput::process`. The page polls `booth_levels` for the meter; every action that changes the
+// project goes through the open project in `book.rs`, so a take is in the manifest before its first sample is written.
+
+use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+use cpal::{FromSample, SampleFormat, SizedSample};
+use narrate_core::project::takes::{self, NewTake};
+use narrate_core::project::{DeviceInfo, MarkKind, Op, Project, TakeKind};
+use narrate_core::record::{CaptureInput, Finished, Levels, Recorder, TestSignal};
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+use std::sync::mpsc;
+use std::sync::Mutex;
+
+/// The monitor ring: a fifth of a second. Monitoring that falls behind drops audio from the headphones, never the take.
+const MONITOR_SECONDS: f64 = 0.2;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Settings {
+    /// The input's name, or none for the Windows default.
+    pub input: Option<String>,
+    /// From 0.
+    pub channel: u16,
+    pub bits: u16,
+    /// The output for playback and monitoring, or none for the Windows default.
+    pub output: Option<String>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings { input: None, channel: 0, bits: 24, output: None }
+    }
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct DeviceView {
+    name: String,
+    is_default: bool,
+    rate: u32,
+    channels: u16,
+    format: String,
+    /// When the default format could not be read.
+    problem: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Devices {
+    inputs: Vec<DeviceView>,
+    outputs: Vec<DeviceView>,
+    settings: Settings,
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct CurrentTake {
+    id: String,
+    kind: TakeKind,
+    section: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BoothView {
+    /// The input being listened to, when armed.
+    armed: Option<DeviceInfo>,
+    /// Why monitoring is not available on this output, if it is not.
+    monitor_problem: Option<String>,
+    take: Option<CurrentTake>,
+    levels: Option<Levels>,
+    /// A take that ended by itself since the page last asked (the device lost, the disk full).
+    ended: Option<String>,
+    settings: Settings,
+}
+
+/// Held, never read: dropping it stops the input.
+#[allow(dead_code)]
+enum Source {
+    /// The thread holding the device's stream; dropping the sender stops it.
+    Device(mpsc::Sender<()>),
+    Synth(TestSignal),
+}
+
+struct Live {
+    recorder: Recorder,
+    info: DeviceInfo,
+    _source: Source,
+    monitor_problem: Option<String>,
+}
+
+#[derive(Default)]
+pub struct Booth {
+    settings: Settings,
+    settings_file: Option<PathBuf>,
+    live: Option<Live>,
+    take: Option<CurrentTake>,
+    ended: Option<String>,
+}
+
+pub type BoothState = Mutex<Booth>;
+
+fn find(host: &cpal::Host, name: Option<&str>, input: bool) -> Result<cpal::Device, String> {
+    let Some(name) = name else {
+        let d = if input { host.default_input_device() } else { host.default_output_device() };
+        return d.ok_or_else(|| if input { "This computer has no microphone or other input.".to_string() } else { "This computer has no sound output.".to_string() });
+    };
+    let mut list = if input { host.input_devices() } else { host.output_devices() }.map_err(|e| e.to_string())?;
+    list.find(|d| d.name().map(|n| n == name).unwrap_or(false)).ok_or_else(|| format!("“{name}” is not connected. Choose another, or connect it and look again."))
+}
+
+pub fn output_device(name: Option<&str>) -> Result<cpal::Device, String> {
+    find(&cpal::default_host(), name, false)
+}
+
+fn describe(d: &cpal::Device, input: bool, default_name: &str) -> DeviceView {
+    let name = d.name().unwrap_or_else(|_| "(no name)".into());
+    let cfg = if input { d.default_input_config() } else { d.default_output_config() };
+    match cfg {
+        Ok(c) => DeviceView { is_default: name == default_name, name, rate: c.sample_rate().0, channels: c.channels(), format: format!("{:?}", c.sample_format()), problem: None },
+        Err(e) => DeviceView { is_default: name == default_name, name, rate: 0, channels: 0, format: String::new(), problem: Some(e.to_string()) },
+    }
+}
+
+fn build_input<T>(device: &cpal::Device, config: &cpal::StreamConfig, mut input: CaptureInput) -> Result<cpal::Stream, String>
+where
+    T: SizedSample,
+    f32: FromSample<T>,
+{
+    let fail = input.failure_handle();
+    device
+        .build_input_stream(config, move |data: &[T], _: &cpal::InputCallbackInfo| input.process(data, |x| x.to_sample::<f32>()), move |e| fail.fail(format!("The input stopped: {e}")), None)
+        .map_err(|e| format!("The input could not be opened: {e}"))
+}
+
+fn build_monitor<T>(device: &cpal::Device, config: &cpal::StreamConfig, mut ring: rtrb::Consumer<f32>) -> Result<cpal::Stream, String>
+where
+    T: SizedSample + FromSample<f32>,
+{
+    let ch = config.channels as usize;
+    device
+        .build_output_stream(
+            config,
+            move |data: &mut [T], _: &cpal::OutputCallbackInfo| {
+                for frame in data.chunks_exact_mut(ch) {
+                    let x = ring.pop().unwrap_or(0.0);
+                    for s in frame.iter_mut() {
+                        *s = T::from_sample(x);
+                    }
+                }
+            },
+            |_| {},
+            None,
+        )
+        .map_err(|e| e.to_string())
+}
+
+/// Opens the monitor output at the input's own rate, if the output can run at it.
+fn open_monitor(output: Option<&str>, rate: u32, ring: rtrb::Consumer<f32>) -> Result<cpal::Stream, String> {
+    let device = output_device(output)?;
+    let supported = device
+        .supported_output_configs()
+        .map_err(|e| e.to_string())?
+        .find(|c| c.min_sample_rate().0 <= rate && rate <= c.max_sample_rate().0)
+        .ok_or_else(|| format!("The output cannot play at the input's rate ({rate} Hz), so the program cannot monitor. Monitor through your audio interface's own headphone output instead."))?
+        .with_sample_rate(cpal::SampleRate(rate));
+    let config: cpal::StreamConfig = supported.config();
+    let s = match supported.sample_format() {
+        SampleFormat::F32 => build_monitor::<f32>(&device, &config, ring),
+        SampleFormat::I16 => build_monitor::<i16>(&device, &config, ring),
+        SampleFormat::I32 => build_monitor::<i32>(&device, &config, ring),
+        SampleFormat::U16 => build_monitor::<u16>(&device, &config, ring),
+        other => Err(format!("The output wants {other:?} samples.")),
+    }?;
+    s.play().map_err(|e| e.to_string())?;
+    Ok(s)
+}
+
+impl Booth {
+    pub fn load_settings(&mut self, file: PathBuf) {
+        if let Ok(text) = std::fs::read_to_string(&file) {
+            if let Ok(s) = serde_json::from_str(&text) {
+                self.settings = s;
+            }
+        }
+        self.settings_file = Some(file);
+    }
+
+    fn save_settings(&self) {
+        if let Some(f) = &self.settings_file {
+            if let Some(parent) = f.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            let _ = std::fs::write(f, serde_json::to_vec_pretty(&self.settings).unwrap_or_default());
+        }
+    }
+
+    pub fn output(&self) -> Option<String> {
+        self.settings.output.clone()
+    }
+
+    pub fn devices(&self) -> Result<Devices, String> {
+        let host = cpal::default_host();
+        let di = host.default_input_device().and_then(|d| d.name().ok()).unwrap_or_default();
+        let dout = host.default_output_device().and_then(|d| d.name().ok()).unwrap_or_default();
+        let inputs = host.input_devices().map_err(|e| e.to_string())?.map(|d| describe(&d, true, &di)).collect();
+        let outputs = host.output_devices().map_err(|e| e.to_string())?.map(|d| describe(&d, false, &dout)).collect();
+        Ok(Devices { inputs, outputs, settings: self.settings.clone() })
+    }
+
+    pub fn recording(&self) -> bool {
+        self.take.is_some()
+    }
+
+    pub fn choose(&mut self, s: Settings) -> Result<(), String> {
+        if self.recording() {
+            return Err("Stop the take before changing the input.".into());
+        }
+        if s.bits != 16 && s.bits != 24 {
+            return Err("Takes are 16 or 24 bits.".into());
+        }
+        let was_armed = self.live.is_some();
+        self.settings = s;
+        self.save_settings();
+        if was_armed {
+            self.disarm();
+            self.arm()?;
+        }
+        Ok(())
+    }
+
+    /// Opens the chosen input and starts the meter. Nothing is written until a take starts.
+    pub fn arm(&mut self) -> Result<(), String> {
+        if self.live.is_some() {
+            return Ok(());
+        }
+        let host = cpal::default_host();
+        let device = find(&host, self.settings.input.as_deref(), true)?;
+        let name = device.name().unwrap_or_default();
+        let supported = device.default_input_config().map_err(|e| format!("{name} cannot be used: {e}"))?;
+        let (rate, channels, format) = (supported.sample_rate().0, supported.channels(), supported.sample_format());
+        if self.settings.channel >= channels {
+            self.settings.channel = 0;
+        }
+        let channel = self.settings.channel;
+        let (recorder, mut input) = Recorder::new(rate, channels, channel);
+        let (ring, heard) = rtrb::RingBuffer::<f32>::new((rate as f64 * MONITOR_SECONDS) as usize);
+        input.attach_monitor(ring);
+        let config: cpal::StreamConfig = supported.config();
+        let output = self.settings.output.clone();
+        let (ready_tx, ready_rx) = mpsc::channel::<Result<Option<String>, String>>();
+        let (stop_tx, stop_rx) = mpsc::channel::<()>();
+        std::thread::Builder::new()
+            .name("narrate-input".into())
+            .spawn(move || {
+                let stream = match format {
+                    SampleFormat::F32 => build_input::<f32>(&device, &config, input),
+                    SampleFormat::I16 => build_input::<i16>(&device, &config, input),
+                    SampleFormat::I32 => build_input::<i32>(&device, &config, input),
+                    SampleFormat::U16 => build_input::<u16>(&device, &config, input),
+                    other => Err(format!("The input gives {other:?} samples, which this program cannot read yet.")),
+                };
+                let stream = match stream.and_then(|s| s.play().map(|_| s).map_err(|e| format!("The input could not start: {e}"))) {
+                    Ok(s) => s,
+                    Err(e) => {
+                        let _ = ready_tx.send(Err(e));
+                        return;
+                    }
+                };
+                let (monitor, problem) = match open_monitor(output.as_deref(), rate, heard) {
+                    Ok(m) => (Some(m), None),
+                    Err(e) => (None, Some(e)),
+                };
+                let _ = ready_tx.send(Ok(problem));
+                let _ = stop_rx.recv(); // until the booth closes the input (the sender is dropped)
+                drop(monitor);
+                drop(stream);
+            })
+            .map_err(|e| e.to_string())?;
+        let monitor_problem = ready_rx.recv().map_err(|_| "The input could not start.".to_string())??;
+        let info = DeviceInfo { host: host.id().name().into(), name, device_rate: rate, device_channels: channels, sample_format: format!("{format:?}"), channel };
+        self.live = Some(Live { recorder, info, _source: Source::Device(stop_tx), monitor_problem });
+        Ok(())
+    }
+
+    #[cfg_attr(not(debug_assertions), allow(dead_code))]
+    /// Listens to the generated test signal instead of a device (development builds and tests: no microphone used).
+    pub fn arm_test_signal(&mut self) -> Result<(), String> {
+        if self.recording() {
+            return Err("Stop the take first.".into());
+        }
+        self.disarm();
+        let rate = 48000;
+        let (recorder, input) = Recorder::new(rate, 1, 0);
+        let signal = TestSignal::start(input, rate);
+        let info = DeviceInfo { host: "generated".into(), name: "Test signal (440 Hz)".into(), device_rate: rate, device_channels: 1, sample_format: "F32".into(), channel: 0 };
+        self.live = Some(Live { recorder, info, _source: Source::Synth(signal), monitor_problem: Some("The test signal is not sent to the headphones.".into()) });
+        Ok(())
+    }
+
+    pub fn disarm(&mut self) {
+        self.live = None;
+    }
+
+    fn live(&self) -> Result<&Live, String> {
+        self.live.as_ref().ok_or_else(|| "Choose and open an input first.".into())
+    }
+
+    /// Starts a take of a section (or room tone) in the open project, anchoring the passage it starts at.
+    pub fn record(&mut self, project: &mut Project, kind: TakeKind, section: Option<&str>, block: Option<&str>) -> Result<(), String> {
+        if self.recording() {
+            return Err("A take is already being recorded.".into());
+        }
+        let bits = self.settings.bits;
+        let live = self.live()?;
+        let rate = live.recorder.sample_rate();
+        let (id, path) = takes::begin(project, NewTake { kind, section, device: live.info.clone(), sample_rate: rate, bits })?;
+        if let Err(e) = live.recorder.start(path, bits) {
+            // The take never started: say so in the project rather than leave it open.
+            let _ = takes::finish(project, &id, &Finished { frames: 0, interrupted: Some(e.clone()), overruns_at: vec![], overrun_frames: 0 });
+            return Err(e);
+        }
+        if let Some(b) = block {
+            project.apply(Op::AddAnchor { take: id.clone(), block: b.into(), frame: 0 })?;
+        }
+        self.ended = None;
+        self.take = Some(CurrentTake { id, kind, section: section.map(String::from) });
+        Ok(())
+    }
+
+    fn current(&self) -> Result<(&Live, &CurrentTake), String> {
+        let t = self.take.as_ref().ok_or("No take is being recorded.")?;
+        Ok((self.live()?, t))
+    }
+
+    pub fn pause(&mut self, project: &mut Project) -> Result<(), String> {
+        let (live, t) = self.current()?;
+        let at = live.recorder.pause().ok_or("The take is not recording.")?;
+        project.apply(Op::AddMark { take: t.id.clone(), frame: at, kind: MarkKind::Pause, note: String::new() })
+    }
+
+    pub fn resume(&mut self) -> Result<(), String> {
+        let (live, _) = self.current()?;
+        if live.recorder.resume() {
+            Ok(())
+        } else {
+            Err("The take is not paused.".into())
+        }
+    }
+
+    pub fn stop(&mut self, project: &mut Project) -> Result<String, String> {
+        let (live, t) = self.current()?;
+        let id = t.id.clone();
+        let f = live.recorder.stop().ok_or("The take had already ended.")?;
+        self.take = None;
+        takes::finish(project, &id, &f)?;
+        Ok(id)
+    }
+
+    /// The passage in focus starts here in the take (checklist 4.06).
+    pub fn anchor(&mut self, project: &mut Project, block: &str) -> Result<u64, String> {
+        let (live, t) = self.current()?;
+        let at = live.recorder.position();
+        project.apply(Op::AddAnchor { take: t.id.clone(), block: block.into(), frame: at })?;
+        Ok(at)
+    }
+
+    pub fn mark_issue(&mut self, project: &mut Project) -> Result<u64, String> {
+        let (live, t) = self.current()?;
+        let at = live.recorder.position();
+        project.apply(Op::AddMark { take: t.id.clone(), frame: at, kind: MarkKind::Issue, note: String::new() })?;
+        Ok(at)
+    }
+
+    pub fn set_monitor(&mut self, on: bool) -> Result<(), String> {
+        let live = self.live()?;
+        if on {
+            if let Some(p) = &live.monitor_problem {
+                return Err(p.clone());
+            }
+        }
+        live.recorder.set_monitor(on);
+        Ok(())
+    }
+
+    /// Collects a take that ended by itself and records how. Returns the reason, once.
+    pub fn collect_ended(&mut self, project: Option<&mut Project>) -> Option<String> {
+        let live = self.live.as_ref()?;
+        let t = self.take.as_ref()?;
+        let f = live.recorder.take_ended()?;
+        let id = t.id.clone();
+        self.take = None;
+        let reason = f.interrupted.clone().unwrap_or_else(|| "The take ended.".into());
+        if let Some(p) = project {
+            let _ = takes::finish(p, &id, &f);
+        }
+        // A lost device cannot record again until it is opened again.
+        if live.recorder.device_error().is_some() {
+            self.live = None;
+        }
+        self.ended = Some(reason.clone());
+        Some(reason)
+    }
+
+    pub fn view(&mut self) -> BoothView {
+        BoothView {
+            armed: self.live.as_ref().map(|l| l.info.clone()),
+            monitor_problem: self.live.as_ref().and_then(|l| l.monitor_problem.clone()),
+            take: self.take.clone(),
+            levels: self.live.as_ref().map(|l| l.recorder.levels()),
+            ended: self.ended.take(),
+            settings: self.settings.clone(),
+        }
+    }
+
+    /// Stops any take (finishing it in the project) and closes the input: when the project closes or the window does.
+    pub fn shut(&mut self, project: Option<&mut Project>) {
+        if let (Some(live), Some(t)) = (&self.live, &self.take) {
+            if let Some(f) = live.recorder.stop() {
+                if let Some(p) = project {
+                    let _ = takes::finish(p, &t.id, &f);
+                }
+            }
+        }
+        self.take = None;
+        self.live = None;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use narrate_core::record::State;
+    use narrate_core::project::{Section, SectionRole, TakeStatus};
+
+    #[test]
+    fn a_take_from_the_test_signal_with_anchors_a_pause_and_an_issue() {
+        let d = std::env::temp_dir().join(format!("narrate-booth-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let mut p = Project::create(&d, "Booth").unwrap();
+        p.commit_direct(|m| {
+            let id = m.new_id("s");
+            m.sections.push(Section { id, role: SectionRole::Chapter, spoken_heading: "One".into(), retail_title: "One".into(), file_name: String::new(), file_name_set: false, blocks: vec!["b-1".into(), "b-2".into()] });
+            Ok(())
+        })
+        .unwrap();
+        let mut b = Booth::default();
+        assert!(b.record(&mut p, TakeKind::Reading, Some("s-1"), Some("b-1")).is_err(), "no input yet");
+        b.arm_test_signal().unwrap();
+        b.record(&mut p, TakeKind::Reading, Some("s-1"), Some("b-1")).unwrap();
+        assert!(b.choose(Settings::default()).is_err(), "the input cannot change mid-take");
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        let at = b.anchor(&mut p, "b-2").unwrap();
+        assert!(at > 0);
+        b.mark_issue(&mut p).unwrap();
+        b.pause(&mut p).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        b.resume().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        let v = b.view();
+        assert_eq!(v.levels.as_ref().unwrap().state, State::Recording);
+        assert!(v.levels.unwrap().take_peak_db > -7.0, "the test signal peaks at -6 dBFS");
+        let id = b.stop(&mut p).unwrap();
+        let t = p.manifest.take(&id).unwrap();
+        assert_eq!(t.status, TakeStatus::Complete);
+        assert_eq!(t.anchors.len(), 2);
+        assert_eq!(t.marks.iter().map(|m| m.kind).collect::<Vec<_>>(), vec![MarkKind::Issue, MarkKind::Pause]);
+        assert!(t.frames > 48000 * 4 / 10, "{} frames", t.frames);
+        assert!(b.set_monitor(true).is_err(), "the test signal is not monitored, and it says so");
+        b.shut(Some(&mut p));
+        assert!(b.view().armed.is_none());
+    }
+}

@@ -21,6 +21,12 @@ the Apache License 2.0.
 
 ## Where this stands
 
+**Phase 04 under way: the recording booth.** On the Book tab, the booth records a chapter while you read it:
+choose the microphone and channel, watch the level in bars and words, record, pause, stop and mark issues and
+passages with keys or a pedal, record and approve room tone, listen back from any passage, and pick a checkpoint
+excerpt. A take the program was recording when it stopped is recovered when the project opens. Not yet tried on real
+microphones.
+
 **Phase 03 built: book projects.** The window's **Book** tab makes or opens a project, imports a manuscript (Word,
 EPUB, Markdown or plain text) through a preview you correct, and shows it in a reading workspace: the outline, the
 chapter text with type size, spacing and colours, search, keyboard reading that remembers your place, performance

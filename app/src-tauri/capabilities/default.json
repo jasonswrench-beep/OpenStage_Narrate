@@ -1,8 +1,10 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "What the main window may do, and nothing more: the checker's own commands and listening for its events. It has no file-system or dialog permission: the pickers and drops are handled on the Rust side, and the page names files only by their place in the list. dev_add_paths exists only in development builds.",
-  "windows": ["main"],
+  "description": "What the main window may do, and nothing more: the checker's own commands and listening for its events. It has no file-system or dialog permission: the pickers and drops are handled on the Rust side, and the page names files only by their place in the list. The dev_* commands exist only in development builds.",
+  "windows": [
+    "main"
+  ],
   "permissions": [
     "allow-engine-check",
     "allow-get-session",
@@ -37,6 +39,22 @@
     "allow-dev-book-open-path",
     "allow-dev-book-import-path",
     "allow-dev-book-attach-path",
+    "allow-booth-devices",
+    "allow-booth-choose",
+    "allow-booth-arm",
+    "allow-booth-disarm",
+    "allow-booth-levels",
+    "allow-booth-record",
+    "allow-booth-pause",
+    "allow-booth-resume",
+    "allow-booth-stop",
+    "allow-booth-anchor",
+    "allow-booth-mark",
+    "allow-booth-monitor",
+    "allow-booth-play-take",
+    "allow-booth-take-info",
+    "allow-booth-check-take",
+    "allow-dev-booth-test-signal",
     "core:event:allow-listen",
     "core:event:allow-unlisten"
   ]

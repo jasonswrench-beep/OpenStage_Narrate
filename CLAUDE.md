@@ -30,7 +30,11 @@ on `ROADMAP.md` is agreed with the owner first. The product proposal is `docs/so
   a writer thread owns the take's `SafeWavWriter`, `Recorder` starts, pauses, resumes and stops, `TestSignal` feeds
   it in real time. `core/src/project/takes.rs` enters a take before recording, finishes it, and recovers one a crash
   left open when the project is opened. `narrate-proto record-take` records into a project from a real input;
-  `prototype/tests/take_crash.rs` kills it mid-take and checks the recovery.
+  `prototype/tests/take_crash.rs` kills it mid-take and checks the recovery. The booth window: `app/src/booth.ts`
+  (with `boothview.ts` for its words, levels and keys, tested under Node) and `app/src-tauri/src/booth.rs` (the input
+  on a thread of its own, since a cpal stream cannot move between threads; monitoring; takes into the open project;
+  locks taken booth first, then book). `tools/dev/drive-booth.mjs` drives it with the test signal and checks recovery
+  after the program is killed. Never record from a person's microphone in a test.
 - `prototype/`: Phase 00's command-line prototypes, `narrate-proto`, and `tests/golden_mp3.rs` (MP3 golden files
   made with LAME). Never shipped; the engine itself has no encoder (decision D7). `audio.rs` is the capture shape the
   recorder will use (cpal callback → rtrb ring buffer → writer thread); `tests/crash.rs` kills a real recording process

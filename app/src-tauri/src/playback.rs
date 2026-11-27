@@ -1,7 +1,9 @@
-// Listening to a finding's region, or a file from a point (checklist 2.03). The audio is read and converted to the
-// output's rate on a thread of its own, which owns the output stream; stopping or playing something else ends it.
+// Listening to a finding's region, or a file from a point (checklist 2.03), and to takes in the booth (4.03). The
+// audio is read and converted to the output's rate on a thread of its own, which owns the output stream; stopping or
+// playing something else ends it. While playing it reports where it is (seconds in the file), so the booth can pause
+// and carry on from the same place. Playback goes to the output only: it never reaches a recording.
 
-use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+use cpal::traits::{DeviceTrait, StreamTrait};
 use cpal::{FromSample, SampleFormat, SizedSample};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -11,6 +13,8 @@ use tauri::{AppHandle, Emitter};
 #[derive(Default)]
 pub struct Player {
     stop: Mutex<Option<Arc<AtomicBool>>>,
+    /// The output chosen in the booth, or none for the Windows default.
+    pub output: Mutex<Option<String>>,
 }
 
 #[derive(Clone, serde::Serialize)]
@@ -18,6 +22,10 @@ pub struct Player {
 pub struct PlaybackEvent {
     playing: bool,
     error: Option<String>,
+    /// What is playing, as the caller named it (for the booth: the take's id).
+    tag: Option<String>,
+    /// Where playback is, in seconds from the start of the file.
+    position: f64,
 }
 
 impl Player {
@@ -28,21 +36,32 @@ impl Player {
     }
 
     pub fn play(&self, app: AppHandle, path: PathBuf, start: f64, end: f64) {
+        self.play_tagged(app, path, start, end, None);
+    }
+
+    pub fn play_tagged(&self, app: AppHandle, path: PathBuf, start: f64, end: f64, tag: Option<String>) {
         self.stop();
         let stop = Arc::new(AtomicBool::new(false));
         *self.stop.lock().unwrap() = Some(stop.clone());
+        let output = self.output.lock().unwrap().clone();
         std::thread::spawn(move || {
-            let _ = app.emit("playback", PlaybackEvent { playing: true, error: None });
-            let error = run(&path, start, end, &stop).err();
-            let _ = app.emit("playback", PlaybackEvent { playing: false, error });
+            let _ = app.emit("playback", PlaybackEvent { playing: true, error: None, tag: tag.clone(), position: start });
+            let report = |at: f64| {
+                let _ = app.emit("playback", PlaybackEvent { playing: true, error: None, tag: tag.clone(), position: at });
+            };
+            let (at, error) = match run(&path, start, end, &stop, output.as_deref(), &report) {
+                Ok(at) => (at, None),
+                Err(e) => (start, Some(e)),
+            };
+            let _ = app.emit("playback", PlaybackEvent { playing: false, error, tag: tag.clone(), position: at });
         });
     }
 }
 
-fn run(path: &std::path::Path, start: f64, end: f64, stop: &AtomicBool) -> Result<(), String> {
+/// Plays and returns where it stopped (seconds in the file).
+fn run(path: &std::path::Path, start: f64, end: f64, stop: &AtomicBool, output: Option<&str>, report: &dyn Fn(f64)) -> Result<f64, String> {
     let clip = narrate_core::clip::read(path, start, end)?;
-    let host = cpal::default_host();
-    let device = host.default_output_device().ok_or("This computer has no sound output.")?;
+    let device = crate::booth::output_device(output)?;
     let supported = device.default_output_config().map_err(|e| format!("The sound output cannot be used: {e}"))?;
     let out_rate = supported.sample_rate().0;
     let ch = clip.channels.max(1) as usize;
@@ -59,10 +78,16 @@ fn run(path: &std::path::Path, start: f64, end: f64, stop: &AtomicBool) -> Resul
         other => Err(format!("The sound output wants {other:?} samples, which this program cannot give it.")),
     }?;
     stream.play().map_err(|e| format!("Playback could not start: {e}"))?;
+    let at = || start + (pos.load(Ordering::Relaxed) as usize).min(frames) as f64 / out_rate as f64;
+    let mut ticks = 0u32;
     while (pos.load(Ordering::Relaxed) as usize) < frames && !stop.load(Ordering::Relaxed) {
         std::thread::sleep(std::time::Duration::from_millis(30));
+        ticks += 1;
+        if ticks.is_multiple_of(4) {
+            report(at());
+        }
     }
-    Ok(())
+    Ok(at())
 }
 
 fn build<T>(device: &cpal::Device, config: &cpal::StreamConfig, audio: Arc<Vec<f32>>, src_ch: usize, pos: Arc<AtomicU64>) -> Result<cpal::Stream, String>

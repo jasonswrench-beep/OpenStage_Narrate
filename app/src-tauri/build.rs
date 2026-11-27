@@ -34,6 +34,22 @@ fn main() {
         "dev_book_open_path",
         "dev_book_import_path",
         "dev_book_attach_path",
+        "booth_devices",
+        "booth_choose",
+        "booth_arm",
+        "booth_disarm",
+        "booth_levels",
+        "booth_record",
+        "booth_pause",
+        "booth_resume",
+        "booth_stop",
+        "booth_anchor",
+        "booth_mark",
+        "booth_monitor",
+        "booth_play_take",
+        "booth_take_info",
+        "booth_check_take",
+        "dev_booth_test_signal",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(commands)).expect("the program's build settings are wrong");
 }

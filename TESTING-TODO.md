@@ -76,3 +76,15 @@ ears.
       Does it play back cleanly, at the level you expect? Is the device's name, rate and format right in
       `project.json`?
 - [ ] **Unplug the microphone during a take**: the take should end with the audio so far and say the device was lost.
+- [ ] **The booth on your microphone (the phase 04 gate).** Open a project, open the recording booth, choose your
+      microphone and its channel, and press Use these. Does the meter move with your voice, and do the words match
+      what you see? Record part of a chapter with the keys (R, N as you go, M at a slip, P, P, S). Then listen back
+      from a marked passage and from the issue mark: does it land where you read it?
+- [ ] **Both hardware paths**: once with a USB microphone and once with an audio interface (and its channel 2 if you
+      use it).
+- [ ] **Monitoring**: turn on "Hear the input in headphones". How long is the delay? Is it usable, or do you prefer
+      your interface's own headphone output?
+- [ ] **Room tone**: record a minute, listen back, give its setup, approve it. Is the level it shows believable?
+- [ ] **A pedal**: give an action to your pedal (Change, then press the pedal). Does it work while you read?
+- [ ] **Unplug the microphone mid-take** in the window: does it say the take ended and keep the audio?
+- [ ] **NVDA and keyboard only** in the booth: the state line, the buttons, the takes list.

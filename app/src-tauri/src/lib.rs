@@ -4,6 +4,7 @@
 // one only if its capability says so.
 
 mod book;
+mod booth;
 mod playback;
 mod session;
 
@@ -11,6 +12,7 @@ use narrate_core::check::Role;
 use narrate_core::{fixtures, measure, wav};
 use serde::Serialize;
 use book::{BookState, BookView, PreviewAction};
+use booth::{BoothState, BoothView, Devices, Settings};
 use narrate_core::project::Op;
 use session::{Mode, SessionView, Shared};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -261,9 +263,11 @@ fn book_open_recent(index: usize, book: State<BookState>) -> Result<BookView, St
 }
 
 #[tauri::command]
-fn book_close(book: State<BookState>, player: State<playback::Player>) -> Result<BookView, String> {
+fn book_close(book: State<BookState>, booth: State<BoothState>, player: State<playback::Player>) -> Result<BookView, String> {
     player.stop();
+    let mut booth = booth.lock().unwrap();
     let mut b = book.lock().unwrap();
+    booth.shut(b.project.as_mut());
     b.close()?;
     b.view()
 }
@@ -338,6 +342,183 @@ fn book_play_clip(reference: String, app: AppHandle, book: State<BookState>, pla
     Ok(())
 }
 
+// ---- The recording booth (phase 04) ------------------------------------------------------------------------------
+// Locks are always taken booth first, then book.
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BoothAndBook {
+    booth: BoothView,
+    book: BookView,
+}
+
+/// Runs a booth action that changes the open project, and returns both views.
+fn with_project(booth: &State<BoothState>, book: &State<BookState>, f: impl FnOnce(&mut booth::Booth, &mut narrate_core::project::Project) -> Result<(), String>) -> Result<BoothAndBook, String> {
+    let mut bo = booth.lock().unwrap();
+    let mut b = book.lock().unwrap();
+    let p = b.project.as_mut().ok_or("Open a project first.")?;
+    f(&mut bo, p)?;
+    Ok(BoothAndBook { booth: bo.view(), book: b.view()? })
+}
+
+#[tauri::command]
+fn booth_devices(booth: State<BoothState>) -> Result<Devices, String> {
+    booth.lock().unwrap().devices()
+}
+
+#[tauri::command]
+fn booth_choose(settings: Settings, booth: State<BoothState>, player: State<playback::Player>) -> Result<BoothView, String> {
+    let mut bo = booth.lock().unwrap();
+    bo.choose(settings)?;
+    *player.output.lock().unwrap() = bo.output();
+    Ok(bo.view())
+}
+
+#[tauri::command]
+fn booth_arm(booth: State<BoothState>) -> Result<BoothView, String> {
+    let mut bo = booth.lock().unwrap();
+    bo.arm()?;
+    Ok(bo.view())
+}
+
+#[tauri::command]
+fn booth_disarm(booth: State<BoothState>) -> Result<BoothView, String> {
+    let mut bo = booth.lock().unwrap();
+    if bo.recording() {
+        return Err("Stop the take first.".into());
+    }
+    bo.disarm();
+    Ok(bo.view())
+}
+
+/// The meter and the state, read about ten times a second while the booth is open. Collects a take that ended by
+/// itself (the device lost, the disk full), and then says so once.
+#[tauri::command]
+fn booth_levels(app: AppHandle, booth: State<BoothState>, book: State<BookState>) -> BoothView {
+    let mut bo = booth.lock().unwrap();
+    let mut b = book.lock().unwrap();
+    if bo.collect_ended(b.project.as_mut()).is_some() {
+        drop(b);
+        let _ = app.emit("book-takes-changed", ());
+    }
+    bo.view()
+}
+
+#[tauri::command]
+fn booth_record(kind: narrate_core::project::TakeKind, section: Option<String>, block: Option<String>, booth: State<BoothState>, book: State<BookState>, player: State<playback::Player>) -> Result<BoothAndBook, String> {
+    player.stop();
+    with_project(&booth, &book, |bo, p| bo.record(p, kind, section.as_deref(), block.as_deref()))
+}
+
+#[tauri::command]
+fn booth_pause(booth: State<BoothState>, book: State<BookState>) -> Result<BoothAndBook, String> {
+    with_project(&booth, &book, |bo, p| bo.pause(p))
+}
+
+#[tauri::command]
+fn booth_resume(booth: State<BoothState>, book: State<BookState>) -> Result<BoothAndBook, String> {
+    with_project(&booth, &book, |bo, _| bo.resume())
+}
+
+#[tauri::command]
+fn booth_stop(booth: State<BoothState>, book: State<BookState>) -> Result<BoothAndBook, String> {
+    with_project(&booth, &book, |bo, p| bo.stop(p).map(|_| ()))
+}
+
+#[tauri::command]
+fn booth_anchor(block: String, booth: State<BoothState>, book: State<BookState>) -> Result<BoothAndBook, String> {
+    with_project(&booth, &book, |bo, p| bo.anchor(p, &block).map(|_| ()))
+}
+
+#[tauri::command]
+fn booth_mark(booth: State<BoothState>, book: State<BookState>) -> Result<BoothAndBook, String> {
+    with_project(&booth, &book, |bo, p| bo.mark_issue(p).map(|_| ()))
+}
+
+#[tauri::command]
+fn booth_monitor(on: bool, booth: State<BoothState>) -> Result<BoothView, String> {
+    let mut bo = booth.lock().unwrap();
+    bo.set_monitor(on)?;
+    Ok(bo.view())
+}
+
+/// Plays a take from a point (seconds in its file); playback reports its place with the take's id.
+#[tauri::command]
+fn booth_play_take(take: String, from: f64, app: AppHandle, booth: State<BoothState>, book: State<BookState>, player: State<playback::Player>) -> Result<(), String> {
+    if booth.lock().unwrap().recording() {
+        return Err("Stop the take before listening back.".into());
+    }
+    let path = book.lock().unwrap().take_file(&take)?;
+    player.play_tagged(app, path, from, from + narrate_core::clip::MAX_SECONDS, Some(take));
+    Ok(())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TakeInfo {
+    seconds: f64,
+    peak_db: f64,
+    rms_db: f64,
+    clipped: u64,
+    /// What reading the file found wrong with it (an interrupted take's header, for example).
+    issues: Vec<String>,
+}
+
+/// Measures a take from its file (headroom, level, clipping), reading it in pieces.
+#[tauri::command]
+async fn booth_take_info(take: String, book: State<'_, BookState>) -> Result<TakeInfo, String> {
+    let path = book.lock().unwrap().take_file(&take)?;
+    let mut r = wav::WavReader::open(&path).map_err(|e| e.to_string())?;
+    let issues = r.issues.iter().map(|i| format!("{i:?}")).collect();
+    let (mut peak, mut sum, mut n, mut clipped) = (0f32, 0f64, 0u64, 0u64);
+    let mut buf = Vec::new();
+    loop {
+        buf.clear();
+        if r.read_frames(1 << 16, &mut buf).map_err(|e| e.to_string())? == 0 {
+            break;
+        }
+        for &x in &buf {
+            peak = peak.max(x.abs());
+            clipped += (x.abs() >= narrate_core::record::CLIP) as u64;
+            sum += (x as f64) * (x as f64);
+        }
+        n += buf.len() as u64;
+    }
+    let ch = r.format.channels.max(1) as u64;
+    Ok(TakeInfo {
+        seconds: (n / ch) as f64 / r.format.sample_rate.max(1) as f64,
+        peak_db: measure::to_db(peak as f64),
+        rms_db: if n == 0 { measure::FLOOR_DB } else { measure::to_db((sum / n as f64).sqrt()) },
+        clipped,
+        issues,
+    })
+}
+
+/// Puts a take into the checker (checklist 4.09: the checkpoint is inspected with the checker preview for now).
+#[tauri::command]
+fn booth_check_take(take: String, app: AppHandle, book: State<BookState>, state: State<Shared>) -> Result<(), String> {
+    let path = book.lock().unwrap().take_file(&take)?;
+    let mut s = state.lock().unwrap();
+    if s.view_running() {
+        return Err("The checker is busy; wait for it to finish.".into());
+    }
+    s.add_paths(vec![path]);
+    drop(s);
+    changed(&app);
+    let _ = app.emit("show-tab", "checker");
+    Ok(())
+}
+
+/// Development builds only: listen to the generated test signal instead of a microphone, for the drive scripts.
+#[cfg(debug_assertions)]
+#[tauri::command]
+fn dev_booth_test_signal(app: AppHandle, booth: State<BoothState>) -> Result<BoothView, String> {
+    let mut bo = booth.lock().unwrap();
+    bo.arm_test_signal()?;
+    let _ = app.emit("booth-changed", ());
+    Ok(bo.view())
+}
+
 #[cfg(debug_assertions)]
 #[tauri::command]
 fn dev_book_open_path(path: String, app: AppHandle, book: State<BookState>) -> Result<BookView, String> {
@@ -380,17 +561,28 @@ pub fn run() {
         .manage(Shared::default())
         .manage(playback::Player::default())
         .manage(BookState::default())
+        .manage(BoothState::default())
         .setup(|app| {
             if let Ok(dir) = app.path().app_config_dir() {
                 app.state::<BookState>().lock().unwrap().load_recent(dir.join("recent-projects.json"));
+                let booth = app.state::<BoothState>();
+                let mut bo = booth.lock().unwrap();
+                bo.load_settings(dir.join("booth.json"));
+                *app.state::<playback::Player>().output.lock().unwrap() = bo.output();
             }
             Ok(())
         })
         .on_window_event(|window, event| {
             use tauri::{DragDropEvent, WindowEvent};
             if let WindowEvent::CloseRequested { .. } = event {
-                // Save the open project as the window closes (the journal already holds every change).
-                let _ = window.app_handle().state::<BookState>().lock().unwrap().close();
+                // Finish any take and save the open project as the window closes (the journal holds every change).
+                let app = window.app_handle();
+                let booth = app.state::<BoothState>();
+                let mut bo = booth.lock().unwrap();
+                let book = app.state::<BookState>();
+                let mut b = book.lock().unwrap();
+                bo.shut(b.project.as_mut());
+                let _ = b.close();
             }
             if let WindowEvent::DragDrop(e) = event {
                 let app = window.app_handle();
@@ -440,14 +632,18 @@ pub fn run() {
         engine_check, get_session, add_files, add_folder, remove_file, move_file, set_role, mark_rest_as_sections, set_mode, clear_files,
         start_check, cancel_check, get_report, export_report, play, stop_playback, dev_add_paths,
         book_view, book_set_active, book_new, book_open, book_open_recent, book_close, book_apply, book_import, book_preview_edit,
-        book_import_commit, book_import_cancel, book_attach_clip, book_play_clip, dev_book_open_path, dev_book_import_path, dev_book_attach_path
+        book_import_commit, book_import_cancel, book_attach_clip, book_play_clip, dev_book_open_path, dev_book_import_path, dev_book_attach_path,
+        booth_devices, booth_choose, booth_arm, booth_disarm, booth_levels, booth_record, booth_pause, booth_resume, booth_stop, booth_anchor,
+        booth_mark, booth_monitor, booth_play_take, booth_take_info, booth_check_take, dev_booth_test_signal
     ]);
     #[cfg(not(debug_assertions))]
     let builder = builder.invoke_handler(tauri::generate_handler![
         engine_check, get_session, add_files, add_folder, remove_file, move_file, set_role, mark_rest_as_sections, set_mode, clear_files,
         start_check, cancel_check, get_report, export_report, play, stop_playback,
         book_view, book_set_active, book_new, book_open, book_open_recent, book_close, book_apply, book_import, book_preview_edit,
-        book_import_commit, book_import_cancel, book_attach_clip, book_play_clip
+        book_import_commit, book_import_cancel, book_attach_clip, book_play_clip,
+        booth_devices, booth_choose, booth_arm, booth_disarm, booth_levels, booth_record, booth_pause, booth_resume, booth_stop, booth_anchor,
+        booth_mark, booth_monitor, booth_play_take, booth_take_info, booth_check_take
     ]);
     builder.run(tauri::generate_context!()).expect("OpenStage Narrate could not start");
 }

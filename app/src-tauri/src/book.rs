@@ -147,6 +147,12 @@ impl Book {
         if report.replayed > 0 {
             words.push(format!("{} change(s) made after the last save were recovered.", report.replayed));
         }
+        for t in &report.recovered_takes {
+            words.push(match &t.failed {
+                None => format!("A take the program was recording when it stopped was recovered ({:.1} seconds). Listen to it before you carry on.", t.seconds),
+                Some(e) => format!("A take the program was recording when it stopped could not be recovered: {e}."),
+            });
+        }
         if !report.missing.is_empty() {
             words.push(format!("{} file(s) the project names are missing from its folder.", report.missing.len()));
         }
@@ -276,6 +282,13 @@ impl Book {
             return Err("That clip is not one of the project's reference clips.".into());
         }
         Ok(p.root().join(reference))
+    }
+
+    /// The file to play or check for one of the project's takes (its recovered copy, if it has one).
+    pub fn take_file(&self, take: &str) -> Result<PathBuf, String> {
+        let p = self.project.as_ref().ok_or("No project is open.")?;
+        let t = p.manifest.take(take).ok_or("That take is not in this project.")?;
+        Ok(p.root().join(t.playable_file()))
     }
 
     pub fn recent_path(&self, index: usize) -> Result<PathBuf, String> {

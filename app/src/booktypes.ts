@@ -65,6 +65,8 @@ export interface Manifest {
   notes: Note[];
   reading: ReadingPosition | null;
   media: MediaRef[];
+  takes: Take[];
+  timebase: { sample_rate: number };
 }
 
 export interface OpenReport {
@@ -72,6 +74,7 @@ export interface OpenReport {
   discarded_partial_line: boolean;
   missing: string[];
   leftover_temp: boolean;
+  recovered_takes: { take: string; seconds: number; failed: string | null }[];
 }
 
 export interface ProjectView {
@@ -126,4 +129,113 @@ export type Op =
   | { op: "edit_note"; note: string; kind: NoteKind; applies_to: NoteTarget; text: string; reference: string | null; link: string | null }
   | { op: "remove_note"; note: string }
   | { op: "set_reading"; position: ReadingPosition }
-  | { op: "lock_revision"; revision: string };
+  | { op: "lock_revision"; revision: string }
+  | { op: "remove_mark"; take: string; index: number }
+  | { op: "set_room_tone"; take: string; setup: RoomToneSetup }
+  | { op: "set_checkpoint"; take: string; checkpoint: Checkpoint | null }
+  | { op: "set_discarded"; take: string; discarded: boolean };
+
+// ---- Takes and the booth (phase 04) ----
+
+export interface DeviceInfo {
+  host: string;
+  name: string;
+  device_rate: number;
+  device_channels: number;
+  sample_format: string;
+  channel: number;
+}
+
+export type TakeKind = "reading" | "room_tone";
+export type TakeStatus =
+  | { state: "recording" }
+  | { state: "complete" }
+  | { state: "interrupted"; reason: string }
+  | { state: "recovered"; recovered_file: string; header_frames: number };
+export type MarkKind = "issue" | "overrun" | "pause";
+export interface Mark {
+  frame: number;
+  kind: MarkKind;
+  note: string;
+}
+export interface Anchor {
+  block: string;
+  frame: number;
+}
+export interface RoomToneSetup {
+  microphone: string;
+  gain: string;
+  position: string;
+  approved: boolean;
+}
+export type Review = "pending" | "approved" | "needs_work";
+export interface Checkpoint {
+  review: Review;
+  notes: string;
+}
+export interface Take {
+  id: string;
+  kind: TakeKind;
+  section: string | null;
+  revision: string | null;
+  file: string;
+  started: string;
+  device: DeviceInfo;
+  sample_rate: number;
+  bits: number;
+  frames: number;
+  status: TakeStatus;
+  anchors: Anchor[];
+  marks: Mark[];
+  room_tone?: RoomToneSetup | null;
+  checkpoint?: Checkpoint | null;
+  discarded: boolean;
+}
+
+export type RecorderState = "idle" | "recording" | "paused";
+export interface Levels {
+  state: RecorderState;
+  peak_db: number;
+  rms_db: number;
+  clipped: number;
+  take_peak_db: number;
+  monitoring: boolean;
+  recorded_frames: number;
+  recorded_seconds: number;
+  overrun_frames: number;
+  interrupted: string | null;
+}
+export interface BoothSettings {
+  input: string | null;
+  channel: number;
+  bits: number;
+  output: string | null;
+}
+export interface BoothView {
+  armed: DeviceInfo | null;
+  monitorProblem: string | null;
+  take: { id: string; kind: TakeKind; section: string | null } | null;
+  levels: Levels | null;
+  ended: string | null;
+  settings: BoothSettings;
+}
+export interface DeviceView {
+  name: string;
+  isDefault: boolean;
+  rate: number;
+  channels: number;
+  format: string;
+  problem: string | null;
+}
+export interface Devices {
+  inputs: DeviceView[];
+  outputs: DeviceView[];
+  settings: BoothSettings;
+}
+export interface TakeInfo {
+  seconds: number;
+  peakDb: number;
+  rmsDb: number;
+  clipped: number;
+  issues: string[];
+}

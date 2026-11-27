@@ -3,6 +3,7 @@
 // used is remembered.
 
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { startBook } from "./book.ts";
 import { startChecker } from "./checker.ts";
 
@@ -41,5 +42,7 @@ for (const [name, t] of Object.entries(tabs) as [Tab, (typeof tabs)[Tab]][]) {
 }
 
 choose(localStorage.getItem("narrate-tab") === "checker" ? "checker" : "book");
+// The booth can send a take to the checker (its checkpoint excerpt, checklist 4.09).
+if (isTauri()) void listen<Tab>("show-tab", (e) => choose(e.payload, true));
 void startBook();
 void startChecker();

@@ -2538,6 +2538,7 @@ version = "0.0.1"
 dependencies = [
  "cpal",
  "narrate-core",
+ "rtrb",
  "serde",
  "serde_json",
  "tauri",

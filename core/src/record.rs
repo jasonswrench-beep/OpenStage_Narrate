@@ -57,6 +57,10 @@ struct Shared {
     overrun_at: AtomicU64,
     device_failed: AtomicBool,
     device_error: Mutex<Option<String>>,
+    /// Largest |sample| recorded in this take (f32 bits): its headroom.
+    take_peak: AtomicU32,
+    /// Send the input to the monitor ring (headphones), when one is attached.
+    monitor: AtomicBool,
 }
 
 /// The part that runs in the device callback.
@@ -65,6 +69,7 @@ pub struct CaptureInput {
     producer: rtrb::Producer<f32>,
     channel: usize,
     channels: usize,
+    monitor: Option<rtrb::Producer<f32>>,
 }
 
 impl CaptureInput {
@@ -72,6 +77,7 @@ impl CaptureInput {
     pub fn process<T: Copy>(&mut self, data: &[T], to_f32: impl Fn(T) -> f32) {
         let s = &self.shared;
         let recording = s.state.load(Ordering::Acquire) == RECORDING;
+        let monitoring = s.monitor.load(Ordering::Relaxed);
         let (mut peak, mut sum, mut clipped, mut pushed, mut lost) = (0f32, 0f64, 0u64, 0u64, 0u64);
         let frames = data.len() / self.channels.max(1);
         for f in 0..frames {
@@ -84,6 +90,11 @@ impl CaptureInput {
                 clipped += 1;
             }
             sum += (x as f64) * (x as f64);
+            if monitoring {
+                if let Some(m) = self.monitor.as_mut() {
+                    let _ = m.push(x); // a full monitor ring drops audio from the headphones only, never the take
+                }
+            }
             if recording {
                 if self.producer.push(x).is_ok() {
                     pushed += 1;
@@ -96,6 +107,9 @@ impl CaptureInput {
             }
         }
         s.peak.fetch_max(peak.to_bits(), Ordering::Relaxed);
+        if recording {
+            s.take_peak.fetch_max(peak.to_bits(), Ordering::Relaxed);
+        }
         s.sum_sq.fetch_add((sum * (1u64 << 40) as f64) as u64, Ordering::Relaxed);
         s.count.fetch_add(frames as u64, Ordering::Relaxed);
         s.clipped.fetch_add(clipped, Ordering::Relaxed);
@@ -105,6 +119,12 @@ impl CaptureInput {
         if lost > 0 {
             s.overrun_frames.fetch_add(lost, Ordering::Relaxed);
         }
+    }
+
+    /// Gives the input a ring to copy the chosen channel into for the headphones (input monitoring), used only while
+    /// `Recorder::set_monitor(true)`. Call before handing the input to the device. The monitor never affects the take.
+    pub fn attach_monitor(&mut self, ring: rtrb::Producer<f32>) {
+        self.monitor = Some(ring);
     }
 
     /// The device reported an error (unplugged, taken by another program). Not called from the audio callback.
@@ -143,6 +163,10 @@ pub struct Levels {
     pub rms_db: f64,
     /// Clipped samples since the take started (or since listening started, when idle).
     pub clipped: u64,
+    /// The highest peak in this take so far (its headroom is the distance below 0 dBFS).
+    pub take_peak_db: f64,
+    /// Whether the input is being sent to the headphones.
+    pub monitoring: bool,
     pub recorded_frames: u64,
     pub recorded_seconds: f64,
     pub overrun_frames: u64,
@@ -191,7 +215,7 @@ impl Recorder {
             let (shared, ended, fail_after) = (shared.clone(), ended.clone(), fail_after.clone());
             std::thread::Builder::new().name("narrate-writer".into()).spawn(move || writer_loop(consumer, rx, shared, ended, fail_after)).expect("start the writer")
         };
-        let input = CaptureInput { shared: shared.clone(), producer, channel: channel as usize, channels: channels.max(1) as usize };
+        let input = CaptureInput { shared: shared.clone(), producer, channel: channel as usize, channels: channels.max(1) as usize, monitor: None };
         (Recorder { shared, commands: tx, writer: Some(writer), sample_rate, ended, fail_after }, input)
     }
 
@@ -222,6 +246,7 @@ impl Recorder {
         self.shared.overrun_frames.store(0, Ordering::SeqCst);
         self.shared.overrun_at.store(NONE, Ordering::SeqCst);
         self.shared.clipped.store(0, Ordering::SeqCst);
+        self.shared.take_peak.store(0, Ordering::SeqCst);
         *self.ended.lock().unwrap() = None;
         self.shared.state.store(RECORDING, Ordering::Release);
         Ok(())
@@ -276,11 +301,18 @@ impl Recorder {
             peak_db: measure::to_db(peak),
             rms_db: if count == 0 { measure::FLOOR_DB } else { measure::to_db((sum / count as f64).sqrt()) },
             clipped: s.clipped.load(Ordering::Relaxed),
+            take_peak_db: measure::to_db(f32::from_bits(s.take_peak.load(Ordering::Relaxed)) as f64),
+            monitoring: s.monitor.load(Ordering::Relaxed),
             recorded_frames: recorded,
             recorded_seconds: recorded as f64 / self.sample_rate.max(1) as f64,
             overrun_frames: s.overrun_frames.load(Ordering::Relaxed),
             interrupted: self.ended.lock().unwrap().as_ref().and_then(|f| f.interrupted.clone()),
         }
+    }
+
+    /// Turns input monitoring (the input in the headphones) on or off. Only has an effect if a monitor ring is attached.
+    pub fn set_monitor(&self, on: bool) {
+        self.shared.monitor.store(on, Ordering::Relaxed);
     }
 
     /// For tests: the writer fails after writing this many frames, as a full disk would.
@@ -507,6 +539,27 @@ mod tests {
             assert!((x - test_signal_sample(src, rate)).abs() <= step, "frame {i}");
         }
         assert!(rec.start(path, 24).is_err(), "a take never overwrites another");
+    }
+
+    #[test]
+    fn monitoring_copies_the_input_only_when_on_and_never_changes_the_take() {
+        let dir = TestDir::new("record-monitor");
+        let (rec, mut input) = Recorder::new(48000, 1, 0);
+        let (ring, mut heard) = rtrb::RingBuffer::<f32>::new(1000);
+        input.attach_monitor(ring);
+        input.process(&[0.25f32; 100], |x| x);
+        assert_eq!(heard.slots(), 0, "monitoring is off until asked for");
+        rec.set_monitor(true);
+        rec.start(dir.path("m.wav"), 24).unwrap();
+        input.process(&[0.5f32; 300], |x| x);
+        input.process(&[0.1f32; 2000], |x| x); // more than the monitor ring holds: the headphones drop, the take does not
+        assert!(rec.levels().monitoring);
+        assert_eq!(heard.slots(), 1000);
+        assert_eq!(heard.pop(), Ok(0.5));
+        let l = rec.levels();
+        assert!((l.take_peak_db - (-6.02)).abs() < 0.05, "the take's highest peak: {}", l.take_peak_db);
+        let f = rec.stop().unwrap();
+        assert_eq!((f.frames, f.overrun_frames), (2300, 0));
     }
 
     #[test]

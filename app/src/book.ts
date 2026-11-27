@@ -12,6 +12,7 @@ import { listen } from "@tauri-apps/api/event";
 import type { Block, BookView, Draft, Manifest, Note, NoteKind, NoteTarget, Op, ProjectView, Section, SectionRole } from "./booktypes.ts";
 import { blockMap, FLAG_WORDS, firstPassage, noteTitle, notesFor, readingMinutes, readPrefs, ROLE_WORDS, search, sectionWords, words, type ReadingPrefs } from "./bookview.ts";
 import { button, el, field, inputValue, say, type Child } from "./dom.ts";
+import { boothBar, boothOpen, initBooth, passageAudio, projectClosed, recoveredBanner, takesPanel, toggleButton } from "./booth.ts";
 
 const root = document.getElementById("book-view")!;
 const dropVeil = document.getElementById("drop-veil")!;
@@ -80,7 +81,10 @@ function render(): void {
   if (!view?.project) screen = startScreen();
   else if (view.preview) screen = previewScreen();
   else screen = workspace(view.project);
+  // Drawing again keeps the focus where it was, unless something asked for it to move.
+  const kept = (document.activeElement as HTMLElement | null)?.dataset?.key;
   root.replaceChildren(screen as Node);
+  if (!focusAfter && kept) focusAfter = kept;
   if (focusAfter) {
     const target = root.querySelector<HTMLElement>(`[data-key="${CSS.escape(focusAfter)}"]`);
     focusAfter = null;
@@ -322,14 +326,16 @@ function workspace(p: ProjectView): HTMLElement {
         focusAfter = showDetails ? "details-title" : "details";
         render();
       }, { "aria-expanded": String(showDetails), "data-key": "details" }),
+      currentRev && toggleButton(),
       button(currentRev ? "Import a revised manuscript..." : "Import the manuscript...", () => void importManuscript(), { class: currentRev ? "button" : "button button--primary", "data-key": "import" }),
       button("Close project", () => void call<BookView>("book_close").then((v) => {
+        projectClosed();
         focusAfter = "open-project";
         setView(v);
       })),
     ),
   );
-  const banners: Child[] = [];
+  const banners: Child[] = [recoveredBanner(p)];
   const report = p.openReport;
   if (report && report.missing.length) banners.push(el("p", { class: "callout callout--warning" }, `Missing from the project's folder: ${report.missing.join(", ")}.`));
   if (view!.lastImport?.changes) banners.push(importReport(view!.lastImport.changes));
@@ -544,6 +550,7 @@ function reader(m: Manifest, byId: Map<string, Block>, s: Section): HTMLElement 
     "div",
     { id: "passage-tools", class: "passage-tools" },
     button("Add a note to this passage", () => startNote("block"), { class: "button button--small" }),
+    currentBlock && passageAudio(m, currentBlock),
     currentBlock && currentBlock !== s.blocks[0] && button("Start a new section here", () => {
       const b = byId.get(currentBlock);
       const heading = b?.kind === "heading" ? b.text : "New section";
@@ -566,7 +573,7 @@ function reader(m: Manifest, byId: Map<string, Block>, s: Section): HTMLElement 
 
   return el(
     "section",
-    { class: "reader", "aria-labelledby": "reader-heading" },
+    { class: `reader${boothOpen() ? " reader--booth" : ""}`, "aria-labelledby": "reader-heading" },
     el("h2", { id: "reader-heading", tabindex: "-1", "data-key": "reader" }, s.spoken_heading || "(no heading)"),
     el("p", { class: "muted" }, `Section ${index + 1} of ${m.sections.length}. ${ROLE_WORDS[s.role]}. File: ${s.file_name}.`),
     el(
@@ -610,6 +617,7 @@ function reader(m: Manifest, byId: Map<string, Block>, s: Section): HTMLElement 
           ),
         ),
       ),
+    ...(view?.project ? boothBar(view.project) : []),
     text,
     el(
       "div",
@@ -617,6 +625,7 @@ function reader(m: Manifest, byId: Map<string, Block>, s: Section): HTMLElement 
       index > 0 && button(`Previous: ${m.sections[index - 1]!.spoken_heading}`, () => choose(m.sections[index - 1]!.id, true)),
       index < m.sections.length - 1 && button(`Next: ${m.sections[index + 1]!.spoken_heading}`, () => choose(m.sections[index + 1]!.id, true)),
     ),
+    view?.project && takesPanel(view.project, s),
     notesPanel(m, s, notes),
   );
 }
@@ -876,6 +885,33 @@ export async function startBook(): Promise<void> {
     playing = e.payload.playing;
     if (e.payload.error) say(e.payload.error);
     if (showing() && view?.project) render();
+  });
+  await initBooth({
+    setView: (v) => setView(v),
+    render: () => render(),
+    position: () => {
+      const m = view?.project?.manifest;
+      const s = m?.sections.find((x) => x.id === selected) ?? m?.sections[0];
+      return s ? { section: s, block: current && s.blocks.includes(current) ? current : s.blocks[0] ?? null } : null;
+    },
+    next: () => {
+      const s = view?.project?.manifest.sections.find((x) => x.id === selected);
+      if (!s) return null;
+      const i = current ? s.blocks.indexOf(current) : -1;
+      const id = s.blocks[i + 1];
+      if (!id) return null;
+      root.querySelector<HTMLElement>(`[data-block="${CSS.escape(id)}"]`)?.focus();
+      return id;
+    },
+    goToPassage: (section, block) => {
+      selected = section;
+      current = block;
+      focusAfter = `passage-${block}`;
+      render();
+      saveReading(section, block);
+    },
+    project: () => view?.project ?? null,
+    showing,
   });
   setView(await call<BookView>("book_view"));
 }
