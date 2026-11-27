@@ -249,6 +249,14 @@ impl WavReader {
         Ok(())
     }
 
+    /// Goes to a frame from the start of the audio (past the end: the end), for reading a stretch of a long file.
+    pub fn seek_frame(&mut self, frame: u64) -> io::Result<()> {
+        let bytes = frame.saturating_mul(self.format.block_align() as u64).min(self.data_bytes);
+        self.file.seek(SeekFrom::Start(self.data_offset + bytes))?;
+        self.remaining = self.data_bytes - bytes;
+        Ok(())
+    }
+
     /// Appends up to `max_frames` frames of interleaved samples to `out`; returns the frames read (0 at the end).
     pub fn read_frames(&mut self, max_frames: usize, out: &mut Vec<f32>) -> io::Result<usize> {
         let align = self.format.block_align() as u64;

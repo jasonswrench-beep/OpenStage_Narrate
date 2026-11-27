@@ -72,7 +72,7 @@ pub fn finish(p: &mut Project, take: &str, f: &Finished) -> Result<(), String> {
             Some(r) => TakeStatus::Interrupted { reason: r.clone() },
         };
         for &at in &f.overruns_at {
-            t.marks.push(Mark { frame: at, kind: MarkKind::Overrun, note: format!("{} frame(s) lost in this recording", f.overrun_frames) });
+            t.marks.push(Mark { frame: at, kind: MarkKind::Overrun, note: format!("{} frame(s) lost in this recording", f.overrun_frames), resolved: false });
         }
         t.marks.sort_by_key(|x| x.frame);
         Ok(())

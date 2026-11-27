@@ -116,7 +116,7 @@ impl Project {
         if manifest.format != FORMAT {
             return Err(format!("{MANIFEST} is not an OpenStage Narrate project"));
         }
-        // Schema 1 (phase 03) has no takes; it reads as schema 2 with none, and is saved as 2.
+        // Older schemas lack what came later (takes, timelines); they read with none, and are saved as the current one.
         if manifest.schema < SCHEMA {
             manifest.schema = SCHEMA;
         }

@@ -15,9 +15,9 @@ My Book/
 
 ## The manifest
 
-`project.json`, written as JSON. `format` is `"openstage-narrate-project"` and `schema` is `2` (1 was phase 03; 2 adds
-`takes`, and a schema 1 project is upgraded when it is opened); a program refuses a schema newer than it knows rather
-than misreading it. The engine's types are in `core/src/project/model.rs`.
+`project.json`, written as JSON. `format` is `"openstage-narrate-project"` and `schema` is `3` (1 was phase 03; 2 adds
+`takes`; 3 adds `timelines` and resolved marks; an older project is upgraded when it is opened); a program refuses a
+schema newer than it knows rather than misreading it. The engine's types are in `core/src/project/model.rs`.
 
 | Field | What it holds |
 |---|---|
@@ -67,7 +67,7 @@ finished; edits (phase 05) are operations over it. Each take records:
 | `sample_rate`, `bits`, `frames` | What was written: one channel, the device's rate, 16 or 24 bits; its length in frames |
 | `status` | `recording` (still open), `complete`, `interrupted` (with the reason: the device was lost, the disk filled) or `recovered` (with the recovered copy's path and how far the header had reached) |
 | `anchors` | Where each passage starts in the take: block id and frame. One per passage per take |
-| `marks` | Places in the take: an `issue` the narrator marked, an `overrun` where audio was lost because the computer fell behind, a `pause` |
+| `marks` | Places in the take: an `issue` the narrator marked, an `overrun` where audio was lost because the computer fell behind, a `pause`; an issue can be marked `resolved` |
 | `room_tone` | For room tone: microphone, gain notes, position, and whether it was approved |
 | `checkpoint` | For the representative excerpt (checklist 4.09): review status and notes. Not the retail sample |
 | `discarded` | Set aside by the narrator; the file is kept |
@@ -78,6 +78,33 @@ noted when a key is pressed is the frame in the file.
 A take is entered (status `recording`) and saved before recording starts. If the program stops while recording, the
 next open finds it, recovers its audio into `takes/t-41-recovered.wav` (the original is left as it was) and reports it;
 anchors and marks placed before the stop were journaled and are kept. Opening reports take files that are missing.
+
+### Timelines (phase 05)
+
+A section's edited audio is a timeline in `timelines`, one per section, made from its takes. It never holds audio:
+it is a list of segments, each a stretch of one take, or silence, played end to end (a segment's place is the sum of
+the lengths before it). The takes are never changed, so the earlier reading is always there to go back to.
+
+| Field | What it holds |
+|---|---|
+| `section`, `sample_rate` | The section, and the rate of every take in it (the takes' own; mastering converts) |
+| `ripple` | On: removing audio closes the gap and a longer replacement moves what follows. Off: nothing after an edit moves; shorter audio leaves silence, longer is refused |
+| `segments` | Each with an `id` (`g-…`), its `source` (`take` with the take id and its first frame, or `silence`), `len` in frames, and if set `gain_db`, `fade_in`, `fade_out` (frames, to and from silence) and `crossfade` (frames, at the join before it) |
+| `revision` | Goes up by one with every edit, undo and redo: the edit revision notes and pickups refer to |
+| `undo`, `redo` | Each edit as the segments it replaced and the ones it put there (`at`, `before`, `after`) with a label, so undo and redo are exact and survive reopening. Up to 500 per section |
+
+A crossfade is centred on its join and made from the audio just past each side's edge, so it never changes the
+chapter's length or any position; it is shortened to what audio there is. Equal-power, except between two stretches of
+the same take (a gain change), which use straight lines. A new join gets 5 ms unless the edit says otherwise.
+
+Every edit is an operation in the journal (`create_timeline`, `edit` with one of `split`, `delete`, `trim`, `move`,
+`gain`, `fades`, `crossfade`, `insert`, `replace`, `punch_in`, `room_tone`, `insert_room_tone`; `undo`, `redo`,
+`set_ripple`, `resolve_mark`), applied from the manifest alone, so replaying gives the same segments and ids.
+
+Passages are found in the edited audio from the takes' anchors: the newest take whose anchor is still heard wins (so a
+pickup's own anchor takes over from the reading it replaced). A passage whose linked audio was cut or replaced, or is
+heard twice, is flagged for a person, with an estimate where there is one. `edits/peaks/` caches each take's waveform
+peaks (worked out again if missing or damaged); it can be deleted.
 
 ## Saving safely
 

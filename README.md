@@ -21,6 +21,11 @@ the Apache License 2.0.
 
 ## Where this stands
 
+**Phase 05 under way: editing and retakes.** The engine edits a chapter without ever changing a recording: split,
+trim, delete, move, gain, fades and crossfades, with ripple on or off; punch and roll; pickups longer or shorter than
+what they replace; room tone at joins and ends; undo and redo that survive reopening; and passages that stay linked
+to their audio through every edit. The editing window comes next.
+
 **Phase 04 under way: the recording booth.** On the Book tab, the booth records a chapter while you read it:
 choose the microphone and channel, watch the level in bars and words, record, pause, stop and mark issues and
 passages with keys or a pedal, record and approve room tone, listen back from any passage, and pick a checkpoint

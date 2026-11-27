@@ -14,7 +14,8 @@ use serde::{Deserialize, Serialize};
 pub const FORMAT: &str = "openstage-narrate-project";
 /// The manifest's schema. Any change an older reader could misread, or drop when it saves, must raise it.
 /// 1: phase 03 (manuscript, outline, notes). 2: phase 04 adds takes, which a schema-1 program would silently drop.
-pub const SCHEMA: u32 = 2;
+/// 3: phase 05 adds chapter timelines (edits) and resolved marks.
+pub const SCHEMA: u32 = 3;
 pub const MANIFEST: &str = "project.json";
 pub const JOURNAL: &str = "project.journal";
 pub const LOCK: &str = ".lock";
@@ -248,6 +249,9 @@ pub struct Manifest {
     /// Recordings, in the order they were made (phase 04).
     #[serde(default)]
     pub takes: Vec<Take>,
+    /// Each section's edited audio (phase 05): at most one per section.
+    #[serde(default)]
+    pub timelines: Vec<Timeline>,
 }
 
 impl Manifest {
@@ -272,6 +276,7 @@ impl Manifest {
             reading: None,
             media: Vec::new(),
             takes: Vec::new(),
+            timelines: Vec::new(),
         }
     }
 
@@ -296,6 +301,10 @@ impl Manifest {
 
     pub fn revision(&self, id: &str) -> Option<&RevisionInfo> {
         self.revisions.iter().find(|r| r.id == id)
+    }
+
+    pub fn timeline(&self, section: &str) -> Option<&Timeline> {
+        self.timelines.iter().find(|t| t.section == section)
     }
 }
 
@@ -354,6 +363,9 @@ pub struct Mark {
     pub kind: MarkKind,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub note: String,
+    /// Dealt with (checklist 5.08): the narrator kept the reading they wanted here.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub resolved: bool,
 }
 
 /// A passage linked to a place in a take (checklist 4.06): the passage starts at that frame.
@@ -428,4 +440,74 @@ impl Take {
             _ => &self.file,
         }
     }
+}
+
+// ---- Chapter timelines (phase 05) -----------------------------------------------------------------------------
+
+/// Where a segment's audio comes from.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "source", rename_all = "snake_case")]
+pub enum Source {
+    /// Frames of a take (a reading or room tone), from `start`. The take's file is never changed.
+    Take { take: String, start: u64 },
+    /// Digital silence: what a deletion leaves when ripple is off, until room tone is put there.
+    Silence,
+}
+
+/// A piece of a section's edited audio: a stretch of one source, with its own gain and fades. Segments play end to
+/// end; a segment's place in the chapter is the sum of the lengths before it.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Segment {
+    pub id: String,
+    #[serde(flatten)]
+    pub source: Source,
+    /// Frames, at the timeline's rate.
+    pub len: u64,
+    #[serde(default, skip_serializing_if = "is_zero_f64")]
+    pub gain_db: f64,
+    /// A fade from silence over the first frames, and to silence over the last.
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    pub fade_in: u64,
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    pub fade_out: u64,
+    /// A crossfade with the segment before, centred on the join, in frames. It uses source audio just past each
+    /// side's edge (the handles), so the chapter's length and every position stay as they are.
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    pub crossfade: u64,
+}
+
+fn is_zero_f64(x: &f64) -> bool {
+    *x == 0.0
+}
+fn is_zero_u64(x: &u64) -> bool {
+    *x == 0
+}
+
+/// One edit, as the segments it replaced and the ones it put there: enough to undo and redo it exactly.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Change {
+    /// What the person did, in words ("Delete 0:12.3 to 0:13.1").
+    pub label: String,
+    /// The index of the first segment changed.
+    pub at: usize,
+    pub before: Vec<Segment>,
+    pub after: Vec<Segment>,
+}
+
+/// A section's edited audio (checklist 5.01): segments over untouched takes, and its edit history.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Timeline {
+    pub section: String,
+    /// Every segment's source is at this rate (the takes' own rate; conversion happens when mastering).
+    pub sample_rate: u32,
+    /// Whether removing or replacing audio closes the gap and moves what follows (checklist 5.03). Shown at all times.
+    pub ripple: bool,
+    pub segments: Vec<Segment>,
+    /// Goes up by one with every edit, undo and redo: the edit revision notes and pickups refer to.
+    pub revision: u64,
+    /// Edits that can be undone, oldest first, and undone edits that can be redone, most recently undone last.
+    #[serde(default)]
+    pub undo: Vec<Change>,
+    #[serde(default)]
+    pub redo: Vec<Change>,
 }

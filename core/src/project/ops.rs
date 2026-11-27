@@ -3,6 +3,7 @@
 //! including the same new ids.
 
 use super::model::*;
+use super::timeline::{self, Edit};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -38,6 +39,16 @@ pub enum Op {
     SetCheckpoint { take: String, checkpoint: Option<Checkpoint> },
     /// Sets a take aside, or brings it back. The file is kept either way.
     SetDiscarded { take: String, discarded: bool },
+    /// Marks an issue as dealt with, or not (checklist 5.08).
+    ResolveMark { take: String, index: usize, resolved: bool },
+    /// Starts a section's edited audio from its takes, end to end (checklist 5.01).
+    CreateTimeline { section: String, takes: Vec<String> },
+    /// One edit to a section's audio (checklists 5.03 to 5.06).
+    Edit { section: String, edit: Edit },
+    Undo { section: String },
+    Redo { section: String },
+    /// Turns ripple editing on or off for a section (checklist 5.03).
+    SetRipple { section: String, ripple: bool },
 }
 
 fn err<T>(words: impl Into<String>) -> Result<T, String> {
@@ -215,7 +226,7 @@ fn apply_inner(m: &mut Manifest, op: &Op) -> Result<(), String> {
         }
         Op::AddMark { take, frame, kind, note } => {
             let t = take_mut(m, take)?;
-            t.marks.push(Mark { frame: *frame, kind: *kind, note: note.clone() });
+            t.marks.push(Mark { frame: *frame, kind: *kind, note: note.clone(), resolved: false });
             t.marks.sort_by_key(|x| x.frame);
         }
         Op::RemoveMark { take, index } => {
@@ -237,6 +248,23 @@ fn apply_inner(m: &mut Manifest, op: &Op) -> Result<(), String> {
         }
         Op::SetDiscarded { take, discarded } => {
             take_mut(m, take)?.discarded = *discarded;
+        }
+        Op::ResolveMark { take, index, resolved } => {
+            let t = take_mut(m, take)?;
+            t.marks.get_mut(*index).ok_or("there is no such mark")?.resolved = *resolved;
+        }
+        Op::CreateTimeline { section, takes } => timeline::create(m, section, takes)?,
+        Op::Edit { section, edit } => {
+            timeline::apply_edit(m, section, edit)?;
+        }
+        Op::Undo { section } => {
+            timeline::undo(m, section)?;
+        }
+        Op::Redo { section } => {
+            timeline::redo(m, section)?;
+        }
+        Op::SetRipple { section, ripple } => {
+            m.timelines.iter_mut().find(|t| &t.section == section).ok_or("this section has no edit")?.ripple = *ripple;
         }
         Op::LockRevision { revision } => {
             let r = m.revisions.iter_mut().find(|r| &r.id == revision).ok_or("there is no such revision")?;
