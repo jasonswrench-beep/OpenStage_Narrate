@@ -19,6 +19,12 @@ on `ROADMAP.md` is agreed with the owner first. The product proposal is `docs/so
   streaming nanomp3 decode and exact seeking), `fixtures.rs` (generated audio with expected values). `src/bin/narrate-check.rs` is the
   command line. `tests/golden.rs` is the Phase 01 gate; `tests/docs.rs` keeps `docs/checks.md` in step with the
   profile (`UPDATE_DOCS=1 cargo test -p narrate-core --test docs` rewrites it).
+- `core/src/project/`: book projects (phase 03). `model.rs` (the manifest: sections, blocks, notes, revisions,
+  reading position, media; ids from one counter, never reused), `ops.rs` (every change is an `Op`; file names),
+  `store.rs` (journal-first changes, atomic save, replay after a crash, the `.lock`, missing files), `import/`
+  (`preview` then `commit`: `text.rs` for TXT and Markdown, `docx.rs`, `epub.rs`, `xml.rs`), `revision.rs` (matching a
+  revised manuscript so passages keep their ids). `docs/project-format.md` describes the folder and manifest.
+  `src/bin/narrate-project.rs` drives it from the command line; `tests/manuscripts.rs` is the phase 03 gate.
 - `prototype/`: Phase 00's command-line prototypes, `narrate-proto`, and `tests/golden_mp3.rs` (MP3 golden files
   made with LAME). Never shipped; the engine itself has no encoder (decision D7). `audio.rs` is the capture shape the
   recorder will use (cpal callback → rtrb ring buffer → writer thread); `tests/crash.rs` kills a real recording process

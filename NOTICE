@@ -48,6 +48,17 @@ tauri-plugin-dialog (the file, folder and save dialogs; Rust crate linked into t
   Apache License 2.0 or MIT License
   https://github.com/tauri-apps/plugins-workspace
 
+zip (reading Word and EPUB manuscripts, which are zip archives)
+  Copyright (c) 2014 Mathijs van de Nes, and the zip contributors
+  MIT License (text below)
+  https://github.com/zip-rs/zip2
+  It uses flate2 (MIT or Apache-2.0), zlib-rs (Zlib License) and zopfli (Apache-2.0).
+
+quick-xml (reading the XML inside Word and EPUB manuscripts)
+  Copyright (c) 2016 Johann Tuffe
+  MIT License (text below)
+  https://github.com/tafia/quick-xml
+
 sha2 (file and audio fingerprints in reports)
   Copyright (c) 2017 Artyom Pavlov and the RustCrypto contributors
   Apache License 2.0 or MIT License
@@ -74,10 +85,12 @@ encoder is decided in docs/decisions.md (D3); this notice will list it when it d
 
 The licence of the code above that asks for its text to be included:
 
-=== rubato and realfft (MIT) ===
+=== rubato, realfft, zip and quick-xml (MIT) ===
 
 Copyright (c) 2020 Henrik Enquist (rubato)
 Copyright (c) 2020 Henrik Enquist and RealFFT contributors (realfft)
+Copyright (c) 2014 Mathijs van de Nes (zip)
+Copyright (c) 2016 Johann Tuffe (quick-xml)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

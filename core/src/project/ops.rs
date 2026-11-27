@@ -1,0 +1,346 @@
+//! Every change to a project is an operation (checklist 3.02 and 3.05). Operations are written to the journal before
+//! they take effect, so a crash loses nothing that was done; replaying them on the same manifest gives the same result,
+//! including the same new ids.
+
+use super::model::*;
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "op", rename_all = "snake_case")]
+pub enum Op {
+    SetDetails { title: String, author: String, narrator: String },
+    /// A new, empty section (credits, a sample, a heading the manuscript lacks) at `index`.
+    AddSection { index: usize, role: SectionRole, spoken_heading: String },
+    /// Splits a section before `at_block`: that block and the ones after it become a new section.
+    SplitSection { section: String, at_block: String, spoken_heading: String },
+    /// Joins a section with the one after it.
+    MergeWithNext { section: String },
+    /// Removes a section that holds no text (to keep text, merge instead).
+    RemoveEmptySection { section: String },
+    /// Changes names. A `file_name` of "" goes back to the automatic name.
+    Rename { section: String, spoken_heading: Option<String>, retail_title: Option<String>, file_name: Option<String> },
+    MoveSection { section: String, to: usize },
+    SetRole { section: String, role: SectionRole },
+    AddNote { kind: NoteKind, applies_to: NoteTarget, text: String, reference: Option<String>, link: Option<String> },
+    EditNote { note: String, kind: NoteKind, applies_to: NoteTarget, text: String, reference: Option<String>, link: Option<String> },
+    RemoveNote { note: String },
+    SetReading { position: ReadingPosition },
+    /// Locks a revision as the approved text to record against. A locked revision never changes.
+    LockRevision { revision: String },
+}
+
+fn err<T>(words: impl Into<String>) -> Result<T, String> {
+    Err(words.into())
+}
+
+/// Applies one operation. Leaves the manifest unchanged if it fails.
+pub fn apply(m: &mut Manifest, op: &Op) -> Result<(), String> {
+    let mut next = m.clone();
+    apply_inner(&mut next, op)?;
+    refresh_file_names(&mut next);
+    *m = next;
+    Ok(())
+}
+
+fn find(m: &Manifest, section: &str) -> Result<usize, String> {
+    m.section_index(section).ok_or_else(|| format!("there is no section {section}"))
+}
+
+fn apply_inner(m: &mut Manifest, op: &Op) -> Result<(), String> {
+    match op {
+        Op::SetDetails { title, author, narrator } => {
+            if title.trim().is_empty() {
+                return err("the book needs a title");
+            }
+            m.title = title.trim().into();
+            m.author = author.trim().into();
+            m.narrator = narrator.trim().into();
+        }
+        Op::AddSection { index, role, spoken_heading } => {
+            if *index > m.sections.len() {
+                return err("there is no such place in the outline");
+            }
+            let id = m.new_id("s");
+            m.sections.insert(
+                *index,
+                Section {
+                    id,
+                    role: *role,
+                    spoken_heading: spoken_heading.clone(),
+                    retail_title: spoken_heading.clone(),
+                    file_name: String::new(),
+                    file_name_set: false,
+                    blocks: Vec::new(),
+                },
+            );
+        }
+        Op::SplitSection { section, at_block, spoken_heading } => {
+            let i = find(m, section)?;
+            let pos = m.sections[i].blocks.iter().position(|b| b == at_block).ok_or("that passage is not in this section")?;
+            if pos == 0 {
+                return err("a section cannot be split before its first passage");
+            }
+            let tail = m.sections[i].blocks.split_off(pos);
+            let id = m.new_id("s");
+            let role = if m.sections[i].role == SectionRole::Chapter { SectionRole::Chapter } else { m.sections[i].role };
+            m.sections.insert(
+                i + 1,
+                Section {
+                    id,
+                    role,
+                    spoken_heading: spoken_heading.clone(),
+                    retail_title: spoken_heading.clone(),
+                    file_name: String::new(),
+                    file_name_set: false,
+                    blocks: tail,
+                },
+            );
+        }
+        Op::MergeWithNext { section } => {
+            let i = find(m, section)?;
+            if i + 1 >= m.sections.len() {
+                return err("the last section has nothing after it to merge with");
+            }
+            let next = m.sections.remove(i + 1);
+            m.sections[i].blocks.extend(next.blocks);
+            // Anything that pointed at the merged section now points at the one it joined.
+            for n in m.notes.iter_mut() {
+                if n.applies_to == NoteTarget::Section(next.id.clone()) {
+                    n.applies_to = NoteTarget::Section(m.sections[i].id.clone());
+                }
+            }
+            if let Some(r) = m.reading.as_mut() {
+                if r.section == next.id {
+                    r.section = m.sections[i].id.clone();
+                }
+            }
+        }
+        Op::RemoveEmptySection { section } => {
+            let i = find(m, section)?;
+            if !m.sections[i].blocks.is_empty() {
+                return err("this section holds text; merge it into a neighbour instead, so nothing is lost");
+            }
+            let gone = m.sections.remove(i);
+            m.notes.retain(|n| n.applies_to != NoteTarget::Section(gone.id.clone()));
+            if m.reading.as_ref().is_some_and(|r| r.section == gone.id) {
+                m.reading = None;
+            }
+        }
+        Op::Rename { section, spoken_heading, retail_title, file_name } => {
+            let i = find(m, section)?;
+            let s = &mut m.sections[i];
+            if let Some(h) = spoken_heading {
+                // The retailer's title follows the spoken heading until it is set on its own.
+                if s.retail_title == s.spoken_heading && retail_title.is_none() {
+                    s.retail_title = h.clone();
+                }
+                s.spoken_heading = h.clone();
+            }
+            if let Some(t) = retail_title {
+                s.retail_title = t.clone();
+            }
+            if let Some(f) = file_name {
+                if f.is_empty() {
+                    s.file_name_set = false;
+                } else {
+                    let clean = safe_file_name(f);
+                    if clean.is_empty() {
+                        return err("that file name has no letters or digits ACX accepts");
+                    }
+                    s.file_name = clean;
+                    s.file_name_set = true;
+                }
+            }
+        }
+        Op::MoveSection { section, to } => {
+            let i = find(m, section)?;
+            if *to >= m.sections.len() {
+                return err("there is no such place in the outline");
+            }
+            let s = m.sections.remove(i);
+            m.sections.insert(*to, s);
+        }
+        Op::SetRole { section, role } => {
+            let i = find(m, section)?;
+            m.sections[i].role = *role;
+        }
+        Op::AddNote { kind, applies_to, text, reference, link } => {
+            check_target(m, applies_to)?;
+            let id = m.new_id("n");
+            m.notes.push(Note { id, kind: kind.clone(), applies_to: applies_to.clone(), text: text.clone(), reference: reference.clone(), link: link.clone() });
+        }
+        Op::EditNote { note, kind, applies_to, text, reference, link } => {
+            check_target(m, applies_to)?;
+            let n = m.notes.iter_mut().find(|n| &n.id == note).ok_or("there is no such note")?;
+            n.kind = kind.clone();
+            n.applies_to = applies_to.clone();
+            n.text = text.clone();
+            n.reference = reference.clone();
+            n.link = link.clone();
+        }
+        Op::RemoveNote { note } => {
+            let before = m.notes.len();
+            m.notes.retain(|n| &n.id != note);
+            if m.notes.len() == before {
+                return err("there is no such note");
+            }
+        }
+        Op::SetReading { position } => {
+            let s = m.section(&position.section).ok_or("that section is not in the outline")?;
+            if !s.blocks.contains(&position.block) {
+                return err("that passage is not in that section");
+            }
+            m.reading = Some(position.clone());
+        }
+        Op::LockRevision { revision } => {
+            let r = m.revisions.iter_mut().find(|r| &r.id == revision).ok_or("there is no such revision")?;
+            r.locked = true;
+            m.recording_revision = Some(revision.clone());
+        }
+    }
+    Ok(())
+}
+
+fn check_target(m: &Manifest, t: &NoteTarget) -> Result<(), String> {
+    match t {
+        NoteTarget::Book => Ok(()),
+        NoteTarget::Section(id) => m.section(id).map(|_| ()).ok_or_else(|| "that section is not in the outline".into()),
+        NoteTarget::Block(id) => {
+            if m.sections.iter().any(|s| s.blocks.contains(id)) {
+                Ok(())
+            } else {
+                err("that passage is not in the book")
+            }
+        }
+    }
+}
+
+/// A name in the characters ACX accepts for files: letters A to Z, digits, spaces, hyphens and underscores. Common
+/// accented letters become their plain form; anything else is left out.
+pub fn safe_file_name(name: &str) -> String {
+    let mut out = String::new();
+    for c in name.chars() {
+        let mapped: &str = match c {
+            'a'..='z' | 'A'..='Z' | '0'..='9' | '-' | '_' => {
+                out.push(c);
+                continue;
+            }
+            ' ' | '\t' | '.' | ',' | ':' | ';' | '/' | '\\' => " ",
+            '&' => " and ",
+            'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'ā' => "a",
+            'À' | 'Á' | 'Â' | 'Ã' | 'Ä' | 'Å' | 'Ā' => "A",
+            'è' | 'é' | 'ê' | 'ë' | 'ē' => "e",
+            'È' | 'É' | 'Ê' | 'Ë' | 'Ē' => "E",
+            'ì' | 'í' | 'î' | 'ï' | 'ī' => "i",
+            'Ì' | 'Í' | 'Î' | 'Ï' | 'Ī' => "I",
+            'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' | 'ō' => "o",
+            'Ò' | 'Ó' | 'Ô' | 'Õ' | 'Ö' | 'Ø' | 'Ō' => "O",
+            'ù' | 'ú' | 'û' | 'ü' | 'ū' => "u",
+            'Ù' | 'Ú' | 'Û' | 'Ü' | 'Ū' => "U",
+            'ç' => "c",
+            'Ç' => "C",
+            'ñ' => "n",
+            'Ñ' => "N",
+            'ß' => "ss",
+            'æ' => "ae",
+            'Æ' => "AE",
+            'œ' => "oe",
+            'Œ' => "OE",
+            'ý' | 'ÿ' => "y",
+            '\u{2013}' | '\u{2014}' => "-",
+            _ => "",
+        };
+        out.push_str(mapped);
+    }
+    let collapsed = out.split_whitespace().collect::<Vec<_>>().join(" ");
+    collapsed.chars().take(80).collect::<String>().trim().to_string()
+}
+
+/// Gives every section whose file name a person has not set a name from its place and heading: "03 Chapter Two".
+pub fn refresh_file_names(m: &mut Manifest) {
+    let width = m.sections.len().to_string().len().max(2);
+    for (i, s) in m.sections.iter_mut().enumerate() {
+        if s.file_name_set {
+            continue;
+        }
+        let heading = safe_file_name(&s.spoken_heading);
+        let n = format!("{:0width$}", i + 1);
+        s.file_name = if heading.is_empty() { n } else { format!("{n} {heading}") };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn book() -> Manifest {
+        let mut m = Manifest::new("p-test".into(), "The Lamplighter's Ledger", "2026-11-27T00:00:00Z");
+        for (h, blocks) in [("Prologue", vec!["b-1", "b-2"]), ("Chapter One", vec!["b-3", "b-4", "b-5"]), ("Chapter Two", vec!["b-6"])] {
+            let id = m.new_id("s");
+            m.sections.push(Section {
+                id,
+                role: SectionRole::Chapter,
+                spoken_heading: h.into(),
+                retail_title: h.into(),
+                file_name: String::new(),
+                file_name_set: false,
+                blocks: blocks.into_iter().map(String::from).collect(),
+            });
+        }
+        refresh_file_names(&mut m);
+        m
+    }
+
+    #[test]
+    fn file_names_follow_order_and_keep_to_acx_characters() {
+        let mut m = book();
+        assert_eq!(m.sections[1].file_name, "02 Chapter One");
+        apply(&mut m, &Op::MoveSection { section: "s-3".into(), to: 0 }).unwrap();
+        assert_eq!(m.sections[0].file_name, "01 Chapter Two");
+        apply(&mut m, &Op::Rename { section: "s-3".into(), spoken_heading: Some("Café & Crème: Ægir's Ñight".into()), retail_title: None, file_name: None }).unwrap();
+        assert_eq!(m.sections[0].spoken_heading, "Café & Crème: Ægir's Ñight", "the spoken heading keeps its Unicode");
+        assert_eq!(m.sections[0].retail_title, "Café & Crème: Ægir's Ñight", "the retail title follows until set");
+        assert_eq!(m.sections[0].file_name, "01 Cafe and Creme AEgirs Night");
+        apply(&mut m, &Op::Rename { section: "s-3".into(), spoken_heading: None, retail_title: Some("Two".into()), file_name: Some("Bonus".into()) }).unwrap();
+        apply(&mut m, &Op::MoveSection { section: "s-3".into(), to: 2 }).unwrap();
+        assert_eq!(m.sections[2].file_name, "Bonus", "a name a person set stays");
+        assert_eq!(m.sections[2].retail_title, "Two");
+    }
+
+    #[test]
+    fn split_and_merge_keep_every_passage_and_its_id() {
+        let mut m = book();
+        apply(&mut m, &Op::SplitSection { section: "s-2".into(), at_block: "b-4".into(), spoken_heading: "Chapter One, continued".into() }).unwrap();
+        assert_eq!(m.sections.len(), 4);
+        assert_eq!(m.sections[1].blocks, vec!["b-3"]);
+        assert_eq!(m.sections[2].blocks, vec!["b-4", "b-5"]);
+        assert_eq!(m.sections[2].id, "s-4", "a new id, never a reused one");
+        assert_eq!((m.sections[0].id.as_str(), m.sections[3].id.as_str()), ("s-1", "s-3"), "other sections keep their ids");
+        apply(&mut m, &Op::MergeWithNext { section: "s-2".into() }).unwrap();
+        assert_eq!(m.sections[1].blocks, vec!["b-3", "b-4", "b-5"]);
+        assert!(apply(&mut m, &Op::SplitSection { section: "s-2".into(), at_block: "b-3".into(), spoken_heading: "x".into() }).is_err());
+        assert!(apply(&mut m, &Op::RemoveEmptySection { section: "s-2".into() }).is_err(), "text is never removed with a section");
+        let before = m.clone();
+        assert!(apply(&mut m, &Op::MoveSection { section: "s-9".into(), to: 0 }).is_err());
+        assert_eq!(m, before, "a failed operation changes nothing");
+    }
+
+    #[test]
+    fn notes_and_reading_position() {
+        let mut m = book();
+        apply(&mut m, &Op::AddNote {
+            kind: NoteKind::Pronunciation { word: "Achterberg".into(), respelling: "AHKH-ter-berg".into() },
+            applies_to: NoteTarget::Book,
+            text: "ch as in loch".into(),
+            reference: None,
+            link: None,
+        })
+        .unwrap();
+        apply(&mut m, &Op::AddNote { kind: NoteKind::Viewpoint, applies_to: NoteTarget::Section("s-3".into()), text: "Marisol".into(), reference: None, link: None }).unwrap();
+        assert!(apply(&mut m, &Op::AddNote { kind: NoteKind::General, applies_to: NoteTarget::Block("b-99".into()), text: "x".into(), reference: None, link: None }).is_err());
+        apply(&mut m, &Op::SetReading { position: ReadingPosition { section: "s-3".into(), block: "b-6".into(), offset: 12 } }).unwrap();
+        apply(&mut m, &Op::MergeWithNext { section: "s-2".into() }).unwrap();
+        assert_eq!(m.notes[1].applies_to, NoteTarget::Section("s-2".into()), "a note follows its section into a merge");
+        assert_eq!(m.reading.as_ref().unwrap().section, "s-2", "so does the reading position");
+    }
+}

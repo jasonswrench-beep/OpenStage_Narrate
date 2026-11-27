@@ -83,15 +83,15 @@ This checklist turns the [OpenStage Narrate Product Proposal](docs/source/OpenSt
 
 **Result** One portable book project that can be imported, reopened, and revised.
 
-- [ ] **3.01 — Define the project format.** Store a schema-versioned manifest and relative paths for manuscript versions, raw takes, voice references, room tone, edits, masters, exports, and reports. Give chapters, paragraphs, and takes stable IDs. Define one project timeline timebase and store source-media sample coordinates separately.
-- [ ] **3.02 — Implement safe save and reopen.** Journal pending changes and commit the manifest atomically. Open safely after a partial write, flag missing media, and prevent conflicting writers. Verify a copied project opens from a different folder without changing its originals.
+- [x] **3.01 — Define the project format.** Store a schema-versioned manifest and relative paths for manuscript versions, raw takes, voice references, room tone, edits, masters, exports, and reports. Give chapters, paragraphs, and takes stable IDs. Define one project timeline timebase and store source-media sample coordinates separately.
+- [x] **3.02 — Implement safe save and reopen.** Journal pending changes and commit the manifest atomically. Open safely after a partial write, flag missing media, and prevent conflicting writers. Verify a copied project opens from a different folder without changing its originals.
 - [ ] **3.03 — Import plain text and Markdown.** Make these the first functioning import paths. Preserve paragraph order and scene breaks, support manual sections, and present the extracted text before committing it.
 - [ ] **3.04 — Import Word and EPUB.** Use Word headings and EPUB spine/navigation to propose structure. Expose ambiguous notes, tables, tracked edits, or reading order for review. Confirm the import preview can be corrected without modifying the source file.
-- [ ] **3.05 — Build the book outline.** Add, split, merge, rename, reorder, and assign roles to chapters and front/back matter. Keep a spoken heading, a retailer title, and a generated filename as separate fields. Preserve identifiers for unaffected sections when order changes.
+- [x] **3.05 — Build the book outline.** Add, split, merge, rename, reorder, and assign roles to chapters and front/back matter. Keep a spoken heading, a retailer title, and a generated filename as separate fields. Preserve identifiers for unaffected sections when order changes.
 - [ ] **3.06 — Build the reading workspace.** Add chapter search, readable type controls, contrast settings, keyboard navigation, and a chapter-only reading view. Save the last chapter and text position and restore both when the project reopens.
 - [ ] **3.07 — Add performance notes.** Store pronunciations, author-supplied audio, character and viewpoint notes, and playable reference clips. Show notes differently from spoken text and keep notes out of the proofing transcript.
-- [ ] **3.08 — Lock a recording revision.** Capture the approved text with stable paragraph IDs. Import a revised manuscript as a new version, identify changed or removed passages, and preserve the version attached to existing takes, notes, and pickups.
-- [ ] **3.09 — Add manuscript and portability fixtures.** Test TXT, Markdown, Word, EPUB, an awkwardly structured chapter, a 300-page manuscript, and a moved project. Ensure Unicode spoken text survives import and editing independently of retailer filename rules.
+- [x] **3.08 — Lock a recording revision.** Capture the approved text with stable paragraph IDs. Import a revised manuscript as a new version, identify changed or removed passages, and preserve the version attached to existing takes, notes, and pickups.
+- [x] **3.09 — Add manuscript and portability fixtures.** Test TXT, Markdown, Word, EPUB, an awkwardly structured chapter, a 300-page manuscript, and a moved project. Ensure Unicode spoken text survives import and editing independently of retailer filename rules.
 
 **Gate.** Use the benchmark manuscript to create and approve an ordered two-chapter project. Restart, reopen in another folder, and recover the same outline, notes, and reading position.
 
