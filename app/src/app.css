@@ -11,6 +11,9 @@
   --nr-tint: #fbf9d6;
   --nr-on-shell: #faf448;
   --nr-logo: #faf448;
+  /* Review required: a blue apart from the focus ring. Only for edges and tints; words stay dark. */
+  --nr-review: #2f5fa8;
+  --nr-review-tint: #e7eefa;
 
   --os-accent: var(--nr-action);
   --os-accent-hover: var(--nr-action-hover);
@@ -66,6 +69,121 @@ html {
 .shell-logo { width: 32px; height: 32px; }
 .shell-name { color: var(--nr-on-shell); font-weight: 600; font-size: var(--os-heading-size); white-space: nowrap; }
 .shell-spacer { flex: 1; }
+.shell-doc { color: var(--os-on-shell-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.shell-button {
+  display: inline-flex;
+  align-items: center;
+  height: var(--os-control-height);
+  padding: 0 var(--os-space-3);
+  border: 1px solid transparent;
+  border-radius: var(--os-radius-sm);
+  background: transparent;
+  color: var(--os-on-shell);
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.shell-button:hover:not(:disabled) { background: var(--os-shell-hover); }
+.shell-button:disabled { color: var(--os-on-shell-muted); cursor: default; }
+.shell-button:focus-visible { outline-color: var(--os-focus-halo); box-shadow: 0 0 0 4px var(--os-focus); }
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px; height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Buttons on the page. */
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--os-space-2);
+  min-height: var(--os-control-height);
+  padding: 0 var(--os-space-4);
+  border: 1px solid var(--os-control-edge);
+  border-radius: var(--os-radius-sm);
+  background: var(--os-surface);
+  color: var(--os-text);
+  font: inherit;
+  cursor: pointer;
+}
+.button:hover:not(:disabled) { background: var(--os-subtle); }
+.button:disabled { color: var(--os-muted); border-color: var(--os-divider); cursor: default; }
+.button--primary { background: var(--nr-action); border-color: var(--nr-action); color: #fff; font-weight: 600; }
+.button--primary:hover:not(:disabled) { background: var(--nr-action-hover); border-color: var(--nr-action-hover); }
+.button--primary:disabled { background: var(--os-divider); border-color: var(--os-divider); color: var(--os-muted); }
+.button--large { min-height: 44px; padding: 0 var(--os-space-5); font-size: var(--os-heading-size); }
+.button--small { min-height: 28px; padding: 0 var(--os-space-3); font-size: var(--os-small-size); }
+.actions { display: flex; flex-wrap: wrap; gap: var(--os-space-2); margin: var(--os-space-3) 0; align-items: center; }
+.actions--center { justify-content: center; }
+
+/* Choosing how to check. */
+.modes { border: 1px solid var(--os-divider); border-radius: var(--os-radius); padding: var(--os-space-2) var(--os-space-3); margin: 0 0 var(--os-space-3); }
+.modes legend { font-weight: 600; padding: 0 var(--os-space-1); }
+.choice { display: flex; gap: var(--os-space-2); align-items: flex-start; padding: var(--os-space-1) 0; }
+.choice input { margin-top: 4px; }
+.choice label { display: flex; flex-direction: column; cursor: pointer; }
+
+/* The list of files. */
+.files { width: 100%; border-collapse: collapse; }
+.files th, .files td { text-align: left; padding: var(--os-space-2); border-bottom: 1px solid var(--os-divider); vertical-align: top; }
+.files th { font-size: var(--os-small-size); color: var(--os-muted); font-weight: 600; }
+.files .num { text-align: right; white-space: nowrap; width: 1%; }
+.file-name { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.file-folder { display: block; font-size: var(--os-small-size); overflow-wrap: anywhere; }
+.row-actions { white-space: nowrap; text-align: right; }
+.row-actions .button { margin-left: var(--os-space-1); }
+select { font: inherit; min-height: var(--os-control-height); border: 1px solid var(--os-control-edge); border-radius: var(--os-radius-sm); background: var(--os-surface); color: var(--os-text); }
+
+.callout { background: var(--nr-tint); border-left: 4px solid var(--nr-action); padding: var(--os-space-2) var(--os-space-3); border-radius: var(--os-radius-sm); }
+.callout--warning { background: var(--os-warning-tint); border-color: var(--os-warning); }
+.callout p { margin: 0 0 var(--os-space-2); }
+
+progress { width: 100%; height: 12px; accent-color: var(--nr-action); }
+
+/* Results. */
+.results { max-width: 960px; margin: 0 auto var(--os-space-4); padding: var(--os-space-4) var(--os-space-5); background: var(--os-surface); border-radius: var(--os-radius-lg); }
+.results h2 { outline: none; }
+.verdict { border-left: 6px solid; border-radius: var(--os-radius-sm); padding: var(--os-space-2) var(--os-space-3); }
+.verdict p { margin: 0; }
+.verdict-words { font-size: var(--os-heading-size); font-weight: 600; }
+.verdict--fail { background: var(--os-danger-tint); border-color: var(--os-danger); }
+.verdict--review_required { background: var(--nr-review-tint); border-color: var(--nr-review); }
+.verdict--pass_with_warnings { background: var(--os-warning-tint); border-color: var(--os-warning); }
+.verdict--pass { background: var(--os-success-tint); border-color: var(--os-success); }
+.group-heading { border-top: 1px solid var(--os-divider); padding-top: var(--os-space-3); }
+.file-results, .findings { list-style: none; margin: 0; padding: 0; }
+.file-result { border: 1px solid var(--os-divider); border-radius: var(--os-radius); padding: var(--os-space-3); margin-bottom: var(--os-space-3); }
+.file-result h4 { margin: 0 0 var(--os-space-1); font-size: var(--os-heading-size); overflow-wrap: anywhere; }
+.file-result p { margin: 0 0 var(--os-space-1); }
+.finding { border-left: 4px solid var(--os-divider); padding: var(--os-space-1) var(--os-space-3); margin: var(--os-space-2) 0; }
+.finding p { margin: 0 0 var(--os-space-1); }
+.finding--fail { border-color: var(--os-danger); }
+.finding--review_required { border-color: var(--nr-review); }
+.finding--warning { border-color: var(--os-warning); }
+.finding--pass { border-color: var(--os-success); }
+
+/* A state is always a word; the tint and edge only repeat it. */
+.badge { display: inline-block; padding: 0 var(--os-space-2); border: 1px solid; border-radius: 999px; font-size: var(--os-small-size); font-weight: 600; color: var(--os-text); white-space: nowrap; vertical-align: 1px; }
+.badge--fail { background: var(--os-danger-tint); border-color: var(--os-danger); }
+.badge--review_required { background: var(--nr-review-tint); border-color: var(--nr-review); }
+.badge--warning { background: var(--os-warning-tint); border-color: var(--os-warning); }
+.badge--pass { background: var(--os-success-tint); border-color: var(--os-success); }
+.badge--not_applicable { background: var(--os-subtle); border-color: var(--os-control-edge); }
+
+.about { max-width: 960px; margin: var(--os-space-4) auto; color: var(--os-muted); }
+.about summary { cursor: pointer; }
+
+.drop-veil { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: rgba(13, 27, 48, 0.72); }
+.drop-veil p { background: var(--os-surface); padding: var(--os-space-4) var(--os-space-5); border-radius: var(--os-radius-lg); font-size: var(--os-title-size); font-weight: 600; }
+.drop-veil[hidden] { display: none; }
+
+@media (forced-colors: active) {
+  .badge, .verdict, .finding, .callout { border-color: CanvasText; }
+}
+
 
 main { display: block; padding: var(--os-space-5) var(--os-space-4) 64px; outline: none; }
 .muted { color: var(--os-muted); }
@@ -85,8 +203,8 @@ a { color: var(--nr-action-text); }
 .lede { font-size: var(--os-heading-size); }
 
 .panel {
-  max-width: 640px;
-  margin: 0 auto;
+  max-width: 960px;
+  margin: 0 auto var(--os-space-4);
   padding: var(--os-space-4) var(--os-space-5);
   background: var(--os-surface);
   border-radius: var(--os-radius-lg);

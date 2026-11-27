@@ -30,3 +30,18 @@ ears.
       turn in the room tone, compare the head and tail times with where you hear the reading start and end.
 - [ ] **ACX Audio Lab (2.05, but worth starting now).** Upload the same files to Audio Lab and write down its RMS,
       peak and spacing beside ours (`--json` gives the unrounded values). Any difference over 0.1 dB is a finding.
+
+## Phase 02 (the checker preview)
+
+- [ ] **Hear it.** Open a real chapter, press **Listen** on a few findings and **Play from the start**: is it the
+      right place, the right speed and pitch, and do Escape and **Stop playback** stop it?
+- [ ] **Drop and pick.** Drop a folder, then single files, on the window; use both pickers; try a folder with a cover
+      picture and a text file in it.
+- [ ] **Save both reports** to Documents and open the PDF in your usual reader. Is anything missing or hard to read?
+- [ ] **Keyboard only.** Add files, choose a mode, give roles, reorder, check, open a file's checks, listen and save,
+      all without the mouse. Is the focus always visible, and where you expect it after each step?
+- [ ] **NVDA.** The verdict is read when a check ends; headings make sense (h2 sections, h3 groups, h4 files); each
+      status is read as a word; the role menus are named for their file.
+- [ ] **Windows high contrast.** Every state still shows.
+- [ ] **ACX Audio Lab (2.05)**: [docs/audio-lab-comparison.md](docs/audio-lab-comparison.md).
+- [ ] **Clean install and offline (2.06)**: [docs/clean-install-test.md](docs/clean-install-test.md).

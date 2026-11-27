@@ -56,7 +56,7 @@ pub fn resample(samples: &[f32], channels: usize, from: u32, to: u32) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
-    use narrate_core::measure;
+    use crate::measure;
 
     #[test]
     fn tone_keeps_its_level_and_length() {

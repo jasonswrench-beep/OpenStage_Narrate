@@ -241,6 +241,14 @@ impl WavReader {
         self.data_bytes / self.format.block_align() as u64
     }
 
+    /// Skips forward `frames` frames without reading them (for playing from a point in a long file).
+    pub fn skip_frames(&mut self, frames: u64) -> io::Result<()> {
+        let bytes = (frames * self.format.block_align() as u64).min(self.remaining);
+        self.file.seek(SeekFrom::Current(bytes as i64))?;
+        self.remaining -= bytes;
+        Ok(())
+    }
+
     /// Appends up to `max_frames` frames of interleaved samples to `out`; returns the frames read (0 at the end).
     pub fn read_frames(&mut self, max_frames: usize, out: &mut Vec<f32>) -> io::Result<usize> {
         let align = self.format.block_align() as u64;

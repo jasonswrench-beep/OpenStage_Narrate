@@ -89,7 +89,12 @@ pub struct Measured {
 }
 
 pub fn measure_file(path: &Path, ov: &FileOverride) -> Measured {
-    let intake = intake::inspect(path);
+    measure_file_with(path, ov, &|| false).expect("never cancelled")
+}
+
+/// As `measure_file`, but stops early and returns None when `cancelled` says so (it is asked between pieces).
+pub fn measure_file_with(path: &Path, ov: &FileOverride, cancelled: &dyn Fn() -> bool) -> Option<Measured> {
+    let intake = intake::inspect_with(path, cancelled)?;
     let (room, spacing) = match &intake.analysis {
         Some(a) => {
             let mut room = roomtone::find(a);
@@ -104,7 +109,7 @@ pub fn measure_file(path: &Path, ov: &FileOverride) -> Measured {
         }
         None => (None, None),
     };
-    Measured { intake, room, spacing }
+    Some(Measured { intake, room, spacing })
 }
 
 // ---- Formatting -------------------------------------------------------------------------------------------------
@@ -246,8 +251,18 @@ fn issue_words(i: &IntakeIssue) -> (Status, String) {
 }
 
 /// The file rules for one measured file.
+/// How a file is judged under a purpose: in file mode a WAV is a master and anything else a file to upload.
+pub fn purpose_for(purpose: Purpose, container: Container) -> Purpose {
+    match (purpose, container) {
+        (Purpose::ByFile, Container::Wav) => Purpose::Master,
+        (Purpose::ByFile, _) => Purpose::Delivery,
+        (p, _) => p,
+    }
+}
+
 pub fn evaluate_file(m: &Measured, profile: &Profile, purpose: Purpose) -> Vec<Finding> {
     let i = &m.intake;
+    let purpose = purpose_for(purpose, i.container);
     let a = i.analysis.as_ref();
     let master = purpose == Purpose::Master;
     let mut out = Vec::new();
@@ -487,7 +502,10 @@ pub fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
     pa.len().cmp(&pb.len())
 }
 
-pub fn evaluate_book(files: &[Measured], profile: &Profile, manifest: Option<&Manifest>) -> Vec<Finding> {
+/// The book rules. With `Purpose::ByFile` (each file on its own) nobody has said the files are one book, so a
+/// mismatch that would refuse a book is a warning, and the credit and sample reviews do not apply.
+pub fn evaluate_book(files: &[Measured], profile: &Profile, manifest: Option<&Manifest>, purpose: Purpose) -> Vec<Finding> {
+    let single_files = purpose == Purpose::ByFile && manifest.is_none();
     let mut out = Vec::new();
     let readable: Vec<&Measured> = files.iter().filter(|m| m.intake.readable()).collect();
     let names: Vec<&str> = files.iter().map(|m| m.intake.file_name.as_str()).collect();
@@ -499,8 +517,8 @@ pub fn evaluate_book(files: &[Measured], profile: &Profile, manifest: Option<&Ma
         let f = F { rule, file: None };
         if rule.check == CheckKind::Listening {
             let applies = match rule.id.as_str() {
-                "acx.review.credits" => manifest.is_none() || has_role(Role::OpeningCredits) || has_role(Role::ClosingCredits),
-                "acx.review.sample" => manifest.is_none() || has_role(Role::RetailSample),
+                "acx.review.credits" => (manifest.is_none() && !single_files) || has_role(Role::OpeningCredits) || has_role(Role::ClosingCredits),
+                "acx.review.sample" => (manifest.is_none() && !single_files) || has_role(Role::RetailSample),
                 _ => true,
             };
             out.push(if !files.is_empty() && applies {
@@ -528,7 +546,11 @@ pub fn evaluate_book(files: &[Measured], profile: &Profile, manifest: Option<&Ma
                             .map(|(c, n)| format!("{}: {}", if *c == 1 { "mono".to_string() } else if *c == 2 { "stereo".into() } else { format!("{c} channels") }, n.join(", ")))
                             .collect::<Vec<_>>()
                             .join("; ");
-                        f.make(f.severity(), Some((words, None)), None, None, None)
+                        if single_files {
+                            f.make(Status::Warning, Some((words, None)), None, None, Some("checked as single files: if they are one book, ACX will refuse mixed channels".into()))
+                        } else {
+                            f.make(f.severity(), Some((words, None)), None, None, None)
+                        }
                     }
                 }
             }
@@ -727,11 +749,12 @@ pub fn report_from(measured: Vec<Measured>, profile: &Profile, opts: &CheckOptio
                 head_seconds: m.spacing.as_ref().filter(|s| s.content.is_some()).map(|s| s.head_seconds),
                 tail_seconds: m.spacing.as_ref().filter(|s| s.content.is_some()).map(|s| s.tail_seconds),
                 role: roles.get(&i.file_name).map(|r| r.words().to_string()),
+                checked_as: purpose_for(opts.purpose, i.container),
                 findings: evaluate_file(m, profile, opts.purpose),
             }
         })
         .collect();
-    let book = evaluate_book(&measured, profile, opts.manifest.as_ref());
+    let book = evaluate_book(&measured, profile, opts.manifest.as_ref(), opts.purpose);
     let all: Vec<&Finding> = files.iter().flat_map(|f| f.findings.iter()).chain(book.iter()).collect();
     let summary = report::summarise(&all);
     Report {
@@ -743,6 +766,7 @@ pub fn report_from(measured: Vec<Measured>, profile: &Profile, opts: &CheckOptio
         profile_custom: profile.custom,
         measurement_version: crate::analysis::MEASUREMENT_VERSION.into(),
         purpose: opts.purpose,
+        checked_at: None,
         package: opts.manifest.is_some(),
         files,
         book,

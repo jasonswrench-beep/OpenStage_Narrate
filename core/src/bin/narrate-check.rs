@@ -15,6 +15,7 @@ narrate-check: check audiobook files against ACX's requirements
 Options:
   --json               print the report as JSON instead of text
   --out FILE           also write the JSON report to FILE (never overwrites)
+  --pdf FILE           also write the report as a PDF to FILE (never overwrites)
   --master             the files are lossless masters (levels are checked, delivery format is not)
   --manifest FILE      a package list (JSON) giving each file's role and the listening order
   --overrides FILE     regions a person chose (JSON): { \"file name\": { \"room_tone\": {...}, \"content\": {...} } }
@@ -44,6 +45,7 @@ fn run() -> Result<i32, String> {
     let mut inputs = Vec::new();
     let mut json = false;
     let mut out: Option<String> = None;
+    let mut pdf: Option<String> = None;
     let mut opts = CheckOptions::default();
     let mut profile = Profile::acx();
     while let Some(a) = args.next() {
@@ -56,6 +58,7 @@ fn run() -> Result<i32, String> {
             "--json" => json = true,
             "--master" => opts.purpose = Purpose::Master,
             "--out" => out = Some(value("--out")?),
+            "--pdf" => pdf = Some(value("--pdf")?),
             "--manifest" => opts.manifest = Some(read_json::<Manifest>(&value("--manifest")?, "package list")?),
             "--overrides" => opts.overrides = read_json::<HashMap<String, FileOverride>>(&value("--overrides")?, "overrides file")?,
             "--profile" => {
@@ -83,12 +86,18 @@ fn run() -> Result<i32, String> {
     if paths.is_empty() {
         return Err("no WAV or MP3 files were found in what was given".into());
     }
-    let r = check::check(&paths, &profile, &opts);
+    let mut r = check::check(&paths, &profile, &opts);
+    r.checked_at = Some(narrate_core::report::utc_now());
     let text = serde_json::to_string_pretty(&r).unwrap();
     if let Some(o) = out {
         use std::io::Write;
         let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(&o).map_err(|e| format!("could not create {o}: {e}"))?;
         f.write_all(text.as_bytes()).map_err(|e| e.to_string())?;
+    }
+    if let Some(o) = pdf {
+        use std::io::Write;
+        let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(&o).map_err(|e| format!("could not create {o}: {e}"))?;
+        f.write_all(&narrate_core::pdf::report_pdf(&r)).map_err(|e| e.to_string())?;
     }
     if json {
         println!("{text}");

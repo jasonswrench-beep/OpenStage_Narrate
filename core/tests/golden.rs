@@ -402,3 +402,22 @@ fn folders_are_opened_in_name_order_and_skip_non_audio() {
     let names: Vec<String> = paths.iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
     assert_eq!(names, vec!["Chapter 1.wav", "Chapter 2.wav", "Chapter 10.wav"]);
 }
+
+#[test]
+fn file_mode_judges_each_file_as_what_it_is() {
+    let d = dir("by-file");
+    let mono = write(&d, "Chapter 1.wav", float(44100, 1), chapter(1.5, 4.0, 2.0, -20.0));
+    let stereo = write(&d, "Chapter 2.wav", float(44100, 2), chapter(1.5, 4.0, 2.0, -20.0));
+    let opts = CheckOptions { purpose: Purpose::ByFile, ..Default::default() };
+    let r = run(&[mono, stereo], &opts);
+    // A WAV in file mode is a master: its format is not a failure.
+    assert_eq!(status(&r, "Chapter 1.wav", "acx.file.format"), Status::NotApplicable);
+    assert_eq!(r.files[0].checked_as, Purpose::Master);
+    // Nobody said these are one book: mixed channels warn, and credits and sample are not asked about.
+    assert_eq!(find(&r, None, "acx.book.channels").status, Status::Warning);
+    assert_eq!(find(&r, None, "acx.review.credits").status, Status::NotApplicable);
+    assert_eq!(find(&r, None, "acx.review.sample").status, Status::NotApplicable);
+    assert_eq!(find(&r, None, "acx.review.quality").status, Status::ReviewRequired);
+    assert_eq!(r.summary.verdict, Verdict::ReviewRequired);
+    assert_honest(&r);
+}

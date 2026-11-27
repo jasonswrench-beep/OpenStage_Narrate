@@ -3,12 +3,15 @@
 
 pub mod analysis;
 pub mod check;
+pub mod clip;
 pub mod fixtures;
 pub mod intake;
 pub mod measure;
 pub mod mp3;
+pub mod pdf;
 pub mod profile;
 pub mod report;
+pub mod resample;
 pub mod roomtone;
 pub mod spacing;
 pub mod wav;

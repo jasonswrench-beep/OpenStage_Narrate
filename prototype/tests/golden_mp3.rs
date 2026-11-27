@@ -141,6 +141,14 @@ fn mp3_golden_fixtures() {
     assert!(book("acx.book.channels").measured.as_ref().unwrap().contains("stereo: Chapter 05 stereo.mp3"));
     assert_eq!(r.summary.verdict, Verdict::Fail);
 
+    // Playing a finding's region seeks into the MP3: the stretch must be the same audio a full decode gives there.
+    let full = mp3::decode(&paths[0], true).unwrap();
+    let (rate, ch, part) = mp3::decode_range(&paths[0], 3.0, 1.0).unwrap();
+    assert_eq!((rate, ch, part.len()), (44100, 1, 44100));
+    let same = &full.samples[3 * 44100..4 * 44100];
+    let worst = part.iter().zip(same).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
+    assert!(worst < 1e-3, "the seeked stretch differs from the full decode by up to {worst}");
+
     // The compliant file on its own: nothing fails, but listening is still required.
     let alone = check::check(&paths[..1], &Profile::acx(), &CheckOptions::default());
     assert_eq!(alone.summary.verdict, Verdict::ReviewRequired);

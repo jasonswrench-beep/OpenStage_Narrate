@@ -1,9 +1,17 @@
-// The program's Rust side. The audio work is in the engine (narrate-core, ../../core), so the same code runs here,
-// in the command-line prototypes and in the tests. build.rs lists each command, so a window may call one only if a
-// capability says so.
+// The program's Rust side. The audio work is in the engine (narrate-core, ../../core). Files reach the program only
+// through the pickers and drops handled here; the page refers to files by their place in the list, so it can never
+// ask this program to read or write a path of its own choosing. build.rs lists every command, so a window may call
+// one only if its capability says so.
 
+mod playback;
+mod session;
+
+use narrate_core::check::Role;
 use narrate_core::{fixtures, measure, wav};
 use serde::Serialize;
+use session::{Mode, SessionView, Shared};
+use tauri::{AppHandle, Emitter, Manager, State};
+use tauri_plugin_dialog::DialogExt;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -65,12 +73,187 @@ fn engine_check() -> Result<EngineCheck, String> {
     })
 }
 
+fn changed(app: &AppHandle) {
+    let _ = app.emit("session-changed", ());
+}
+
+#[tauri::command]
+fn get_session(state: State<Shared>) -> SessionView {
+    state.lock().unwrap().view()
+}
+
+/// The file picker runs here, not in the page. Async, so the dialog never blocks the window's own thread.
+#[tauri::command]
+async fn add_files(app: AppHandle, state: State<'_, Shared>) -> Result<SessionView, String> {
+    let picked = app.dialog().file().set_title("Add audiobook files").add_filter("Audio (MP3 or WAV)", &["mp3", "wav", "wave"]).blocking_pick_files();
+    let mut s = state.lock().unwrap();
+    if let Some(files) = picked {
+        s.add_paths(files.into_iter().filter_map(|f| f.into_path().ok()).collect());
+    }
+    Ok(s.view())
+}
+
+#[tauri::command]
+async fn add_folder(app: AppHandle, state: State<'_, Shared>) -> Result<SessionView, String> {
+    let picked = app.dialog().file().set_title("Add a folder of chapters").blocking_pick_folder();
+    let mut s = state.lock().unwrap();
+    if let Some(folder) = picked.and_then(|f| f.into_path().ok()) {
+        s.add_paths(vec![folder]);
+    }
+    Ok(s.view())
+}
+
+#[tauri::command]
+fn remove_file(index: usize, state: State<Shared>) -> SessionView {
+    let mut s = state.lock().unwrap();
+    s.remove(index);
+    s.view()
+}
+
+#[tauri::command]
+fn move_file(from: usize, to: usize, state: State<Shared>) -> SessionView {
+    let mut s = state.lock().unwrap();
+    s.move_to(from, to);
+    s.view()
+}
+
+#[tauri::command]
+fn set_role(index: usize, role: Option<Role>, state: State<Shared>) -> SessionView {
+    let mut s = state.lock().unwrap();
+    s.set_role(index, role);
+    s.view()
+}
+
+#[tauri::command]
+fn mark_rest_as_sections(state: State<Shared>) -> SessionView {
+    let mut s = state.lock().unwrap();
+    s.unassigned_to_sections();
+    s.view()
+}
+
+#[tauri::command]
+fn set_mode(mode: Mode, state: State<Shared>) -> SessionView {
+    let mut s = state.lock().unwrap();
+    s.set_mode(mode);
+    s.view()
+}
+
+#[tauri::command]
+fn clear_files(state: State<Shared>, player: State<playback::Player>) -> SessionView {
+    player.stop();
+    let mut s = state.lock().unwrap();
+    s.clear();
+    s.view()
+}
+
+#[tauri::command]
+fn start_check(app: AppHandle, state: State<Shared>) -> Result<(), String> {
+    session::start(app, &state)
+}
+
+#[tauri::command]
+fn cancel_check(state: State<Shared>) {
+    session::cancel(&state);
+}
+
+#[tauri::command]
+fn get_report(state: State<Shared>) -> Option<narrate_core::report::Report> {
+    state.lock().unwrap().report.clone()
+}
+
+/// Saves the report where the person chooses, as PDF or JSON. Refuses a report that is out of date or unfinished.
+#[tauri::command]
+async fn export_report(kind: String, app: AppHandle, state: State<'_, Shared>) -> Result<Option<String>, String> {
+    let (bytes, name, ext, label) = {
+        let s = state.lock().unwrap();
+        let r = session::exportable(&s)?;
+        match kind.as_str() {
+            "pdf" => (narrate_core::pdf::report_pdf(r), "ACX check report.pdf", "pdf", "PDF document"),
+            "json" => (serde_json::to_vec_pretty(r).map_err(|e| e.to_string())?, "ACX check report.json", "json", "JSON data"),
+            other => return Err(format!("Unknown report kind {other}.")),
+        }
+    };
+    let Some(target) = app.dialog().file().set_title("Save the report").set_file_name(name).add_filter(label, &[ext]).blocking_save_file() else {
+        return Ok(None);
+    };
+    let path = target.into_path().map_err(|e| e.to_string())?;
+    std::fs::write(&path, bytes).map_err(|e| format!("The report could not be saved: {e}"))?;
+    Ok(Some(path.display().to_string()))
+}
+
+/// Plays part of a checked file: `file` is its place in the report.
+#[tauri::command]
+fn play(file: usize, start: f64, end: f64, app: AppHandle, state: State<Shared>, player: State<playback::Player>) -> Result<(), String> {
+    let path = {
+        let s = state.lock().unwrap();
+        let r = s.report.as_ref().ok_or("There is no report to play from.")?;
+        std::path::PathBuf::from(&r.files.get(file).ok_or("No such file in the report.")?.path)
+    };
+    player.play(app, path, start, end);
+    Ok(())
+}
+
+#[tauri::command]
+fn stop_playback(player: State<playback::Player>) {
+    player.stop();
+}
+
+/// Development builds only: adds files by path, so the window can be driven by an automated check. Not in a
+/// release build (the command does not exist there).
+#[cfg(debug_assertions)]
+#[tauri::command]
+fn dev_add_paths(paths: Vec<String>, app: AppHandle, state: State<Shared>) -> SessionView {
+    let mut s = state.lock().unwrap();
+    s.add_paths(paths.into_iter().map(std::path::PathBuf::from).collect());
+    let v = s.view();
+    drop(s);
+    changed(&app);
+    v
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![engine_check])
-        .run(tauri::generate_context!())
-        .expect("OpenStage Narrate could not start");
+    let builder = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .manage(Shared::default())
+        .manage(playback::Player::default())
+        .on_window_event(|window, event| {
+            use tauri::{DragDropEvent, WindowEvent};
+            if let WindowEvent::DragDrop(e) = event {
+                let app = window.app_handle();
+                match e {
+                    DragDropEvent::Enter { .. } | DragDropEvent::Over { .. } => {
+                        let _ = app.emit("drop-hover", true);
+                    }
+                    DragDropEvent::Leave => {
+                        let _ = app.emit("drop-hover", false);
+                    }
+                    DragDropEvent::Drop { paths, .. } => {
+                        let _ = app.emit("drop-hover", false);
+                        let state = app.state::<Shared>();
+                        let mut s = state.lock().unwrap();
+                        if s.view_running() {
+                            return;
+                        }
+                        s.add_paths(paths.clone());
+                        drop(s);
+                        changed(app);
+                    }
+                    _ => {}
+                }
+            }
+        });
+    #[cfg(debug_assertions)]
+    let builder = builder.invoke_handler(tauri::generate_handler![
+        engine_check, get_session, add_files, add_folder, remove_file, move_file, set_role, mark_rest_as_sections, set_mode, clear_files,
+        start_check, cancel_check, get_report, export_report, play, stop_playback, dev_add_paths
+    ]);
+    #[cfg(not(debug_assertions))]
+    let builder = builder.invoke_handler(tauri::generate_handler![
+        engine_check, get_session, add_files, add_folder, remove_file, move_file, set_role, mark_rest_as_sections, set_mode, clear_files,
+        start_check, cancel_check, get_report, export_report, play, stop_playback
+    ]);
+    builder.run(tauri::generate_context!()).expect("OpenStage Narrate could not start");
 }
 
 #[cfg(test)]

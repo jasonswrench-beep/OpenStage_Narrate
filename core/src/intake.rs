@@ -85,6 +85,11 @@ fn sniff(bytes: &[u8]) -> Container {
 
 /// Opens, identifies and analyses one file. Never panics on a bad file: everything wrong is an issue.
 pub fn inspect(path: &Path) -> Intake {
+    inspect_with(path, &|| false).expect("never cancelled")
+}
+
+/// As `inspect`, but returns None if `cancelled` says so while the audio is being read.
+pub fn inspect_with(path: &Path, cancelled: &dyn Fn() -> bool) -> Option<Intake> {
     let file_name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let extension = path.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
     let mut intake = Intake {
@@ -106,13 +111,13 @@ pub fn inspect(path: &Path) -> Intake {
         Ok(h) => h,
         Err(e) => {
             intake.issues.push(IntakeIssue::Unreadable { reason: e.to_string() });
-            return intake;
+            return Some(intake);
         }
     };
     intake.file_bytes = head.1;
     if head.1 == 0 {
         intake.issues.push(IntakeIssue::Empty);
-        return intake;
+        return Some(intake);
     }
     intake.container = sniff(&head.0);
 
@@ -123,12 +128,16 @@ pub fn inspect(path: &Path) -> Intake {
         }
         Container::Wav => {
             intake.file_sha256 = hash_file(path).unwrap_or_default();
-            inspect_wav(path, &mut intake);
+            if !inspect_wav(path, &mut intake, cancelled) {
+                return None;
+            }
         }
         Container::Mp3 => match std::fs::read(path) {
             Ok(bytes) => {
                 intake.file_sha256 = format!("{:x}", Sha256::digest(&bytes));
-                inspect_mp3(path, &bytes, &mut intake);
+                if !inspect_mp3(path, &bytes, &mut intake, cancelled) {
+                    return None;
+                }
             }
             Err(e) => intake.issues.push(IntakeIssue::Unreadable { reason: e.to_string() }),
         },
@@ -149,7 +158,7 @@ pub fn inspect(path: &Path) -> Intake {
             }
         }
     }
-    intake
+    Some(intake)
 }
 
 /// The first 64 KB (enough to identify the file) and the file's length.
@@ -169,12 +178,13 @@ fn hash_file(path: &Path) -> std::io::Result<String> {
     Ok(format!("{:x}", h.finalize()))
 }
 
-fn inspect_wav(path: &Path, intake: &mut Intake) {
+/// Returns false if cancelled.
+fn inspect_wav(path: &Path, intake: &mut Intake, cancelled: &dyn Fn() -> bool) -> bool {
     let mut r = match WavReader::open(path) {
         Ok(r) => r,
         Err(e) => {
             intake.issues.push(IntakeIssue::Unreadable { reason: e.to_string() });
-            return;
+            return true;
         }
     };
     intake.wav_bits = Some(r.format.bits_per_sample);
@@ -185,6 +195,9 @@ fn inspect_wav(path: &Path, intake: &mut Intake) {
     let mut z = Analyzer::new(r.format.sample_rate, r.format.channels);
     let mut buf = Vec::new();
     loop {
+        if cancelled() {
+            return false;
+        }
         buf.clear();
         match r.read_frames(r.format.sample_rate as usize, &mut buf) {
             Ok(0) => break,
@@ -196,9 +209,11 @@ fn inspect_wav(path: &Path, intake: &mut Intake) {
         }
     }
     intake.analysis = Some(z.finish());
+    true
 }
 
-fn inspect_mp3(path: &Path, bytes: &[u8], intake: &mut Intake) {
+/// Returns false if cancelled.
+fn inspect_mp3(path: &Path, bytes: &[u8], intake: &mut Intake, cancelled: &dyn Fn() -> bool) -> bool {
     let scan = mp3::scan(bytes);
     if scan.truncated_last_frame {
         intake.issues.push(IntakeIssue::Mp3Truncated);
@@ -207,7 +222,17 @@ fn inspect_mp3(path: &Path, bytes: &[u8], intake: &mut Intake) {
         intake.issues.push(IntakeIssue::Mp3UnsyncedBytes { bytes: scan.unsynced_bytes });
     }
     let mut z: Option<Analyzer> = None;
-    let result = mp3::decode_with(path, true, |rate, ch, s| z.get_or_insert_with(|| Analyzer::new(rate, ch)).push(s));
+    let mut stopped = false;
+    let result = mp3::decode_with(path, true, |rate, ch, s| {
+        if stopped || cancelled() {
+            stopped = true;
+            return;
+        }
+        z.get_or_insert_with(|| Analyzer::new(rate, ch)).push(s)
+    });
+    if stopped {
+        return false;
+    }
     match result {
         Ok(stats) => {
             if stats.decode_errors > 0 {
@@ -221,6 +246,7 @@ fn inspect_mp3(path: &Path, bytes: &[u8], intake: &mut Intake) {
         Err(e) => intake.issues.push(IntakeIssue::Unreadable { reason: e }),
     }
     intake.mp3 = Some(scan);
+    true
 }
 
 #[cfg(test)]

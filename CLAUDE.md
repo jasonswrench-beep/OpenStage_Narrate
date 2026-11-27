@@ -23,14 +23,21 @@ on `ROADMAP.md` is agreed with the owner first. The product proposal is `docs/so
   made with LAME). Never shipped; the engine itself has no encoder (decision D7). `audio.rs` is the capture shape the
   recorder will use (cpal callback → rtrb ring buffer → writer thread); `tests/crash.rs` kills a real recording process
   and checks recovery sample by sample.
-- `app/`: the Tauri window, laid out like OpenStage Package Doctor's. `src/` TypeScript, bundled by `build.mjs` into
-  `web/`; `src/openstage-ui.css` is the suite's shared look, version 1, copied unchanged from
+- `app/`: the Tauri window, laid out like OpenStage Package Doctor's: the checker preview. `src/main.ts` draws it,
+  `src/view.ts` holds its words and ordering (tested under Node), `src/types.ts` the shapes Rust sends;
+  `src/openstage-ui.css` is the suite's shared look, version 1, copied unchanged from
   `openstage-author/design/openstage-ui.css` (change the master first); `src/app.css` is this product's styles.
-  `src-tauri/` is the Rust side: each command is listed in `build.rs` and granted only in `capabilities/default.json`.
+  `src-tauri/src/session.rs` holds the files, mode, roles, the background check (with cancel) and staleness;
+  `playback.rs` plays a range through cpal; `lib.rs` has the commands. **The page never handles a path**: pickers,
+  folder picker, drops and the save dialog all run in Rust, and the page names files by their place in the list.
+  Each command is listed in `build.rs` and granted only in `capabilities/default.json`; the page has no file-system
+  or dialog permission. `dev_add_paths` exists only in development builds, for the drive scripts.
   `src-tauri` is **not** in the root Cargo workspace (`exclude`), like the other OpenStage programs.
 - `fixtures/benchmark/`: the benchmark script; `tools/make_benchmark.py` rebuilds its Word and EPUB copies.
-- `tools/dev/`: `read-window.mjs` and `shot-window.mjs` read or screenshot the running program's page through
-  WebView2's DevTools port (set `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9337` before starting it).
+- `tools/dev/`: drive and inspect the running program through WebView2's DevTools port (start it with
+  `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=PORT`): `drive-checker.mjs` (add files with the
+  development command, check, read, screenshot), `drive-scenarios.mjs` (cancel, a changed file, playback; PASS or
+  FAIL), `snapshot-page.mjs` (a standalone HTML copy for `openstage-a11y check`), `read-window.mjs`, `shot-window.mjs`.
 - `docs/`: `release-boundaries.md` (0.01), `decisions.md`, `setup.md`, `fixtures.md`, `benchmark.md`, and
   `phase-00-evidence.md`.
 

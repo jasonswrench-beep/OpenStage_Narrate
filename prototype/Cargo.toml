@@ -17,7 +17,6 @@ path = "src/main.rs"
 narrate-core = { path = "../core" }
 cpal = "0.15"
 rtrb = "0.3"
-rubato = "0.16"
 # LAME, built from source and linked statically. LGPL-2.0: acceptable in a prototype that is never shipped.
 # How the program itself will carry an encoder is decided in docs/decisions.md (D3).
 mp3lame-encoder = "0.2"

@@ -21,24 +21,26 @@ the Apache License 2.0.
 
 ## Where this stands
 
-**Phase 01 done: the ACX checking engine.** It checks finished WAV and MP3 files against ACX's published
-requirements, from the command line, with no window yet. Phase 02 puts it in the window as the checker preview.
+**Phase 02 built: the ACX checker preview.** The window checks finished WAV and MP3 files against ACX's published
+requirements. Add files or a folder (or drop them), check each file on its own or as one book with roles and order,
+read and listen to the findings, and save a PDF or JSON report. It has not been released yet: the comparison with
+ACX Audio Lab, the clean-install test and the signed installer are still to do.
 
 | Part | What it is | State |
 |---|---|---|
-| `core/` | The engine (Rust): reads WAV and MP3 by their contents, measures levels, peaks, room tone, noise floor and spacing in one pass, applies the versioned ACX profile, and reports. `narrate-check` is its command line | 53 tests pass, including golden files at every ACX limit |
-| `prototype/` | Phase 00's command-line prototypes, and the MP3 golden tests | Run on Windows with generated audio; **not yet with a real microphone** |
-| `app/` | The window (Tauri, TypeScript): a start page that proves the program starts and its engine runs | Built and run on Windows |
-| `docs/` | [checks.md](docs/checks.md) (every rule, generated from the profile), [measurement.md](docs/measurement.md), decisions, setup, fixtures, the benchmark, and each phase's evidence | |
+| `core/` | The engine (Rust): reading WAV and MP3 by their contents, one-pass measurement, room tone, spacing, the versioned ACX profile, file and book rules, text and tagged PDF reports, and playback ranges. `narrate-check` is its command line | Tested, including golden files at every ACX limit |
+| `app/` | The window (Tauri, TypeScript): the checker preview | Built and driven on Windows by automated scripts; not yet used by a person |
+| `prototype/` | Phase 00's prototypes, the MP3 golden tests, and the Audio Lab comparison set | Not shipped |
+| `docs/` | [checker-preview.md](docs/checker-preview.md) (how to use it, and its limits), [checks.md](docs/checks.md), [measurement.md](docs/measurement.md), decisions, and each phase's evidence | |
 
-What the checks have **not** met yet: real narration (every test file is generated) and ACX Audio Lab's own readings
-of the same files. [docs/phase-01-evidence.md](docs/phase-01-evidence.md) has the detail.
+What the checks have **not** met yet: real narration (every test file is generated) and ACX Audio Lab's readings of
+the same files. [docs/phase-02-evidence.md](docs/phase-02-evidence.md) has the detail.
 
 ## Using it
 
 - `CHECK FILES.bat`: drag a folder of finished chapters (or single files) onto it to check them against ACX's
   requirements. Nothing is changed or uploaded.
-- `OPEN NARRATE.bat`: builds the program the first time, then opens it.
+- `OPEN NARRATE.bat`: builds the checker the first time, then opens it.
 - `RUN TESTS.bat`: runs every automated test and keeps a copy of the results in `test-results\`.
 - `TEST MY MICROPHONE.bat`: records 10 seconds from a microphone you choose and plays it back.
 

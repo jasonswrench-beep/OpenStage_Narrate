@@ -3,7 +3,8 @@
 //! the recorder is built. docs/prototypes/ says how to run each check and records what was found.
 
 mod audio;
-mod resample;
+mod comparison;
+
 mod roundtrip;
 
 use narrate_core::{fixtures, measure, mp3, wav};
@@ -27,6 +28,7 @@ narrate-proto: OpenStage Narrate's Phase 00 prototypes
   mp3-roundtrip IN.wav OUT.mp3 [--kbps 192]
                                        Encode CBR MP3 with LAME, then scan its frames and decode it independently
   fixtures DIR [--large]               Write the generated test audio and fixtures.json
+  comparison-set DIR                   Write the ACX Audio Lab comparison MP3s and a CSV log to fill in (2.05)
   versions                             Print the versions of the audio libraries in this build
 ";
 
@@ -41,6 +43,10 @@ fn main() {
         Some("inspect") => inspect(&args[1..]),
         Some("mp3-roundtrip") => mp3_roundtrip(&args[1..]),
         Some("fixtures") => fixtures_cmd(&args[1..]),
+        Some("comparison-set") => match args.get(1) {
+            Some(d) => comparison::run(std::path::Path::new(d)).map(|m| println!("{m}")),
+            None => Err("comparison-set needs a folder".into()),
+        },
         Some("versions") => {
             println!("{}", serde_json::to_string_pretty(&versions()).unwrap());
             Ok(())
@@ -154,7 +160,7 @@ fn resample_cmd(args: &[String]) -> Result<(), String> {
     let rate: u32 = o.get("rate").ok_or("resample needs --rate")?.parse().map_err(|_| "--rate expects a number")?;
     let w = wav::read(&input).map_err(|e| e.to_string())?;
     let started = std::time::Instant::now();
-    let out = resample::resample(&w.samples, w.format.channels as usize, w.format.sample_rate, rate)?;
+    let out = narrate_core::resample::resample(&w.samples, w.format.channels as usize, w.format.sample_rate, rate)?;
     let f = wav::WavFormat { sample_rate: rate, ..w.format };
     let f = if f.kind == wav::SampleKind::Float { f } else { wav::WavFormat::pcm(rate, f.channels, 24) };
     wav::write_all(&output, f, &out).map_err(|e| e.to_string())?;

@@ -67,6 +67,8 @@ pub struct FileReport {
     pub tail_seconds: Option<f64>,
     /// The role the package gave this file, if any.
     pub role: Option<String>,
+    /// How this file was judged: as a file to upload or as a master.
+    pub checked_as: Purpose,
     pub findings: Vec<Finding>,
 }
 
@@ -111,6 +113,8 @@ pub enum Purpose {
     Delivery,
     /// The files are lossless masters; format rules do not apply, levels do (and the MP3s must be checked too).
     Master,
+    /// Each file on its own terms: a WAV as a master, anything else as a file to upload (checklist 2.02, file mode).
+    ByFile,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -123,6 +127,8 @@ pub struct Report {
     pub profile_custom: bool,
     pub measurement_version: String,
     pub purpose: Purpose,
+    /// When the check ran (UTC, ISO 8601), set by the program or command line; None in tests so results compare.
+    pub checked_at: Option<String>,
     /// Whether a package manifest gave the files roles and an order.
     pub package: bool,
     pub files: Vec<FileReport>,
@@ -169,6 +175,7 @@ pub fn to_text(r: &Report) -> String {
         match r.purpose {
             Purpose::Delivery => "files to upload",
             Purpose::Master => "lossless masters",
+            Purpose::ByFile => "each file on its own (WAVs as masters, MP3s as files to upload)",
         },
         if r.package { " With a package list." } else { "" }
     );
@@ -209,8 +216,17 @@ fn describe_file(f: &FileReport) -> String {
 }
 
 fn write_finding(s: &mut String, x: &Finding) {
+    s.push_str("  ");
+    s.push_str(&finding_sentence(x));
+    s.push('\n');
+}
+
+/// One finding in words: status, check, what was found against what was expected, where to listen, any note, and
+/// what to do. The text report, the PDF and the window all use this.
+pub fn finding_sentence(x: &Finding) -> String {
     use std::fmt::Write;
-    let _ = write!(s, "  {}: {}.", x.status.word(), x.rule_title);
+    let mut s = String::new();
+    let _ = write!(s, "{}: {}.", x.status.word(), x.rule_title);
     match (&x.measured, x.status) {
         (Some(m), Status::Pass) => {
             let _ = write!(s, " ({m})");
@@ -233,5 +249,22 @@ fn write_finding(s: &mut String, x: &Finding) {
     if !x.action.is_empty() {
         let _ = write!(s, " {}", x.action);
     }
-    let _ = writeln!(s);
+    s
+}
+
+/// The current time in UTC as ISO 8601 ("2026-11-27T10:00:00Z"), without a date library.
+pub fn utc_now() -> String {
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) as i64;
+    let (days, rem) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
+    // Civil date from days since 1970-01-01 (Howard Hinnant's algorithm).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + if m <= 2 { 1 } else { 0 };
+    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", rem / 3600, rem / 60 % 60, rem % 60)
 }

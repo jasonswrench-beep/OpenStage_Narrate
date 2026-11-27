@@ -1,7 +1,27 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "What the main window may do, and nothing more: ask the engine for its self-check. Later phases add each command here as it is written.",
+  "description": "What the main window may do, and nothing more: the checker's own commands and listening for its events. It has no file-system or dialog permission: the pickers and drops are handled on the Rust side, and the page names files only by their place in the list. dev_add_paths exists only in development builds.",
   "windows": ["main"],
-  "permissions": ["allow-engine-check"]
+  "permissions": [
+    "allow-engine-check",
+    "allow-get-session",
+    "allow-add-files",
+    "allow-add-folder",
+    "allow-remove-file",
+    "allow-move-file",
+    "allow-set-role",
+    "allow-mark-rest-as-sections",
+    "allow-set-mode",
+    "allow-clear-files",
+    "allow-start-check",
+    "allow-cancel-check",
+    "allow-get-report",
+    "allow-export-report",
+    "allow-play",
+    "allow-stop-playback",
+    "allow-dev-add-paths",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
+  ]
 }

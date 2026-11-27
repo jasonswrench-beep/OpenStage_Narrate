@@ -13,6 +13,8 @@ test-results/
 # never go into the repository; generated audio is made again by `narrate-proto fixtures`.
 fixtures/speech/
 fixtures/private/
+# The owner's own narration, handed over as zips: never pushed, never committed.
+*.zip
 *.wav
 *.mp3
 *.flac

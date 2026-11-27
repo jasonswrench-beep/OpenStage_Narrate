@@ -321,7 +321,7 @@ pub fn play(path: &std::path::Path, device_name: &str) -> Result<(), String> {
     let src_ch = w.format.channels as usize;
     let samples = if w.format.sample_rate != out_rate {
         println!("Converting {} Hz to the output's {} Hz for playback (the file is not changed).", w.format.sample_rate, out_rate);
-        crate::resample::resample(&w.samples, src_ch, w.format.sample_rate, out_rate)?
+        narrate_core::resample::resample(&w.samples, src_ch, w.format.sample_rate, out_rate)?
     } else {
         w.samples
     };
