@@ -12,8 +12,9 @@
 use serde::{Deserialize, Serialize};
 
 pub const FORMAT: &str = "openstage-narrate-project";
-/// The manifest's schema. Any change a schema-1 reader could misread must raise it.
-pub const SCHEMA: u32 = 1;
+/// The manifest's schema. Any change an older reader could misread, or drop when it saves, must raise it.
+/// 1: phase 03 (manuscript, outline, notes). 2: phase 04 adds takes, which a schema-1 program would silently drop.
+pub const SCHEMA: u32 = 2;
 pub const MANIFEST: &str = "project.json";
 pub const JOURNAL: &str = "project.journal";
 pub const LOCK: &str = ".lock";
@@ -244,6 +245,9 @@ pub struct Manifest {
     pub reading: Option<ReadingPosition>,
     #[serde(default)]
     pub media: Vec<MediaRef>,
+    /// Recordings, in the order they were made (phase 04).
+    #[serde(default)]
+    pub takes: Vec<Take>,
 }
 
 impl Manifest {
@@ -267,6 +271,7 @@ impl Manifest {
             notes: Vec::new(),
             reading: None,
             media: Vec::new(),
+            takes: Vec::new(),
         }
     }
 
@@ -285,7 +290,142 @@ impl Manifest {
         self.sections.iter().position(|s| s.id == id)
     }
 
+    pub fn take(&self, id: &str) -> Option<&Take> {
+        self.takes.iter().find(|t| t.id == id)
+    }
+
     pub fn revision(&self, id: &str) -> Option<&RevisionInfo> {
         self.revisions.iter().find(|r| r.id == id)
+    }
+}
+
+// ---- Takes (phase 04) ------------------------------------------------------------------------------------------
+
+/// The input a take was recorded from, as the device reported it.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct DeviceInfo {
+    /// The audio system ("WASAPI").
+    pub host: String,
+    pub name: String,
+    /// The device's own rate and channel count, and its sample format.
+    pub device_rate: u32,
+    pub device_channels: u16,
+    pub sample_format: String,
+    /// Which of the device's channels was kept (from 0).
+    pub channel: u16,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum TakeKind {
+    /// Reading of a section.
+    Reading,
+    /// Room tone for this setup (checklist 4.05).
+    RoomTone,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum TakeStatus {
+    /// Being recorded now (seen after a crash: the take is then recovered on opening).
+    Recording,
+    Complete,
+    /// Recording stopped by a fault; the audio before it is kept.
+    Interrupted { reason: String },
+    /// The program stopped during recording; the audio written was recovered into `recovered_file`.
+    Recovered { recovered_file: String, header_frames: u64 },
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum MarkKind {
+    /// The narrator marked a problem to come back to (checklist 4.07, 5.08).
+    Issue,
+    /// Audio was lost here because the computer could not keep up (an overrun).
+    Overrun,
+    /// Recording was paused here; the take continues after the pause.
+    Pause,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Mark {
+    /// Frame in the take's file.
+    pub frame: u64,
+    pub kind: MarkKind,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub note: String,
+}
+
+/// A passage linked to a place in a take (checklist 4.06): the passage starts at that frame.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Anchor {
+    pub block: String,
+    pub frame: u64,
+}
+
+/// The setup room tone was recorded with, so pickups can match it (checklist 4.05).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct RoomToneSetup {
+    pub microphone: String,
+    pub gain: String,
+    pub position: String,
+    pub approved: bool,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Review {
+    Pending,
+    Approved,
+    NeedsWork,
+}
+
+/// A representative excerpt checked before recording the whole book (checklist 4.09). Not the retail sample.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Checkpoint {
+    pub review: Review,
+    #[serde(default)]
+    pub notes: String,
+}
+
+/// One recording. Its file is never changed after it is finished.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Take {
+    pub id: String,
+    pub kind: TakeKind,
+    /// The section it reads (None for room tone).
+    pub section: Option<String>,
+    /// The manuscript revision it was read against.
+    pub revision: Option<String>,
+    /// The WAV, relative to the project folder.
+    pub file: String,
+    pub started: String,
+    pub device: DeviceInfo,
+    /// What was written: the device's rate, one channel, this many bits.
+    pub sample_rate: u32,
+    pub bits: u16,
+    /// Frames in the file when it was finished (0 while recording).
+    pub frames: u64,
+    pub status: TakeStatus,
+    #[serde(default)]
+    pub anchors: Vec<Anchor>,
+    #[serde(default)]
+    pub marks: Vec<Mark>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub room_tone: Option<RoomToneSetup>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checkpoint: Option<Checkpoint>,
+    /// Set aside by the narrator (the file is kept).
+    #[serde(default)]
+    pub discarded: bool,
+}
+
+impl Take {
+    /// The file to play: the recovered copy for a recovered take.
+    pub fn playable_file(&self) -> &str {
+        match &self.status {
+            TakeStatus::Recovered { recovered_file, .. } => recovered_file,
+            _ => &self.file,
+        }
     }
 }

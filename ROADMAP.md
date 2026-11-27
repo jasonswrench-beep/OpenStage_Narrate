@@ -102,7 +102,7 @@ This checklist turns the [OpenStage Narrate Product Proposal](docs/source/OpenSt
 **Result** Trustworthy chapter capture before building edits.
 
 - [ ] **4.01 — Build device setup.** Enumerate inputs and outputs, select one capture channel, and display source and project rates. Default to mono and a 44.1 kHz project, with lossless PCM WAV capture and 24-bit resolution where supported. Preserve and label the actual capture format where it differs.
-- [ ] **4.02 — Implement a bounded capture path.** Use a preallocated audio buffer and a disk-writing worker. Keep I/O and analysis off the audio callback. Save immutable original takes with recording time, device settings, chapter, script revision, and source sample coordinates.
+- [x] **4.02 — Implement a bounded capture path.** Use a preallocated audio buffer and a disk-writing worker. Keep I/O and analysis off the audio callback. Save immutable original takes with recording time, device settings, chapter, script revision, and source sample coordinates.
 - [ ] **4.03 — Build playback and monitoring.** Implement scrub, play, pause, and stop, with an explicit input-monitor toggle. Keep headphone cue playback out of the recorded file. Verify device changes and audio latency with real hardware.
 - [ ] **4.04 — Show recording state and input levels.** Include input peak, short-term level, clipping, and visible armed, recording, paused, and interrupted states. Give these states text or accessible labels in addition to color.
 - [ ] **4.05 — Capture and label room tone.** Allow a new room-tone clip per session or setup, with listen-back and approval. Record the microphone, gain notes, and mic position so the narrator can match later pickups.

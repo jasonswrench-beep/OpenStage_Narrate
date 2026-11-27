@@ -27,6 +27,17 @@ pub enum Op {
     SetReading { position: ReadingPosition },
     /// Locks a revision as the approved text to record against. A locked revision never changes.
     LockRevision { revision: String },
+    /// Links a passage to the place in a take where its reading starts (checklist 4.06).
+    AddAnchor { take: String, block: String, frame: u64 },
+    /// Marks a place in a take: an issue to come back to, a pause, an overrun.
+    AddMark { take: String, frame: u64, kind: MarkKind, note: String },
+    RemoveMark { take: String, index: usize },
+    /// The room tone's setup and whether it is approved (checklist 4.05).
+    SetRoomTone { take: String, setup: RoomToneSetup },
+    /// Makes a take the representative checkpoint, changes its review, or (None) stops it being one (4.09).
+    SetCheckpoint { take: String, checkpoint: Option<Checkpoint> },
+    /// Sets a take aside, or brings it back. The file is kept either way.
+    SetDiscarded { take: String, discarded: bool },
 }
 
 fn err<T>(words: impl Into<String>) -> Result<T, String> {
@@ -192,6 +203,41 @@ fn apply_inner(m: &mut Manifest, op: &Op) -> Result<(), String> {
             }
             m.reading = Some(position.clone());
         }
+        Op::AddAnchor { take, block, frame } => {
+            if !m.sections.iter().any(|s| s.blocks.contains(block)) {
+                return err("that passage is not in the book");
+            }
+            let t = take_mut(m, take)?;
+            // One anchor per passage per take: placing it again moves it.
+            t.anchors.retain(|a| &a.block != block);
+            t.anchors.push(Anchor { block: block.clone(), frame: *frame });
+            t.anchors.sort_by_key(|a| a.frame);
+        }
+        Op::AddMark { take, frame, kind, note } => {
+            let t = take_mut(m, take)?;
+            t.marks.push(Mark { frame: *frame, kind: *kind, note: note.clone() });
+            t.marks.sort_by_key(|x| x.frame);
+        }
+        Op::RemoveMark { take, index } => {
+            let t = take_mut(m, take)?;
+            if *index >= t.marks.len() {
+                return err("there is no such mark");
+            }
+            t.marks.remove(*index);
+        }
+        Op::SetRoomTone { take, setup } => {
+            let t = take_mut(m, take)?;
+            if t.kind != TakeKind::RoomTone {
+                return err("that take is not room tone");
+            }
+            t.room_tone = Some(setup.clone());
+        }
+        Op::SetCheckpoint { take, checkpoint } => {
+            take_mut(m, take)?.checkpoint = checkpoint.clone();
+        }
+        Op::SetDiscarded { take, discarded } => {
+            take_mut(m, take)?.discarded = *discarded;
+        }
         Op::LockRevision { revision } => {
             let r = m.revisions.iter_mut().find(|r| &r.id == revision).ok_or("there is no such revision")?;
             r.locked = true;
@@ -199,6 +245,10 @@ fn apply_inner(m: &mut Manifest, op: &Op) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+fn take_mut<'a>(m: &'a mut Manifest, id: &str) -> Result<&'a mut Take, String> {
+    m.takes.iter_mut().find(|t| t.id == id).ok_or_else(|| format!("there is no take {id}"))
 }
 
 fn check_target(m: &Manifest, t: &NoteTarget) -> Result<(), String> {

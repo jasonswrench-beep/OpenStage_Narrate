@@ -15,8 +15,9 @@ My Book/
 
 ## The manifest
 
-`project.json`, written as JSON. `format` is `"openstage-narrate-project"` and `schema` is `1`; a program refuses a
-schema newer than it knows rather than misreading it. The engine's types are in `core/src/project/model.rs`.
+`project.json`, written as JSON. `format` is `"openstage-narrate-project"` and `schema` is `2` (1 was phase 03; 2 adds
+`takes`, and a schema 1 project is upgraded when it is opened); a program refuses a schema newer than it knows rather
+than misreading it. The engine's types are in `core/src/project/model.rs`.
 
 | Field | What it holds |
 |---|---|
@@ -31,11 +32,13 @@ schema newer than it knows rather than misreading it. The engine's types are in 
 | `sections` | The outline, in listening order: id, role, spoken heading, retail title, file name (and whether a person set it), and the section's block ids |
 | `notes` | Performance notes: pronunciation (word and respelling), character, viewpoint or general; what they apply to (the book, a section or a passage); text; an optional reference clip and link |
 | `reading` | Where the reader was: section, block and character offset |
-| `media` | Takes, room tone, references, masters, exports and reports, by relative path (filled in from Phase 04) |
+| `takes` | Every recording, in the order made ([takes](#takes)) |
+| `media` | References, masters, exports and reports, by relative path |
 
 ### Ids
 
-`s-12` (section), `b-340` (block, that is, a passage), `n-7` (note), `rev-2` (revision), `m-5` (media). All come from
+`s-12` (section), `b-340` (block, that is, a passage), `n-7` (note), `rev-2` (revision), `m-5` (media), `t-41`
+(take). All come from
 the one counter `next_id`, which only goes up, so an id is never reused, even after something is deleted.
 
 A block keeps its id from one manuscript revision to the next while it is the same passage, so takes, notes and
@@ -49,6 +52,32 @@ Each section has three names, kept apart:
 - the **retail title**, what the shop shows, which follows the spoken heading until it is set on its own;
 - the **file name** for delivery, in the characters ACX accepts ("03 Chapter Two"). It follows the section's place and
   heading until a person sets it; accented letters become plain ones and other characters are left out.
+
+### Takes
+
+A take is one recording, kept in `takes/t-41.wav` (room tone in `roomtone/`). Its file is never changed once it is
+finished; edits (phase 05) are operations over it. Each take records:
+
+| Field | What it holds |
+|---|---|
+| `kind` | `reading` or `room_tone` |
+| `section`, `revision` | The section read and the locked revision it was read against |
+| `file`, `started` | The WAV, by relative path, and when recording started (UTC) |
+| `device` | The host and input name, the device's own rate, channel count and sample format, and the channel kept |
+| `sample_rate`, `bits`, `frames` | What was written: one channel, the device's rate, 16 or 24 bits; its length in frames |
+| `status` | `recording` (still open), `complete`, `interrupted` (with the reason: the device was lost, the disk filled) or `recovered` (with the recovered copy's path and how far the header had reached) |
+| `anchors` | Where each passage starts in the take: block id and frame. One per passage per take |
+| `marks` | Places in the take: an `issue` the narrator marked, an `overrun` where audio was lost because the computer fell behind, a `pause` |
+| `room_tone` | For room tone: microphone, gain notes, position, and whether it was approved |
+| `checkpoint` | For the representative excerpt (checklist 4.09): review status and notes. Not the retail sample |
+| `discarded` | Set aside by the narrator; the file is kept |
+
+Positions in a take are frames in its file, counted by the recorder as it hands them to the writer, so the frame
+noted when a key is pressed is the frame in the file.
+
+A take is entered (status `recording`) and saved before recording starts. If the program stops while recording, the
+next open finds it, recovers its audio into `takes/t-41-recovered.wav` (the original is left as it was) and reports it;
+anchors and marks placed before the stop were journaled and are kept. Opening reports take files that are missing.
 
 ## Saving safely
 

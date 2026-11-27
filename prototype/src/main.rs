@@ -6,6 +6,7 @@ mod audio;
 mod comparison;
 
 mod roundtrip;
+mod take;
 
 use narrate_core::{fixtures, measure, mp3, wav};
 use std::path::{Path, PathBuf};
@@ -15,6 +16,10 @@ narrate-proto: OpenStage Narrate's Phase 00 prototypes
 
   devices                              List audio inputs and outputs with their formats
   record --out FILE.wav [options]      Record one channel to a crash-safe WAV
+  record-take PROJECT [options]        Record a take into a book project with the program's recorder:
+                                         --section ID | --room-tone, --seconds N (10), --device NAME,
+                                         --channel N (from 1), --bits 16|24, --synth, --anchor-every SECONDS,
+                                         --progress
       --seconds N      how long (default 10)
       --device NAME    part of an input's name, or 'default' (default)
       --channel K      which input channel to keep, from 1 (default 1)
@@ -37,6 +42,7 @@ fn main() {
     let result = match args.first().map(String::as_str) {
         Some("devices") => audio::list_devices(),
         Some("record") => record(&args[1..]),
+        Some("record-take") => record_take(&args[1..]),
         Some("play") => play(&args[1..]),
         Some("recover") => recover(&args[1..]),
         Some("resample") => resample_cmd(&args[1..]),
@@ -138,6 +144,32 @@ fn record(args: &[String]) -> Result<(), String> {
     };
     let summary = audio::record(&req)?;
     println!("{}", serde_json::to_string_pretty(&summary).unwrap());
+    Ok(())
+}
+
+fn record_take(args: &[String]) -> Result<(), String> {
+    let o = Opts::parse(args, &["synth", "progress", "room-tone"]);
+    let channel: u16 = o.num("channel", 1)?;
+    if channel == 0 {
+        return Err("--channel counts from 1".into());
+    }
+    let bits: u16 = o.num("bits", 24)?;
+    if bits != 16 && bits != 24 {
+        return Err("--bits must be 16 or 24".into());
+    }
+    let req = take::Request {
+        project: o.pos(0, "the project folder")?,
+        section: o.get("section").map(String::from),
+        room_tone: o.flag("room-tone"),
+        seconds: o.num("seconds", 10.0)?,
+        device: o.get("device").unwrap_or("default").to_string(),
+        channel: channel - 1,
+        bits,
+        synth: o.flag("synth"),
+        anchor_every: o.get("anchor-every").map(|v| v.parse::<f64>().map_err(|_| format!("--anchor-every expects seconds, not '{v}'"))).transpose()?,
+        progress: o.flag("progress"),
+    };
+    println!("{}", serde_json::to_string_pretty(&take::run(&req)?).unwrap());
     Ok(())
 }
 

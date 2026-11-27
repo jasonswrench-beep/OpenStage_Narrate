@@ -530,6 +530,7 @@ version = "0.0.1"
 dependencies = [
  "nanomp3",
  "quick-xml",
+ "rtrb",
  "rubato",
  "serde",
  "serde_json",

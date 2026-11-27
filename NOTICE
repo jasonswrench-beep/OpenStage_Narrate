@@ -43,6 +43,11 @@ cpal (playing audio through the computer's sound output; Rust crate linked into 
   Apache License 2.0
   https://github.com/RustAudio/cpal
 
+rtrb (the lock-free buffer between the microphone and the disk while recording; Rust crate linked into the program)
+  Copyright (c) Matthias Geier and the rtrb contributors
+  Apache License 2.0 or MIT License
+  https://github.com/mgeier/rtrb
+
 tauri-plugin-dialog (the file, folder and save dialogs; Rust crate linked into the program)
   Copyright (c) The Tauri Programme within The Commons Conservancy
   Apache License 2.0 or MIT License
@@ -77,7 +82,7 @@ part of the release work (checklist 2.07 and 8.06) and is not yet in this file.
 
 Not part of the program:
 
-The Phase 00 prototype (prototype/, never shipped) also uses rtrb (MIT or Apache-2.0) and LAME 3.100 through mp3lame-encoder and mp3lame-sys (LAME is LGPL-2.0).
+The Phase 00 prototype (prototype/, never shipped) also uses LAME 3.100 through mp3lame-encoder and mp3lame-sys (LAME is LGPL-2.0).
 How the program will carry an MP3
 encoder is decided in docs/decisions.md (D3); this notice will list it when it does.
 

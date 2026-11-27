@@ -11,6 +11,7 @@ pub mod mp3;
 pub mod pdf;
 pub mod profile;
 pub mod project;
+pub mod record;
 pub mod report;
 pub mod resample;
 pub mod roomtone;

@@ -6,6 +6,7 @@ pub mod model;
 pub mod ops;
 pub mod revision;
 pub mod store;
+pub mod takes;
 
 pub use model::*;
 pub use ops::Op;

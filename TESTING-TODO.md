@@ -68,3 +68,11 @@ ears.
 - [ ] **Notes**: add a pronunciation note with a clip; is it clear at a glance which words are notes and which are text?
 - [ ] **A revised manuscript**: import a second version with a few edits; is the list of changes right?
 - [ ] **NVDA and keyboard only** on the Book tab: the tabs, the outline, the passages, the note form.
+
+## Phase 04 (recording)
+
+- [ ] **Record a take on your own microphone** from the command line (no window yet), for example 30 seconds of
+      reading into a test project: `narrate-proto record-take PROJECT --seconds 30 --anchor-every 5 --progress`.
+      Does it play back cleanly, at the level you expect? Is the device's name, rate and format right in
+      `project.json`?
+- [ ] **Unplug the microphone during a take**: the take should end with the audio so far and say the device was lost.

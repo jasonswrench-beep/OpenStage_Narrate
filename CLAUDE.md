@@ -25,6 +25,12 @@ on `ROADMAP.md` is agreed with the owner first. The product proposal is `docs/so
   (`preview` then `commit`: `text.rs` for TXT and Markdown, `docx.rs`, `epub.rs`, `xml.rs`), `revision.rs` (matching a
   revised manuscript so passages keep their ids). `docs/project-format.md` describes the folder and manifest.
   `src/bin/narrate-project.rs` drives it from the command line; `tests/manuscripts.rs` is the phase 03 gate.
+- `core/src/record.rs`: the recorder (phase 04), with no audio device in it so it is tested without one:
+  `CaptureInput` runs in the device callback (meter, one channel into an rtrb ring, counts the frames it hands over),
+  a writer thread owns the take's `SafeWavWriter`, `Recorder` starts, pauses, resumes and stops, `TestSignal` feeds
+  it in real time. `core/src/project/takes.rs` enters a take before recording, finishes it, and recovers one a crash
+  left open when the project is opened. `narrate-proto record-take` records into a project from a real input;
+  `prototype/tests/take_crash.rs` kills it mid-take and checks the recovery.
 - `prototype/`: Phase 00's command-line prototypes, `narrate-proto`, and `tests/golden_mp3.rs` (MP3 golden files
   made with LAME). Never shipped; the engine itself has no encoder (decision D7). `audio.rs` is the capture shape the
   recorder will use (cpal callback → rtrb ring buffer → writer thread); `tests/crash.rs` kills a real recording process

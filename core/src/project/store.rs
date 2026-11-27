@@ -35,6 +35,8 @@ pub struct OpenReport {
     pub missing: Vec<String>,
     /// A temporary manifest left by an interrupted save was found and ignored (the saved one is complete).
     pub leftover_temp: bool,
+    /// Takes the program was recording when it stopped, recovered now.
+    pub recovered_takes: Vec<super::takes::Recovered>,
 }
 
 pub struct Project {
@@ -114,6 +116,10 @@ impl Project {
         if manifest.format != FORMAT {
             return Err(format!("{MANIFEST} is not an OpenStage Narrate project"));
         }
+        // Schema 1 (phase 03) has no takes; it reads as schema 2 with none, and is saved as 2.
+        if manifest.schema < SCHEMA {
+            manifest.schema = SCHEMA;
+        }
         if manifest.schema > SCHEMA {
             return Err(format!("this project was saved by a newer version of the program (schema {}); this one reads up to {SCHEMA}", manifest.schema));
         }
@@ -143,12 +149,13 @@ impl Project {
                 }
             }
         }
-        report.missing = missing_files(root, &manifest);
         let journal = open_journal(root)?;
         let mut p = Project { root: root.to_path_buf(), manifest, journal, _lock: lock };
         if report.replayed > 0 || report.discarded_partial_line {
             p.save()?;
         }
+        report.recovered_takes = super::takes::recover_open_takes(&mut p)?;
+        report.missing = missing_files(root, &p.manifest);
         Ok((p, report))
     }
 
@@ -242,6 +249,9 @@ fn missing_files(root: &Path, m: &Manifest) -> Vec<String> {
         if let Some(r) = &n.reference {
             named.push(r);
         }
+    }
+    for t in &m.takes {
+        named.push(t.playable_file());
     }
     named.into_iter().filter(|f| !root.join(f).exists()).map(String::from).collect()
 }
