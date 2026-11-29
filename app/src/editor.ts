@@ -44,6 +44,25 @@ let pickup: { section: string; from: number; to: number; recording: boolean; tak
 let peaks: { key: string; data: [number, number][] } | null = null;
 /** The takes there were when a pickup started, to tell its take from the others. */
 let pickupKnown = new Set<string>();
+/** The proof pickup being fixed (phase 06): its recording and placing are recorded against it. */
+let fixFor: { id: string; words: string } | null = null;
+/** A place to show once the section's edit has been read (when proof-listening sends a pickup here). */
+let pendingPlace: { section: string; place: Place } | null = null;
+
+const now = () => new Date().toISOString();
+const me = () => localStorage.getItem("narrate-name") || "Narrator";
+
+/** Opens the editor on a pickup's stretch, ready to record its fix as a pickup (checklist 6.04). */
+export function fixPickup(f: { pickup: string; words: string; section: string; from: number; to: number }): void {
+  open = true;
+  localStorage.setItem("narrate-editor", "open");
+  fixFor = { id: f.pickup, words: f.words };
+  pickup = null;
+  pendingPlace = { section: f.section, place: { at: f.from, sel: [f.from, f.to] } };
+  stale = true;
+  hooks.render();
+  say(`Fixing pickup ${f.pickup}: the editor shows its stretch, selected. Move the ends to pauses if needed, then record a pickup of the selection.`);
+}
 let busy = false;
 
 // Colours, each with its contrast on the waveform's white background, and on the selection (#dce8f7):
@@ -92,6 +111,12 @@ async function refresh(sectionId: string): Promise<void> {
       if (changedSection || win.to === 0 || win.to > ev.length) win = { from: 0, to: ev.length };
       place = { at: Math.min(place.at, ev.length), sel: place.sel && place.sel[1] <= ev.length ? place.sel : null };
       if (changedSection) place = { at: 0, sel: null };
+      if (pendingPlace?.section === sectionId) {
+        const p = pendingPlace.place;
+        place = { at: Math.min(p.at, ev.length), sel: p.sel ? [Math.min(p.sel[0], ev.length), Math.min(p.sel[1], ev.length)] : null };
+        win = zoom({ from: 0, to: ev.length }, Math.min(1, (20 * ev.rate) / Math.max(1, ev.length)), place.at, ev);
+        pendingPlace = null;
+      }
     } else if (changedSection) {
       place = { at: 0, sel: null };
     }
@@ -497,8 +522,11 @@ async function pickupTaken(): Promise<void> {
     hooks.render();
     return say("The pickup recorded nothing, so there is nothing to put in.");
   }
+  // Found once: the Stop button and the drawing that notices the booth has stopped can both arrive here.
+  pickup = { ...pickup, recording: false, take: take.id };
   const bounds = await call<[number, number]>("edit_pickup_bounds", { take: take.id });
   pickup = { ...pickup, recording: false, take: take.id, start: bounds?.[0] ?? 0, len: bounds?.[1] ?? take.frames };
+  if (fixFor) await apply({ op: "pickup_recorded", pickup: fixFor.id, take: take.id, by: me(), at: now() });
   hooks.render();
   say(`The pickup is recorded (take ${take.id}). Listen to both joins, then accept it or keep the old reading.`);
 }
@@ -538,6 +566,14 @@ function pickupNudge(end: "start" | "end", by: number): void {
 async function pickupAccept(): Promise<void> {
   const e = pickupEdit();
   if (!e || !ev) return;
+  if (fixFor) {
+    const id = fixFor.id;
+    if (await apply({ op: "place_pickup", pickup: id, edit: e, by: me(), at: now() }, `Accepted, and pickup ${id} is marked placed. Listen to it in place, then verify it. Undo brings back the old reading.`)) {
+      pickup = null;
+      fixFor = null;
+    }
+    return;
+  }
   if (await edit(e, (l) => `Accepted. ${l}. Undo brings back the old reading.`)) pickup = null;
 }
 
@@ -713,6 +749,7 @@ function retakes(v: EditView): HTMLElement {
   const punching = !!v.punch;
   const armed = hooks.boothArmed();
   const children: Child[] = [el("legend", {}, "Retakes")];
+  if (fixFor) children.push(el("p", { class: "callout", id: "fixing" }, `Fixing pickup ${fixFor.id}${fixFor.words ? `: read “${fixFor.words}”` : ""}. Record a pickup of the selection; accepting it marks the pickup placed.`, " ", button("Stop fixing it", () => { fixFor = null; hooks.render(); }, { class: "button button--small" })));
   if (punching) {
     children.push(
       el("p", { class: "booth-state" }, `Recording the punch-in from ${frameClock(v.punch!.at, r)}.`),
@@ -748,6 +785,7 @@ function retakes(v: EditView): HTMLElement {
           button("Accept the pickup", () => void pickupAccept(), { class: "button button--primary", disabled: !v.ripple && pk.len > pk.to - pk.from, "data-key": "pickup-accept" }),
           button("Keep the old reading", () => {
             pickup = null;
+            fixFor = null;
             hooks.render();
             say("Kept the old reading. The pickup take stays in the project.");
           }, { "data-key": "pickup-reject" }),
@@ -883,6 +921,8 @@ export async function initEditor(h: EditorHooks): Promise<void> {
 
 /** The project closed: forget the edit being shown. */
 export function editorClosed(): void {
+  fixFor = null;
+  pendingPlace = null;
   ev = null;
   evFor = null;
   pickup = null;

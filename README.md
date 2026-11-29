@@ -24,8 +24,9 @@ the Apache License 2.0.
 **Phase 06 under way: proofing and pickups.** The engine keeps each problem a listener hears tied to its passage
 and its recording, so it stays found through edits; follows it from open to recorded, placed and verified, or
 accepted as read with a reason; writes a pickup packet (CSV, a readable list and clips); and records chapter and book
-signoffs that say when a later change means they no longer stand. Faster listening keeps the voice's pitch. The
-proof-listening window comes next.
+signoffs that say when a later change means they no longer stand. Faster listening keeps the voice's pitch. On the
+Book tab, "Proof-listen" plays the chapter beside its text, marks the passage being heard, logs a problem with one
+key, and lists the pickups to fix, verify, export and sign off. Not yet tried by a second listener on real readings.
 
 **Phase 05 under way: editing and retakes.** The engine edits a chapter without ever changing a recording: split,
 trim, delete, move, gain, fades and crossfades, with ripple on or off; punch and roll; pickups longer or shorter than

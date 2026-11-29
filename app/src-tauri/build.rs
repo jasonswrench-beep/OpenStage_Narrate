@@ -61,6 +61,10 @@ fn main() {
         "edit_punch_finish",
         "edit_punch_cancel",
         "dev_silent_output",
+        "proof_view",
+        "proof_play",
+        "proof_export",
+        "dev_proof_export_path",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(commands)).expect("the program's build settings are wrong");
 }

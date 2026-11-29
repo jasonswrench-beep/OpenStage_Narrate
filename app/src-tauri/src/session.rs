@@ -367,8 +367,7 @@ mod tests {
         let d = dir("stale");
         let p = d.join("a.wav");
         narrate_core::wav::write_all(&p, narrate_core::wav::WavFormat::pcm(44100, 1, 16), &[0.1; 100]).unwrap();
-        let mut s = Session::default();
-        s.stamps = vec![stamp(&p).unwrap()];
+        let s = Session { stamps: vec![stamp(&p).unwrap()], ..Default::default() };
         assert!(s.stale().is_empty());
         std::fs::write(&p, b"replaced").unwrap();
         assert_eq!(s.stale(), vec!["a.wav".to_string()]);

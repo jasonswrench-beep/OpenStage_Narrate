@@ -137,12 +137,12 @@ This checklist turns the [OpenStage Narrate Product Proposal](docs/source/OpenSt
 
 **Result** A proof-listener can review the whole book and hand a narrator an actionable pickup list.
 
-- [ ] **6.01 — Build the proof-listening workspace.** Display the approved text, current chapter and playback, quick issue creation, and saved review position. Support normal speed and pitch-preserving faster review. Keep normal-speed playback one action away for checking edits.
+- [x] **6.01 — Build the proof-listening workspace.** Display the approved text, current chapter and playback, quick issue creation, and saved review position. Support normal speed and pitch-preserving faster review. Keep normal-speed playback one action away for checking edits.
 - [x] **6.02 — Define the pickup record.** Store the stable chapter and text IDs, audio revision and source location, current time, exact replacement text, surrounding context, reason, and status. Allow context clips and agreed deviations from the script.
-- [ ] **6.03 — Build the pickup queue.** Filter and navigate by chapter, status, or issue type. Provide open, recorded, placed, and verified states. Move from a pickup to the script and audio in one action.
-- [ ] **6.04 — Connect pickups to recording and editing.** Rerecord through the bounded replacement workflow. Preview the joins, preserve the replaced take, then update the pickup revision and its current position. Reopen related approval if the underlying passage changes.
-- [ ] **6.05 — Export a pickup packet.** Provide a readable list and CSV with stable IDs, timecodes, replacement text, context, and status. Include playable context clips where chosen. Keep exact time and granularity suitable for an editor to reproduce where the correction belongs.
-- [ ] **6.06 — Add chapter and book signoff.** Record who or what role reviewed the chapter, the edit revision reviewed, unresolved issues, and the reason for accepted deviations. Mark approval and the affected export or sample stale after a relevant change.
+- [x] **6.03 — Build the pickup queue.** Filter and navigate by chapter, status, or issue type. Provide open, recorded, placed, and verified states. Move from a pickup to the script and audio in one action.
+- [x] **6.04 — Connect pickups to recording and editing.** Rerecord through the bounded replacement workflow. Preview the joins, preserve the replaced take, then update the pickup revision and its current position. Reopen related approval if the underlying passage changes.
+- [x] **6.05 — Export a pickup packet.** Provide a readable list and CSV with stable IDs, timecodes, replacement text, context, and status. Include playable context clips where chosen. Keep exact time and granularity suitable for an editor to reproduce where the correction belongs.
+- [x] **6.06 — Add chapter and book signoff.** Record who or what role reviewed the chapter, the edit revision reviewed, unresolved issues, and the reason for accepted deviations. Mark approval and the affected export or sample stale after a relevant change.
 - [x] **6.07 — Test proofing without automated alignment.** Work against a two-chapter script containing a wrong name, missing phrase, duplicate line, and an intentional deviation. Log and resolve the errors, preserve the approved deviation, and verify review history after another edit.
 
 **Gate.** A second listener can proof both benchmark chapters, hand off the pickup list, and verify the corrected recording without relying on speech recognition.

@@ -1,0 +1,97 @@
+// Words, filters and the script's context for proof-listening, kept apart from the page so they can be tested without a
+// window. Every status is said in words.
+
+import type { PickupKind, PickupRow, PickupStatus, SignoffState } from "./booktypes.ts";
+import { frameClock } from "./boothview.ts";
+
+export const KIND_WORDS: Record<PickupKind, string> = {
+  misread: "Misread (a wrong word or name)",
+  omission: "Words left out",
+  addition: "Words added",
+  repetition: "Read twice",
+  mispronunciation: "Mispronounced",
+  noise: "Noise (click, mouth noise, a sound in the room)",
+  pacing: "Pacing (a pause too long or short)",
+  performance: "Performance (tone, emphasis, a voice)",
+  edit: "An edit can be heard",
+  other: "Something else",
+};
+
+export const STATUS_WORDS: Record<PickupStatus, string> = {
+  open: "Open",
+  recorded: "Fix recorded",
+  placed: "Fix placed",
+  verified: "Verified",
+  accepted: "Accepted as read",
+  dismissed: "Dismissed",
+};
+
+/** The speeds offered; 1 is always one action away. */
+export const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5];
+
+export function speedWords(speed: number): string {
+  return speed === 1 ? "normal speed" : `${speed} times as fast, the voice at its own pitch`;
+}
+
+const words = (t: string) => t.trim().split(/\s+/).filter(Boolean);
+
+/** The script's words either side of the words to read, found in the passage (or null if they are not in it). */
+export function contextFor(passage: string, replacement: string, count = 5): { before: string; after: string } | null {
+  const w = words(passage);
+  const r = words(replacement).map((x) => x.toLowerCase().replace(/[^\p{L}\p{N}']/gu, ""));
+  if (!r.length) return null;
+  const clean = w.map((x) => x.toLowerCase().replace(/[^\p{L}\p{N}']/gu, ""));
+  for (let i = 0; i + r.length <= clean.length; i++) {
+    if (r.every((x, j) => clean[i + j] === x)) {
+      return { before: w.slice(Math.max(0, i - count), i).join(" "), after: w.slice(i + r.length, i + r.length + count).join(" ") };
+    }
+  }
+  return null;
+}
+
+export type StatusFilter = "unresolved" | "all" | PickupStatus;
+
+export function unresolved(s: PickupStatus): boolean {
+  return s === "open" || s === "recorded" || s === "placed";
+}
+
+/** The queue, filtered: by chapter (or all), by status (to deal with, all, or one), by kind (or all). */
+export function filterQueue(rows: PickupRow[], section: string | null, status: StatusFilter, kind: PickupKind | "all"): PickupRow[] {
+  return rows.filter((r) => (section === null || r.pickup.section === section) && (status === "all" || (status === "unresolved" ? unresolved(r.pickup.status) : r.pickup.status === status)) && (kind === "all" || r.pickup.kind === kind));
+}
+
+/** One pickup in words, for its line in the queue. */
+export function rowWords(r: PickupRow): string {
+  const p = r.pickup;
+  const at = r.place.position === null ? "its place cannot be found" : `at ${frameClock(r.place.position, r.rate)}${r.place.found === "passage" ? " (where its passage starts; the audio it was heard in was edited)" : ""}`;
+  const read = p.replacement ? ` Read: “${p.replacement}”.` : "";
+  const note = p.note ? ` ${p.note}.` : "";
+  return `${r.chapter}, ${at}. ${KIND_WORDS[p.kind].split(" (")[0]}.${read}${note} ${STATUS_WORDS[p.status]}${p.resolution ? `: ${p.resolution}` : ""}.`.replace(/\.\./g, ".");
+}
+
+export function queueSummary(rows: PickupRow[]): string {
+  const open = rows.filter((r) => unresolved(r.pickup.status)).length;
+  const attention = rows.filter((r) => r.attention).length;
+  return `${rows.length} pickup(s), ${open} to deal with${attention ? `, ${attention} needing attention` : ""}.`;
+}
+
+/** A signoff's state in words. */
+export function signoffWords(s: SignoffState | null, what: string): string {
+  const l = s?.latest;
+  if (!l) return `${what} has not been signed off.`;
+  const verdict = l.approved ? "Approved" : "Needs work";
+  const by = `by ${l.by}${l.role ? ` (${l.role})` : ""} on ${l.at.slice(0, 10)}`;
+  const devs = l.deviations.length ? ` ${l.deviations.length} agreed deviation(s) stand with it.` : "";
+  const open = !l.approved && l.unresolved.length ? ` ${l.unresolved.length} pickup(s) were open.` : "";
+  const stale = s!.stale ? ` It no longer stands: ${s!.stale}.` : "";
+  return `${what}: ${verdict} ${by}.${devs}${open}${stale}`;
+}
+
+/** The proof-listener's keys (outside fields and the editor's waveform). */
+export const PROOF_KEYS: [string, string, string][] = [
+  ["k", "K", "listen or pause"],
+  ["j", "J", "back five seconds"],
+  ["l", "L", "on five seconds"],
+  ["i", "I", "log a problem here"],
+  ["1", "1", "normal speed"],
+];

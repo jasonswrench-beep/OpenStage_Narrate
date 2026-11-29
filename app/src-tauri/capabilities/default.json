@@ -67,6 +67,10 @@
     "allow-edit-punch-start",
     "allow-edit-punch-finish",
     "allow-edit-punch-cancel",
-    "allow-dev-silent-output"
+    "allow-dev-silent-output",
+    "allow-proof-view",
+    "allow-proof-play",
+    "allow-proof-export",
+    "allow-dev-proof-export-path"
   ]
 }

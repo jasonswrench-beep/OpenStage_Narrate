@@ -141,7 +141,97 @@ export type Op =
   | { op: "edit"; section: string; edit: Edit }
   | { op: "undo"; section: string }
   | { op: "redo"; section: string }
-  | { op: "set_ripple"; section: string; ripple: boolean };
+  | { op: "set_ripple"; section: string; ripple: boolean }
+  | { op: "add_pickup"; section: string; position: number; span: number; block: string | null; text: PickupText; by: string; at: string }
+  | { op: "edit_pickup"; pickup: string; text: PickupText; by: string; at: string }
+  | { op: "set_pickup_status"; pickup: string; status: PickupStatus; reason: string; by: string; at: string }
+  | { op: "pickup_recorded"; pickup: string; take: string; by: string; at: string }
+  | { op: "place_pickup"; pickup: string; edit: Edit; by: string; at: string }
+  | { op: "sign_off"; section: string | null; by: string; role: string; approved: boolean; notes: string; at: string }
+  | { op: "set_review_place"; section: string; position: number; speed: number };
+
+// ---- Proofing and pickups (phase 06) ----
+export type PickupKind = "misread" | "omission" | "addition" | "repetition" | "mispronunciation" | "noise" | "pacing" | "performance" | "edit" | "other";
+export type PickupStatus = "open" | "recorded" | "placed" | "verified" | "accepted" | "dismissed";
+export interface TakeFrame {
+  take: string;
+  frame: number;
+}
+export interface PickupEvent {
+  at: string;
+  by: string;
+  what: string;
+  edit_revision: number;
+}
+export interface PickupText {
+  kind: PickupKind;
+  replacement: string;
+  context_before: string;
+  context_after: string;
+  note: string;
+  clip: boolean;
+}
+export interface Pickup extends PickupText {
+  id: string;
+  section: string;
+  block: string | null;
+  text_revision: string | null;
+  heard: TakeFrame | null;
+  span: number;
+  logged_position: number;
+  logged_revision: number;
+  status: PickupStatus;
+  resolution?: string;
+  take: string | null;
+  placed: TakeFrame | null;
+  verified: TakeFrame | null;
+  history: PickupEvent[];
+}
+export interface PickupPlace {
+  position: number | null;
+  found: "fix" | "heard" | "passage" | "nowhere";
+}
+export interface PickupRow {
+  pickup: Pickup;
+  place: PickupPlace;
+  attention: string | null;
+  chapter: string;
+  rate: number;
+}
+export interface Signoff {
+  section: string | null;
+  by: string;
+  role: string;
+  at: string;
+  approved: boolean;
+  notes: string;
+  revisions: [string, number][];
+  unresolved: string[];
+  deviations: string[];
+}
+export interface SignoffState {
+  latest: Signoff | null;
+  stale: string | null;
+}
+export interface ReviewPlace {
+  section: string;
+  position: number;
+  speed: number;
+}
+export interface ProofView {
+  pickups: PickupRow[];
+  section: string | null;
+  length: number;
+  rate: number;
+  links: PassageLink[];
+  chapter: SignoffState | null;
+  book: SignoffState;
+  review: ReviewPlace | null;
+}
+export interface Exported {
+  folder: string;
+  files: string[];
+}
 
 /** One edit to a section's audio (phase 05). Positions are frames in the chapter before the edit. */
 export type Edit =

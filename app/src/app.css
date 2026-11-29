@@ -264,6 +264,12 @@ progress { width: 100%; height: 12px; accent-color: var(--nr-action); }
 .reading--dark .note { background: #1d2430; color: #c9d1dc; border-color: #8aa4c8; }
 .passage { margin: 0 0 0.8em; padding: 2px var(--os-space-2); border-radius: var(--os-radius-sm); outline-offset: 2px; }
 .passage--current { background: var(--nr-tint); box-shadow: inset 4px 0 0 var(--nr-action); }
+/* The passage being heard while proof-listening: a dashed outline and the words "Heard now" (#1d7454: 5.71:1 on white;
+   #7fd8b0 on the dark reading colours, 10.47:1). */
+.passage--heard { outline: 2px dashed #1d7454; }
+.passage--heard::before { content: "Heard now: "; font-weight: 700; font-size: 0.8em; color: #1d7454; }
+.reading--dark .passage--heard { outline-color: #7fd8b0; }
+.reading--dark .passage--heard::before { color: #7fd8b0; }
 .passage--heading { font-weight: 700; font-size: 1.15em; margin-top: 0.6em; }
 .passage--scene_break { text-align: center; letter-spacing: 0.4em; }
 .passage-flag { margin-left: var(--os-space-2); font-size: 12px; }
@@ -394,6 +400,21 @@ a { color: var(--nr-action-text); }
 .editor-list li { margin: var(--os-space-1) 0; }
 .needs-review { border-left: 4px solid var(--os-warning); padding-left: var(--os-space-2); }
 .plain-list { list-style: none; padding: 0; }
+/* Proof-listening (phase 06). */
+.proof { margin: var(--os-space-3) 0; padding: var(--os-space-3); border: 2px solid var(--os-divider); border-radius: var(--os-radius); background: var(--os-surface); }
+.proof h3 { margin: 0 0 var(--os-space-1); }
+.proof h4 { margin: var(--os-space-3) 0 var(--os-space-1); }
+.proof-state { font-weight: 700; margin: 0 0 var(--os-space-2); }
+.log-form { border: 2px solid var(--nr-action); border-radius: var(--os-radius-sm); padding: var(--os-space-2) var(--os-space-3); margin: var(--os-space-2) 0; background: var(--nr-tint); }
+.log-passage { background: #ffffff; padding: var(--os-space-2); border-radius: var(--os-radius-sm); }
+.field-row { display: flex; flex-wrap: wrap; gap: var(--os-space-3); }
+.field-row .field { flex: 1 1 14em; }
+.pickup-list { padding-left: 1.4em; }
+.pickup { margin: var(--os-space-2) 0; }
+.pickup-words { margin: 0; }
+.pickup .actions { margin: var(--os-space-1) 0; }
+.proof-signoff { margin-top: var(--os-space-3); }
+.proof-signoff summary { cursor: pointer; font-weight: 600; }
 .booth-setup { margin-top: var(--os-space-2); padding: var(--os-space-2) var(--os-space-3); }
 .booth-setup summary { cursor: pointer; font-weight: 600; }
 .format-words { margin: var(--os-space-2) 0; }

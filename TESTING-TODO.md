@@ -99,3 +99,10 @@ ears.
 - [ ] **The comparison tasks (5.09)**: time a routine retake and a pickup with the benchmark script; note how many
       actions each took and whether you lost your place in the text.
 - [ ] **NVDA and keyboard only in the editor**: the waveform's words as the cursor moves, the edit buttons, the lists.
+- [ ] **Proof both benchmark chapters (the phase 06 gate).** Record both chapters, make their edits, and have a second
+      listener open "Proof-listen": listen at normal speed and faster, press I at each problem, write the words to
+      read. Is the faster speed comfortable, with the voice natural? Does I land close enough to the problem?
+- [ ] **Hand off the pickup list**: export the packet; open pickups.csv in a spreadsheet and pickups.txt; are the times
+      and words enough to find each place? Do the clips play?
+- [ ] **Fix and verify**: Record its fix for each pickup, hear both joins, accept, then Go and listen and Verify. Sign
+      off both chapters and the book; edit something and see the signoff say it no longer stands.

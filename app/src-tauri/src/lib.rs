@@ -7,6 +7,7 @@ mod book;
 mod booth;
 mod editor;
 mod playback;
+mod proof;
 mod session;
 
 use narrate_core::check::Role;
@@ -638,7 +639,8 @@ pub fn run() {
         book_import_commit, book_import_cancel, book_attach_clip, book_play_clip, dev_book_open_path, dev_book_import_path, dev_book_attach_path,
         booth_devices, booth_choose, booth_arm, booth_disarm, booth_levels, booth_record, booth_pause, booth_resume, booth_stop, booth_anchor,
         booth_mark, booth_monitor, booth_play_take, booth_take_info, booth_check_take, dev_booth_test_signal,
-        editor::edit_view, editor::edit_peaks, editor::edit_play, editor::edit_preview, editor::edit_pauses, editor::edit_room_tone_gain, editor::edit_pickup_bounds, editor::edit_punch_start, editor::edit_punch_finish, editor::edit_punch_cancel, editor::dev_silent_output
+        editor::edit_view, editor::edit_peaks, editor::edit_play, editor::edit_preview, editor::edit_pauses, editor::edit_room_tone_gain, editor::edit_pickup_bounds, editor::edit_punch_start, editor::edit_punch_finish, editor::edit_punch_cancel, editor::dev_silent_output,
+        proof::proof_view, proof::proof_play, proof::proof_export, proof::dev_proof_export_path
     ]);
     #[cfg(not(debug_assertions))]
     let builder = builder.invoke_handler(tauri::generate_handler![
@@ -648,7 +650,8 @@ pub fn run() {
         book_import_commit, book_import_cancel, book_attach_clip, book_play_clip,
         booth_devices, booth_choose, booth_arm, booth_disarm, booth_levels, booth_record, booth_pause, booth_resume, booth_stop, booth_anchor,
         booth_mark, booth_monitor, booth_play_take, booth_take_info, booth_check_take,
-        editor::edit_view, editor::edit_peaks, editor::edit_play, editor::edit_preview, editor::edit_pauses, editor::edit_room_tone_gain, editor::edit_pickup_bounds, editor::edit_punch_start, editor::edit_punch_finish, editor::edit_punch_cancel
+        editor::edit_view, editor::edit_peaks, editor::edit_play, editor::edit_preview, editor::edit_pauses, editor::edit_room_tone_gain, editor::edit_pickup_bounds, editor::edit_punch_start, editor::edit_punch_finish, editor::edit_punch_cancel,
+        proof::proof_view, proof::proof_play, proof::proof_export
     ]);
     builder.run(tauri::generate_context!()).expect("OpenStage Narrate could not start");
 }

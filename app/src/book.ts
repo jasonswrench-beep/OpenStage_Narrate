@@ -13,6 +13,7 @@ import type { Block, BookView, Draft, Manifest, Note, NoteKind, NoteTarget, Op, 
 import { blockMap, FLAG_WORDS, firstPassage, noteTitle, notesFor, readingMinutes, readPrefs, ROLE_WORDS, search, sectionWords, words, type ReadingPrefs } from "./bookview.ts";
 import { button, el, field, inputValue, say, type Child } from "./dom.ts";
 import { bookChanged, editorClosed, editorOpen, editorPanel, editToggleButton, initEditor } from "./editor.ts";
+import { initProof, proofBookChanged, proofClosed, proofOpen, proofPanel, proofToggleButton } from "./proof.ts";
 import { boothArmed, boothBar, boothCommand, boothOpen, boothRecording, initBooth, passageAudio, projectClosed, recoveredBanner, takesPanel, toggleButton } from "./booth.ts";
 
 const root = document.getElementById("book-view")!;
@@ -53,6 +54,7 @@ function setView(v: BookView | null | undefined): void {
   if (!v) return;
   view = v;
   bookChanged();
+  proofBookChanged();
   const p = v.project;
   if (p) {
     const m = p.manifest;
@@ -330,10 +332,12 @@ function workspace(p: ProjectView): HTMLElement {
       }, { "aria-expanded": String(showDetails), "data-key": "details" }),
       currentRev && toggleButton(),
       currentRev && editToggleButton(),
+      currentRev && proofToggleButton(),
       button(currentRev ? "Import a revised manuscript..." : "Import the manuscript...", () => void importManuscript(), { class: currentRev ? "button" : "button button--primary", "data-key": "import" }),
       button("Close project", () => void call<BookView>("book_close").then((v) => {
         projectClosed();
         editorClosed();
+        proofClosed();
         focusAfter = "open-project";
         setView(v);
       })),
@@ -577,7 +581,7 @@ function reader(m: Manifest, byId: Map<string, Block>, s: Section): HTMLElement 
 
   return el(
     "section",
-    { class: `reader${boothOpen() ? " reader--booth" : ""}${editorOpen() ? " reader--editing" : ""}`, "aria-labelledby": "reader-heading" },
+    { class: `reader${boothOpen() ? " reader--booth" : ""}${editorOpen() || proofOpen() ? " reader--editing" : ""}`, "aria-labelledby": "reader-heading" },
     el("h2", { id: "reader-heading", tabindex: "-1", "data-key": "reader" }, s.spoken_heading || "(no heading)"),
     el("p", { class: "muted" }, `Section ${index + 1} of ${m.sections.length}. ${ROLE_WORDS[s.role]}. File: ${s.file_name}.`),
     el(
@@ -622,6 +626,7 @@ function reader(m: Manifest, byId: Map<string, Block>, s: Section): HTMLElement 
         ),
       ),
     ...(view?.project ? boothBar(view.project) : []),
+    view?.project && proofPanel(view.project, s),
     view?.project && editorPanel(view.project, s),
     text,
     el(
@@ -892,6 +897,21 @@ export async function startBook(): Promise<void> {
     if (e.payload.playing === playing && !e.payload.error) return;
     playing = e.payload.playing;
     if (showing() && view?.project) render();
+  });
+  await initProof({
+    setView: (v) => setView(v),
+    render: () => render(),
+    project: () => view?.project ?? null,
+    section: () => view?.project?.manifest.sections.find((x) => x.id === selected) ?? null,
+    showSection: (id) => choose(id),
+    goToPassage: (section, block) => {
+      selected = section;
+      current = block;
+      focusAfter = `passage-${block}`;
+      render();
+      saveReading(section, block);
+    },
+    showing,
   });
   await initEditor({
     setView: (v) => setView(v),

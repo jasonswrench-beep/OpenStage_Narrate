@@ -49,7 +49,11 @@ on `ROADMAP.md` is agreed with the owner first. The product proposal is `docs/so
   frame heard, its place now, recording and placing its fix (`place_pickup` is the edit and the pickup in one
   operation), verification, deviations accepted with a reason, and signoffs that go stale after a change.
   `packet.rs` writes the pickup packet (CSV, readable list, clips). `core/src/stretch.rs` is pitch-preserving faster
-  listening (WSOLA). `core/tests/proofing.rs` is checklist 6.07.
+  listening (WSOLA). `core/tests/proofing.rs` is checklist 6.07. The proof-listening window: `app/src/proof.ts` (with
+  `proofview.ts` for its words, filters and the script's context, tested under Node; keys J K L I 1) and
+  `app/src-tauri/src/proof.rs` (the queue with places and attention, signoff states, listening at a speed, the packet
+  into a chosen folder). A pickup's fix goes through the editor (`fixPickup` in `editor.ts`): recorded and placed
+  against the pickup. `tools/dev/drive-proof.mjs` drives it.
 - `prototype/`: Phase 00's command-line prototypes, `narrate-proto`, and `tests/golden_mp3.rs` (MP3 golden files
   made with LAME). Never shipped; the engine itself has no encoder (decision D7). `audio.rs` is the capture shape the
   recorder will use (cpal callback → rtrb ring buffer → writer thread); `tests/crash.rs` kills a real recording process

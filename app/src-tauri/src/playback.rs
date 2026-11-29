@@ -56,7 +56,7 @@ impl Player {
     }
 
     pub fn play_tagged(&self, app: AppHandle, path: PathBuf, start: f64, end: f64, tag: Option<String>) {
-        self.spawn(app, start, tag, move || {
+        self.spawn(app, start, 1.0, tag, move || {
             let clip = narrate_core::clip::read(&path, start, end)?;
             Ok((clip.samples, clip.channels.max(1) as usize, clip.sample_rate))
         });
@@ -65,10 +65,16 @@ impl Player {
     /// Plays mono audio made in memory (the editor's rendered chapter), reporting its place as `base` plus the
     /// seconds played. Returns its progress, for lining a recording up with it.
     pub fn play_samples(&self, app: AppHandle, samples: Vec<f32>, rate: u32, base: f64, tag: Option<String>) -> Arc<Progress> {
-        self.spawn(app, base, tag, move || Ok((samples, 1, rate)))
+        self.spawn(app, base, 1.0, tag, move || Ok((samples, 1, rate)))
     }
 
-    fn spawn(&self, app: AppHandle, start: f64, tag: Option<String>, load: impl FnOnce() -> Result<(Vec<f32>, usize, u32), String> + Send + 'static) -> Arc<Progress> {
+    /// Plays audio already made faster or slower by `speed` (proof-listening), reporting its place in the original:
+    /// `base` plus the seconds played times the speed.
+    pub fn play_at_speed(&self, app: AppHandle, samples: Vec<f32>, rate: u32, base: f64, speed: f64, tag: Option<String>) -> Arc<Progress> {
+        self.spawn(app, base, speed, tag, move || Ok((samples, 1, rate)))
+    }
+
+    fn spawn(&self, app: AppHandle, start: f64, speed: f64, tag: Option<String>, load: impl FnOnce() -> Result<(Vec<f32>, usize, u32), String> + Send + 'static) -> Arc<Progress> {
         self.stop();
         let stop = Arc::new(AtomicBool::new(false));
         *self.stop.lock().unwrap() = Some(stop.clone());
@@ -81,7 +87,7 @@ impl Player {
             let report = |at: f64| {
                 let _ = app.emit("playback", PlaybackEvent { playing: true, error: None, tag: tag.clone(), position: at });
             };
-            let result = load().and_then(|(samples, ch, rate)| run(Audio { samples, ch, rate, start }, &stop, output.as_deref(), &silent, &shared, &report));
+            let result = load().and_then(|(samples, ch, rate)| run(Audio { samples, ch, rate, start, speed }, &stop, output.as_deref(), &silent, &shared, &report));
             let (at, error) = match result {
                 Ok(at) => (at, None),
                 Err(e) => (start, Some(e)),
@@ -97,6 +103,8 @@ struct Audio {
     ch: usize,
     rate: u32,
     start: f64,
+    /// How much faster than recorded it plays (positions are reported in the original's seconds).
+    speed: f64,
 }
 
 /// Plays and returns where it stopped (seconds from the start of what was given, plus `start`).
@@ -120,7 +128,7 @@ fn run(a: Audio, stop: &AtomicBool, output: Option<&str>, silent: &Arc<AtomicBoo
     }?;
     stream.play().map_err(|e| format!("Playback could not start: {e}"))?;
     let pos = || progress.frames.load(Ordering::Relaxed) as usize;
-    let at = || a.start + pos().min(frames) as f64 / out_rate as f64;
+    let at = || a.start + pos().min(frames) as f64 / out_rate as f64 * a.speed;
     let mut ticks = 0u32;
     while pos() < frames && !stop.load(Ordering::Relaxed) {
         std::thread::sleep(std::time::Duration::from_millis(10));
