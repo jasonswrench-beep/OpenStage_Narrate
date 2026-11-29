@@ -5,15 +5,12 @@ Detail for each phase is in `docs/phase-NN-evidence.md`; checks only a person ca
 
 ## Where it stands
 
-- **Built and committed, phases 00 to 06 stage 1.** The ACX checker preview, book projects and manuscript import, the
-  recording booth, the audio editor (punch and roll, pickups, room tone, undo that survives reopening), and the
-  proofing engine (pickups, packet, signoffs, faster listening). Last commit: `8d6a016`.
-- **Phase 06 stage 2 is done but not committed.** The proof-listening window is in the working folder, uncommitted:
-  `app/src/proof.ts`, `proofview.ts` and its test, `app/src-tauri/src/proof.rs`, `tools/dev/drive-proof.mjs`, the
-  evidence screenshots, and changes to `book.ts`, `editor.ts`, `playback.rs`, `lib.rs` and the docs. Its drive script
-  passed (32 checks, and 4 after a forced stop). The final full test run and release build were stopped part-way and
-  have not passed yet. **Next step:** run `RUN TESTS.bat` and `npx tauri build --no-bundle` in `app/`, look at the
-  staged file list, then commit.
+- **Built and committed, phases 00 to 06.** The ACX checker preview, book projects and manuscript import, the
+  recording booth, the audio editor (punch and roll, pickups, room tone, undo that survives reopening), the proofing
+  engine (pickups, packet, signoffs, faster listening) and the proof-listening window. Phase 06 stage 2 was committed
+  as `e1901eb` (2026-11-29) after `RUN TESTS.bat` and the release build passed; its drive script passed 32 checks,
+  and 4 after a forced stop. The window was not looked at again after that last build.
+- **Next step:** phase 07, starting with the choice of MP3 encoder (below).
 - Nothing has been pushed; there is no remote. No release has been tagged or signed.
 
 ## Open gates (need the owner, not code)
@@ -27,7 +24,7 @@ generated audio.
 | 02 | ACX Audio Lab comparison set; clean Windows install, offline; shipping the checker preview (needs the owner's go-ahead) | 2.05, 2.06, 2.07 |
 | 04 | Recording on a USB microphone and an audio interface; monitoring latency; unplugging mid-take; a pedal; NVDA | 4.01, 4.03, 4.05, 4.07 |
 | 05 | Listening to joins on a real reading; punch and roll on a real microphone and headphones; timing the comparison tasks | 5.04, 5.09 |
-| 06 | A second listener proofing both benchmark chapters by ear and handing the pickup list to the narrator | none (all ticked once stage 2 is committed) |
+| 06 | A second listener proofing both benchmark chapters by ear and handing the pickup list to the narrator | none (all ticked) |
 
 ## Still to build
 
