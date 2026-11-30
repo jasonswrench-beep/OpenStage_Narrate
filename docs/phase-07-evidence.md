@@ -56,3 +56,38 @@ Unit tests in `targets.rs` (5) and `core/tests/mastering.rs` (a quiet reading ra
 file's own level within 0.5 dB of the plan, peak at or under −4 dBFS, nothing to flag; a changed trim makes the
 master stale). Found while testing: rounding to 24 bits could put a sample a hair over the ceiling; the limiter now
 aims 0.001 dB under it.
+
+## 7.04 The asset list (engine): implemented, verified in a test
+
+`core/src/project/assets.rs`, `build`: opening credits, the book in outline order, closing credits, and the retail
+sample apart, each with its delivery file names, titles, lengths and whether its master is current. What stops
+delivery is listed in words: missing or extra credits or samples, a sample over the profile's 5 minutes, a sample
+that uses the representative checkpoint (the audition) take, a section not recorded, not mastered or changed since,
+a file over the profile's 120 minutes, file names empty, clashing, or not sorting in listening order. What a person
+confirms (credits by listening, cover, file names, sample content by listening, and continuation headings when a
+section is split) is recorded with a fingerprint, so a confirmation stops standing when what it covered changes. The
+list is ready only with no problems and every confirmation standing; the encoded files are still checked in 7.07.
+
+`core/tests/assets.rs`: a complete five-section package in listening order needs its four confirmations before it is
+ready; a re-mastered chapter leaves the credits confirmed and a changed opening credits master does not; the
+checkpoint take in the sample, lost closing credits, a misordered outline, a clashing name and a long sample are each
+reported.
+
+There is no cover image in the project yet: the cover is confirmed by a person; checking its size and format is
+7.09's.
+
+## 7.05 Splitting long sections (engine): implemented, verified in a test
+
+`assets::suggest_split` divides a section over the profile's file limit into parts of about equal length, each
+break in the longest pause in the stretch before it (a minute, or a tenth of the limit if shorter), every part under
+the limit by that margin, each with a suggested heading ("Chapter One, continued"). Nothing is set until the person
+sets the points (`set_split`), which requires a heading for each later part. The asset list previews the parts'
+file names, lengths and order; the unsplit master is unchanged. An edit after splitting asks for the points to be
+checked again.
+
+`core/tests/assets.rs`, with a copy of the ACX profile whose file limit is half a minute (so no hours of audio are
+needed): a 40-second chapter gets one split inside a pause, the parts are named and timed, each under the limit, the
+master is the same record as before, and an edit makes the split need checking.
+
+**Not done for 7.04 and 7.05:** the window, and listening. The suggestion prefers pauses, not passage boundaries;
+that may need refining once real readings are split.

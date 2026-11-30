@@ -271,6 +271,12 @@ pub struct Manifest {
     pub presets: Vec<Preset>,
     #[serde(default)]
     pub mastering: Mastering,
+    /// Long sections' delivery split points (phase 07).
+    #[serde(default)]
+    pub splits: Vec<DeliverySplit>,
+    /// The package's confirmations, newest last (phase 07).
+    #[serde(default)]
+    pub asset_confirmations: Vec<AssetConfirmation>,
 }
 
 impl Manifest {
@@ -302,6 +308,8 @@ impl Manifest {
             masters: Vec::new(),
             presets: Vec::new(),
             mastering: Mastering::default(),
+            splits: Vec::new(),
+            asset_confirmations: Vec::new(),
         }
     }
 
@@ -792,6 +800,48 @@ pub struct Mastering {
     /// Each section's level trim in dB (checklist 7.03), added to the preset's gain; a section not listed has none.
     #[serde(default)]
     pub trims: Vec<(String, f64)>,
+}
+
+/// Where a long section's delivery files start (checklist 7.05), in frames of its edit (which a master lines up
+/// with). The master itself is never cut; exports are.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct SplitPoint {
+    pub at: u64,
+    /// What the narrator says at the start of the part that begins here ("Chapter Twelve, continued").
+    pub heading: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct DeliverySplit {
+    pub section: String,
+    /// The edit revision the points were set against: after an edit they need checking again.
+    pub edit_revision: u64,
+    pub points: Vec<SplitPoint>,
+}
+
+/// What a person confirms about the package before delivery (checklist 7.04, and 7.05's continuation headings).
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum AssetCheck {
+    /// The spoken credits say the title, author and narrator as the retailer will show them.
+    Credits,
+    /// The cover shows the same title, author and narrator.
+    Cover,
+    /// The file names and titles are right and in listening order.
+    FileNames,
+    /// The retail sample is from the book and has no explicit material.
+    SampleContent,
+    /// Each split part begins with its continuation heading, spoken.
+    ContinuationHeadings,
+}
+
+/// A confirmation, tied to what it covered: once that changes it no longer stands.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct AssetConfirmation {
+    pub item: AssetCheck,
+    pub by: String,
+    pub at: String,
+    pub fingerprint: String,
 }
 
 /// Where the proof-listener was, and at what speed (checklist 6.01).

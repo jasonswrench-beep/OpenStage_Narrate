@@ -81,6 +81,10 @@ pub enum Op {
     },
     /// A section's level trim (checklist 7.03); 0 removes it.
     SetTrim { section: String, trim_db: f64 },
+    /// A long section's split points (checklist 7.05); none removes the split.
+    SetSplit { section: String, points: Vec<SplitPoint> },
+    /// A person confirms one thing about the package (checklist 7.04).
+    ConfirmAsset { item: AssetCheck, by: String, at: String },
     /// Adds a mastering preset, or replaces the one with its name (checklist 7.02).
     SavePreset { preset: Preset },
     /// Removes a preset no choice uses.
@@ -323,6 +327,32 @@ fn apply_inner(m: &mut Manifest, op: &Op) -> Result<(), String> {
             let r = m.revisions.iter_mut().find(|r| &r.id == revision).ok_or("there is no such revision")?;
             r.locked = true;
             m.recording_revision = Some(revision.clone());
+        }
+        Op::SetSplit { section, points } => {
+            let tl = m.timeline(section).ok_or("a section is split once it has an edit")?;
+            let len: u64 = tl.segments.iter().map(|s| s.len).sum();
+            let edit_revision = tl.revision;
+            let mut last = 0;
+            for p in points {
+                if p.at <= last || p.at >= len {
+                    return err("split points must be inside the section, in order, and apart");
+                }
+                if p.heading.trim().is_empty() {
+                    return err("each part after a split needs a continuation heading the narrator says, such as \"Chapter Twelve, continued\"");
+                }
+                last = p.at;
+            }
+            m.splits.retain(|s| &s.section != section);
+            if !points.is_empty() {
+                m.splits.push(DeliverySplit { section: section.clone(), edit_revision, points: points.clone() });
+            }
+        }
+        Op::ConfirmAsset { item, by, at } => {
+            if by.trim().is_empty() {
+                return err("say who is confirming");
+            }
+            let fingerprint = super::assets::fingerprint(m, *item);
+            m.asset_confirmations.push(AssetConfirmation { item: *item, by: by.clone(), at: at.clone(), fingerprint });
         }
         Op::SetTrim { section, trim_db } => {
             find(m, section)?;

@@ -165,6 +165,20 @@ A changed trim makes the master stale.
 Operations: `add_master`, recorded only after the file is written and read back whole; `save_preset` (adds, or
 replaces by name), `remove_preset` (refused while chosen), `choose_preset`, `set_trim`.
 
+### The package (phase 07)
+
+`splits` holds a long section's delivery split points (checklist 7.05): the section, the edit revision they were set
+against, and each point's frame in the edit (which the master lines up with) and the continuation heading the narrator
+says at the start of the part that begins there. The master is never cut; the parts are named `<file name> part 1`,
+`part 2` and so on, so they sort in order. After an edit the points need setting again.
+
+`asset_confirmations` holds what a person confirmed about the package (checklist 7.04), newest last: `credits`,
+`cover`, `file_names`, `sample_content`, `continuation_headings`, each with who, when, and a fingerprint of what it
+covered (the book's title, author and narrator; the credits' masters; the file names, titles and splits; the sample's
+master; the split sections' masters). A confirmation stands only while its fingerprint still matches.
+
+Operations: `set_split` (none removes it; each later part needs a heading), `confirm_asset`.
+
 ## Saving safely
 
 - Every change is an operation (`core/src/project/ops.rs`). It is checked, written to the journal and stored to disk,
