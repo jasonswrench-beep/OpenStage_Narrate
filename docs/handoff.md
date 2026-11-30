@@ -13,8 +13,9 @@ fresh session can resume. Detail for each phase is in `docs/phase-NN-evidence.md
   never opened.** Engine commits `c6797fe` (7.01 masters, 7.02 mastering), `87513c3` (7.03 targets), `a01ca9a` (7.04
   asset list, 7.05 splitting), `c861e6c` (7.06 MP3 encoding), `5e173ac` (7.07 validation, 7.08 protected exports),
   `0627ecd` (7.09 chapter replacement and cover), `65ebb78` (7.10 round trip, generated audio). Window commits
-  `138be3a` (the Rust commands in `app/src-tauri/src/deliver.rs`) and `323cdeb` (the panel, `app/src/deliver.ts`,
-  `deliverview.ts`; "Master and deliver" on the Book tab). What each does and its tests: `docs/phase-07-evidence.md`.
+  `138be3a` (the Rust commands in `app/src-tauri/src/deliver.rs`), `323cdeb` (the panel, `app/src/deliver.ts`,
+  `deliverview.ts`; "Master and deliver" on the Book tab) and `9cb43a7` (split points as times, limits from the
+  profile, opening the delivery folder). Records: `1f29763`. What each does and its tests: `docs/phase-07-evidence.md`.
   The format: `docs/project-format.md` (manifest schema 5; masters, presets, trims, splits, confirmations, cover; the
   delivery folder and its manifest). The ACX profile is now version 2026.11.30 (cover rules, warnings until ACX's
   cover page is read and confirmed).
