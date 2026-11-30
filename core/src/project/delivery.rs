@@ -1,0 +1,361 @@
+//! Final-file validation (checklist 7.07) and protected exports (7.08).
+//!
+//! The package is encoded into `exports/staging/`, checked there with the same checker a person runs on any files
+//! (the actual MP3s: frames, decoded samples), and given a manifest. Only then is the folder renamed into
+//! `exports/delivery/` under a new number, so a delivery folder is always whole; earlier deliveries are never touched.
+//! A package with a machine failure is never promoted. One still waiting on a person (a confirmation, a signoff) is
+//! promoted but marked incomplete, in its manifest and a note beside the files.
+//!
+//! After an interruption the staging folder is kept: a retry keeps every file it finished that still has the
+//! checksum it was recorded with, and makes the rest. A file whose source, stretch and settings are the same as a
+//! file in the latest delivery is copied from it byte for byte instead of being encoded again, so replacing one
+//! chapter leaves the others exactly as they were.
+
+use super::assets::{self, AssetList, Group};
+use super::export::{self, Job};
+use super::model::*;
+use super::proof;
+use super::store::{sha_hex, write_atomic, Project};
+use crate::check::{self, CheckOptions, ManifestEntry, Role};
+use crate::encode::{self, Lame, Mp3Settings};
+use crate::profile::Profile;
+use crate::report::{Purpose, Report, Status};
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+
+pub const STAGING: &str = "exports/staging";
+pub const DELIVERIES: &str = "exports/delivery";
+pub const MANIFEST: &str = "manifest.json";
+pub const FORMAT: &str = "openstage-narrate-delivery";
+const DONE: &str = "done.json";
+
+/// A finding tied to its file, its section, and where to listen.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Issue {
+    /// The file (None for the package as a whole).
+    pub file: Option<String>,
+    pub section: Option<String>,
+    pub status: Status,
+    pub rule_id: String,
+    /// The finding in words: the rule, what was measured, what to do.
+    pub words: String,
+    /// Where to listen in the file, in seconds, and the same place in the section's edit, in frames.
+    pub file_seconds: Option<f64>,
+    pub edit_frame: Option<u64>,
+}
+
+/// The checker's report on the encoded files, with every finding that is not a pass placed in the book.
+#[derive(Debug, Clone)]
+pub struct Validation {
+    pub report: Report,
+    pub issues: Vec<Issue>,
+    /// Listening checks a person has settled: which rule, by what (a confirmation, the book's signoff).
+    pub settled: Vec<(String, String)>,
+}
+
+impl Validation {
+    pub fn fails(&self) -> usize {
+        self.issues.iter().filter(|i| i.status == Status::Fail).count()
+    }
+}
+
+fn role(g: Group) -> Role {
+    match g {
+        Group::OpeningCredits => Role::OpeningCredits,
+        Group::Body => Role::Section,
+        Group::ClosingCredits => Role::ClosingCredits,
+        Group::RetailSample => Role::RetailSample,
+    }
+}
+
+/// The check's package list: every file, in listening order, with its role and title.
+fn package_list(list: &AssetList) -> check::Manifest {
+    let files = list
+        .listening
+        .iter()
+        .chain(&list.samples)
+        .flat_map(|a| a.parts.iter().map(move |p| ManifestEntry { file: format!("{}.mp3", p.file_name), role: role(a.group), title: Some(p.title.clone()) }))
+        .collect();
+    check::Manifest { files }
+}
+
+/// Which listening rules people have already settled, and how.
+fn settled(m: &Manifest, list: &AssetList) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let confirmed = |item: AssetCheck| list.confirmations.iter().find(|c| c.item == item).and_then(|c| c.by.clone());
+    if let Some((by, at)) = confirmed(AssetCheck::Credits) {
+        out.push(("acx.review.credits".into(), format!("credits confirmed by {by}, {at}")));
+    }
+    if let Some((by, at)) = confirmed(AssetCheck::SampleContent) {
+        out.push(("acx.review.sample".into(), format!("sample confirmed by {by}, {at}")));
+    }
+    let book = proof::signoff_state(m, None);
+    if let (Some(s), None) = (&book.latest, &book.stale) {
+        if s.approved {
+            for rule in ["acx.review.headers", "acx.review.quality"] {
+                out.push((rule.into(), format!("the book was signed off by {} ({}), {}", s.by, s.role, s.at)));
+            }
+        }
+    }
+    out
+}
+
+/// Checks the encoded files in `folder` as a package (checklist 7.07).
+pub fn validate(m: &Manifest, list: &AssetList, jobs: &[Job], folder: &Path, profile: &Profile) -> Validation {
+    let paths: Vec<PathBuf> = jobs.iter().map(|j| folder.join(&j.file_name)).collect();
+    let opts = CheckOptions { purpose: Purpose::Delivery, manifest: Some(package_list(list)), ..Default::default() };
+    let mut report = check::check(&paths, profile, &opts);
+    report.checked_at = Some(crate::report::utc_now());
+    let settled = settled(m, list);
+    let mut issues = Vec::new();
+    for f in report.all_findings() {
+        if matches!(f.status, Status::Pass | Status::NotApplicable) || settled.iter().any(|(r, _)| r == &f.rule_id) {
+            continue;
+        }
+        let job = f.file.as_ref().and_then(|n| jobs.iter().find(|j| &j.file_name == n));
+        let file_seconds = f.region.map(|r| r.start_seconds);
+        let edit_frame = match (job, file_seconds) {
+            (Some(j), Some(s)) => {
+                let rate = m.timeline(&j.section).map(|t| t.sample_rate).unwrap_or(44100) as f64;
+                Some(j.from + (s * rate).round() as u64)
+            }
+            _ => None,
+        };
+        let mut words = f.rule_title.clone();
+        if let Some(x) = &f.measured {
+            words.push_str(&format!(": {x}"));
+        }
+        if !f.action.is_empty() {
+            words.push_str(&format!(". {}", f.action));
+        }
+        issues.push(Issue { file: f.file.clone(), section: job.map(|j| j.section.clone()), status: f.status, rule_id: f.rule_id.clone(), words, file_seconds, edit_frame });
+    }
+    Validation { report, issues, settled }
+}
+
+// ---- Delivery ---------------------------------------------------------------------------------------------------
+
+/// One delivered file and everything it was made from.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct DeliveredFile {
+    pub file: String,
+    pub role: String,
+    pub section: String,
+    pub title: String,
+    /// The master and the stretch of it, and what the master came from.
+    pub master: String,
+    pub master_file: String,
+    pub master_sha256: String,
+    pub from: u64,
+    pub to: u64,
+    pub edit_revision: u64,
+    pub text_revision: Option<String>,
+    pub preset: Option<String>,
+    pub trim_db: f64,
+    pub seconds: f64,
+    pub bytes: u64,
+    pub sha256: String,
+    /// The job's fingerprint: the same means the same file.
+    pub job: String,
+    /// Copied unchanged from an earlier delivery, rather than encoded again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copied_from: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct DeliveryManifest {
+    pub format: String,
+    pub version: u32,
+    pub project: String,
+    pub title: String,
+    pub author: String,
+    pub narrator: String,
+    pub created: String,
+    pub program: String,
+    pub profile: String,
+    pub measurement_version: String,
+    pub settings: Mp3Settings,
+    pub lame_version: String,
+    pub files: Vec<DeliveredFile>,
+    /// The checker's verdict on the encoded files, before settled listening checks are taken into account.
+    pub check_verdict: String,
+    /// Ready to upload: no machine failure, nothing waiting on a person.
+    pub complete: bool,
+    /// Why not, in words.
+    pub incomplete: Vec<String>,
+    /// Listening checks people settled, and how.
+    pub settled: Vec<(String, String)>,
+}
+
+/// What a delivery run did.
+#[derive(Debug, Clone)]
+pub struct Outcome {
+    /// The delivery folder, or the staging folder if it was not promoted.
+    pub folder: PathBuf,
+    pub promoted: bool,
+    pub manifest: DeliveryManifest,
+    pub validation: Validation,
+}
+
+/// What makes a file what it is: its name, the master's bytes, the stretch, and the encoder and its settings.
+fn fingerprint(j: &Job, master_sha: &str, settings: &Mp3Settings, lame_version: &str) -> String {
+    sha_hex(format!("{}|{}|{}|{}|{}|{}|{}|{}", j.file_name, master_sha, j.from, j.to, settings.sample_rate, settings.kbps, settings.quality, lame_version).as_bytes())
+}
+
+fn file_sha(path: &Path) -> Option<String> {
+    std::fs::read(path).ok().map(|b| sha_hex(&b))
+}
+
+/// The latest delivery's folder, if there is one.
+pub fn latest(root: &Path) -> Option<PathBuf> {
+    let dir = root.join(DELIVERIES);
+    let mut names: Vec<String> = std::fs::read_dir(&dir).ok()?.filter_map(|e| e.ok()).filter(|e| e.path().join(MANIFEST).exists()).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+    names.sort();
+    names.pop().map(|n| dir.join(n))
+}
+
+pub fn read_manifest(folder: &Path) -> Result<DeliveryManifest, String> {
+    let text = std::fs::read_to_string(folder.join(MANIFEST)).map_err(|e| format!("{} has no delivery manifest: {e}", folder.display()))?;
+    serde_json::from_str(&text).map_err(|e| format!("{}'s manifest cannot be read: {e}", folder.display()))
+}
+
+/// Encodes, checks and (if nothing fails) promotes the package (checklist 7.08). `progress` is told the file's index
+/// and the frames done and in all, and returns false to cancel; staging is then kept for a retry.
+pub fn deliver(p: &Project, profile: &Profile, lame: &Lame, settings: &Mp3Settings, mut progress: impl FnMut(usize, u64, u64) -> bool) -> Result<Outcome, String> {
+    let m = &p.manifest;
+    let root = p.root();
+    let list = assets::build(m, profile)?;
+    if !list.problems.is_empty() {
+        return Err(format!("the package cannot be made yet: {}", list.problems.join("; ")));
+    }
+    let jobs = export::jobs(p, &list)?;
+    let lame_version = lame.version();
+    let staging = root.join(STAGING);
+    std::fs::create_dir_all(&staging).map_err(|e| format!("could not make {}: {e}", staging.display()))?;
+
+    // What an interrupted run finished: file name → (job fingerprint, checksum). Anything else in staging goes.
+    let mut done: Vec<(String, String, String)> = std::fs::read_to_string(staging.join(DONE)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    let previous = latest(root).and_then(|f| read_manifest(&f).ok().map(|x| (f, x)));
+    let mut files = Vec::new();
+    let total: u64 = jobs.iter().map(|j| j.to - j.from).sum();
+    let mut before = 0u64;
+    for (i, j) in jobs.iter().enumerate() {
+        let master = m.masters.iter().find(|x| x.file == j.master).ok_or("a master is missing from the project")?;
+        let fp = fingerprint(j, &master.sha256, settings, &lame_version);
+        let target = staging.join(&j.file_name);
+        let kept = done.iter().any(|(n, f, sha)| n == &j.file_name && f == &fp && file_sha(&target).as_deref() == Some(sha));
+        let mut copied_from = None;
+        if !kept {
+            done.retain(|(n, _, _)| n != &j.file_name);
+            let _ = std::fs::remove_file(&target);
+            let reuse = previous.as_ref().and_then(|(folder, man)| man.files.iter().find(|f| f.job == fp).map(|f| (folder.join(&f.file), f.sha256.clone(), folder)));
+            match reuse {
+                Some((src, sha, folder)) if file_sha(&src).as_deref() == Some(&sha) => {
+                    std::fs::copy(&src, &target).map_err(|e| format!("could not copy {}: {e}", src.display()))?;
+                    copied_from = folder.file_name().map(|n| n.to_string_lossy().into_owned());
+                }
+                _ => {
+                    let e = encode::encode_wav(lame, settings, &root.join(&j.master), j.from, j.to, &target, |d, _| progress(i, before + d, total))?;
+                    if !e.problems.is_empty() {
+                        return Err(format!("{} did not come out as asked: {}", j.file_name, e.problems.join("; ")));
+                    }
+                }
+            }
+            let sha = file_sha(&target).ok_or("a file just made cannot be read")?;
+            done.push((j.file_name.clone(), fp.clone(), sha));
+            write_atomic(&staging.join(DONE), serde_json::to_string(&done).map_err(|e| e.to_string())?.as_bytes())?;
+        }
+        before += j.to - j.from;
+        if !progress(i, before, total) {
+            return Err("cancelled; the files finished so far are kept for the next try".into());
+        }
+        let sec = m.section(&j.section).ok_or("a section is missing")?;
+        let part = list.listening.iter().chain(&list.samples).find(|a| a.section == j.section).and_then(|a| a.parts.iter().find(|x| format!("{}.mp3", x.file_name) == j.file_name));
+        let bytes = std::fs::metadata(&target).map(|x| x.len()).unwrap_or(0);
+        files.push(DeliveredFile {
+            file: j.file_name.clone(),
+            role: role(assets_group(sec.role)).words().into(),
+            section: j.section.clone(),
+            title: part.map(|x| x.title.clone()).unwrap_or_default(),
+            master: master.id.clone(),
+            master_file: master.file.clone(),
+            master_sha256: master.sha256.clone(),
+            from: j.from,
+            to: j.to,
+            edit_revision: master.edit_revision,
+            text_revision: master.text_revision.clone(),
+            preset: master.preset.as_ref().map(|x| x.name.clone()),
+            trim_db: master.trim_db,
+            seconds: part.map(|x| x.seconds).unwrap_or(0.0),
+            bytes,
+            sha256: file_sha(&target).unwrap_or_default(),
+            job: fp,
+            copied_from,
+        });
+    }
+    // Anything in staging that is not part of this package (an older run's files) is removed before checking.
+    if let Ok(rd) = std::fs::read_dir(&staging) {
+        for e in rd.flatten() {
+            let n = e.file_name().to_string_lossy().into_owned();
+            if n != DONE && !jobs.iter().any(|j| j.file_name == n) {
+                let _ = std::fs::remove_file(e.path());
+            }
+        }
+    }
+
+    let validation = validate(m, &list, &jobs, &staging, profile);
+    let mut incomplete: Vec<String> = validation.issues.iter().map(|i| format!("{}{}", i.file.as_ref().map(|f| format!("{f}: ")).unwrap_or_default(), i.words)).collect();
+    for c in list.confirmations.iter().filter(|c| c.by.is_none()) {
+        incomplete.push(format!("not yet confirmed: {}", c.what));
+    }
+    let manifest = DeliveryManifest {
+        format: FORMAT.into(),
+        version: 1,
+        project: m.id.clone(),
+        title: m.title.clone(),
+        author: m.author.clone(),
+        narrator: m.narrator.clone(),
+        created: crate::report::utc_now(),
+        program: format!("OpenStage Narrate {}", crate::version()),
+        profile: profile.display_name(),
+        measurement_version: crate::analysis::MEASUREMENT_VERSION.into(),
+        settings: settings.clone(),
+        lame_version,
+        files,
+        check_verdict: format!("{:?}", validation.report.summary.verdict),
+        complete: incomplete.is_empty(),
+        incomplete,
+        settled: validation.settled.clone(),
+    };
+    let fails = validation.fails() > 0;
+    write_atomic(&staging.join(MANIFEST), serde_json::to_vec_pretty(&manifest).map_err(|e| e.to_string())?.as_slice())?;
+    if fails {
+        return Ok(Outcome { folder: staging, promoted: false, manifest, validation });
+    }
+    if !manifest.complete {
+        let note = format!("INCOMPLETE: not ready to upload.\r\n\r\n{}\r\n", manifest.incomplete.join("\r\n"));
+        write_atomic(&staging.join("INCOMPLETE.txt"), note.as_bytes())?;
+    }
+    let _ = std::fs::remove_file(staging.join(DONE));
+    // Promote: one rename, so a delivery folder is never seen half made.
+    let dir = root.join(DELIVERIES);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("could not make {}: {e}", dir.display()))?;
+    // One more than the highest number there, so a deleted delivery's number is never given again.
+    let n = std::fs::read_dir(&dir)
+        .map(|r| r.flatten().filter_map(|e| e.file_name().to_string_lossy().split(' ').next().and_then(|x| x.parse::<u32>().ok())).max().unwrap_or(0))
+        .unwrap_or(0)
+        + 1;
+    let name = format!("{n:03} {}{}", manifest.created.replace(':', "-"), if manifest.complete { "" } else { " incomplete" });
+    let folder = dir.join(name);
+    std::fs::rename(&staging, &folder).map_err(|e| format!("the package was made but could not be moved into {}: {e}; it is still in {}", dir.display(), staging.display()))?;
+    Ok(Outcome { folder, promoted: true, manifest, validation })
+}
+
+fn assets_group(r: SectionRole) -> Group {
+    match r {
+        SectionRole::OpeningCredits => Group::OpeningCredits,
+        SectionRole::ClosingCredits => Group::ClosingCredits,
+        SectionRole::RetailSample => Group::RetailSample,
+        _ => Group::Body,
+    }
+}

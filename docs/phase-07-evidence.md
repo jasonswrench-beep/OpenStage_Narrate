@@ -121,3 +121,40 @@ is refused once a chapter's master is out of date. `resample` unit tests: stream
 
 **Not done:** the window (progress bar, cancel button, choosing the folder); 7.07's full checker on the encoded files;
 7.08's staging and manifest; shipping the DLL beside the packaged program (phase 08); listening to the MP3s.
+
+## 7.07 Final-file validation (engine): implemented, verified in a test
+
+`core/src/project/delivery.rs`, `validate`: the checker from phases 01 and 02 runs on the actual encoded MP3s
+(frames and decoded samples) as a package, with the roles, order and titles from the asset list. Every finding that
+is not a pass is placed: its file, its section, and where to listen, in seconds in the file and in frames of the
+section's edit (for the editor). The profile's listening checks stay "review required" unless a person has settled
+them: credits and sample by the asset list's confirmations, chapter headers and overall quality by the book's
+signoff (phase 06) while it is approved and still stands. Nothing that needs listening is ever shown as a pass by
+itself.
+
+## 7.08 Protected exports (engine): implemented, verified in a test
+
+`delivery::deliver`: encodes into `exports/staging/`, checks it, writes `manifest.json` (every file with what it was
+made from, settings, encoder version, checksums, the verdict, whether complete and why not), and promotes it with one
+rename into `exports/delivery/NNN <time>`. A machine failure keeps it in staging, unpromoted. Waiting on a person
+promotes it marked incomplete (folder name, manifest, `INCOMPLETE.txt`). Cancelling keeps the finished files and
+their record; a retry keeps those that still have their checksums. A file whose job fingerprint matches one in the
+latest delivery is copied byte for byte rather than encoded again. Earlier deliveries are never touched; numbers are
+never reused.
+
+`core/tests/delivery.rs` (2 tests, with the built DLL, 48 kHz generated readings with room tone, mastered through a
+delivery preset at the suggested level): with nothing confirmed, no machine check fails, the package is promoted
+marked incomplete and every remaining issue is a listening check; once confirmed and signed off, a second delivery is
+complete, has no open issue, settles four listening checks, and copies every file from the first. After Chapter Two
+is corrected and re-mastered, a third delivery makes only Chapter Two again; every other MP3 is byte for byte the
+same. A run cancelled during the third file keeps two, and the retry keeps them unchanged (same bytes, same
+modification time). A chapter turned down 10 dB fails its loudness check on the MP3: the package stays in staging,
+unpromoted, with the failure placed in `02 Chapter One.mp3`, section s-2. A missing closing credits stops a run before
+encoding.
+
+**Partly shown for 7.09:** replacing one chapter leaves the other MP3s byte for byte unchanged (the masters too: an
+unchanged section is never re-mastered). Still to do there: the sample and report following a change, and checking a
+cover's size and format.
+
+**Not done for 7.07 and 7.08:** the window (the issue list with "listen here", the progress and cancel, choosing a
+folder outside the project to copy a delivery to); listening; a real reading.

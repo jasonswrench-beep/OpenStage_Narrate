@@ -179,6 +179,21 @@ master; the split sections' masters). A confirmation stands only while its finge
 
 Operations: `set_split` (none removes it; each later part needs a heading), `confirm_asset`.
 
+### Exports (phase 07)
+
+Not in `project.json`: each delivery describes itself. A package is encoded into `exports/staging/` (with
+`done.json`, the files finished so far, their job fingerprints and checksums, so an interrupted run can be retried),
+checked there, given `manifest.json`, and then renamed whole into `exports/delivery/NNN <time>` (with ` incomplete`
+added, and an `INCOMPLETE.txt` beside the files, when something still waits on a person). A package with a machine
+failure stays in staging. Earlier deliveries are never changed.
+
+`manifest.json` (`format` `openstage-narrate-delivery`, `version` 1): the project id, title, author and narrator,
+when it was made, the program, profile and measurement versions, the MP3 settings and LAME's version; for every file,
+its name, role, section, title, the master (id, file, SHA-256) and the stretch of it, the edit and text revision,
+preset name and trim, length, size, SHA-256, its job fingerprint (file name, master checksum, stretch, settings and
+encoder version), and the delivery it was copied from when it was unchanged; the checker's verdict, `complete`, why
+not (`incomplete`), and the listening checks people settled (`settled`).
+
 ## Saving safely
 
 - Every change is an operation (`core/src/project/ops.rs`). It is checked, written to the journal and stored to disk,
