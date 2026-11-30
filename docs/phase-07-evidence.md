@@ -205,3 +205,18 @@ again gives the same values and findings.
 **Not done: a real voice.** The gate asks for a real take. The test runs one when `NARRATE_REAL_TAKE` names a mono WAV
 (for example one of the owner's private recordings in `fixtures/private/`, which stay out of git); it was not run,
 because that needs the owner's go-ahead. Until then 7.10 is verified with generated audio only.
+
+## Stage 2: the window (2026-11-30): implemented, partly checked
+
+`app/src-tauri/src/deliver.rs` (commands `deliver_view`, `deliver_master`, `deliver_suggest`, `deliver_suggest_split`,
+`deliver_listen`, `deliver_cover`, `deliver_run`, `deliver_cancel`, and `dev_deliver_cover_path` in development
+builds; each listed in `build.rs` and granted in `capabilities/default.json`). The package is made on a thread of its
+own from a copy of the manifest, with "deliver-progress" and "deliver-finished" events. The MP3 encoder is looked for
+beside the program, and in development builds also in `target\lame\`. `app/src/deliver.ts` is the panel on the Book
+tab ("Master and deliver"); its words are in `deliverview.ts`, tested under Node (5 tests).
+
+Checked: `tsc --noEmit`, the page's Node tests (26 in all), the Rust side compiled in development and release, and
+`npx tauri build --no-bundle` (built 2026-11-30). **Not checked:** the window was not opened, looked at, driven or
+read by a screen reader. It may list audio devices when it starts, and the owner's rule is to ask first; no drive
+script exists for it yet (`tools/dev/drive-deliver.mjs` is next). The packaged program does not yet carry the DLL
+(phase 08).

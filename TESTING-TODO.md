@@ -106,3 +106,20 @@ ears.
       and words enough to find each place? Do the clips play?
 - [ ] **Fix and verify**: Record its fix for each pickup, hear both joins, accept, then Go and listen and Verify. Sign
       off both chapters and the book; edit something and see the signoff say it no longer stands.
+
+## Phase 07 (mastering and delivery)
+
+- [ ] **Look at the Deliver panel** (Book tab, "Master and deliver"): built 2026-11-30 but never opened. Can every
+      part be reached by keyboard, and does NVDA read the states, the package's readiness and the progress?
+- [ ] **Listen to the Delivery preset on your own voice**: "Listen as mastered" against "Listen unprocessed", levels
+      matched, each stage bypassed in turn. Is anything audibly changed that should not be?
+- [ ] **The suggested level on a real chapter**: does the trim land the file near −20 dB RMS, and are the program's
+      working values right (the limiter 1 dB under ACX's −3 dBFS; more than 6 dB of limiting flagged as audible)?
+- [ ] **A real voice round trip (7.10)**: with your go-ahead, run
+      `set NARRATE_REAL_TAKE=<a mono WAV from fixtures/private>` then `cargo test --release -p narrate-core --test roundtrip -- --nocapture`,
+      and compare the printed master and MP3 levels.
+- [ ] **ACX's cover page**: read https://help.acx.com/s/article/what-are-the-specifications-for-creating-the-cover-art-associated-to-my-audiobook
+      and confirm the cover rules in `core/profiles/acx.json` (then set `verified`, make them fail rather than warn, and
+      raise the profile's version).
+- [ ] **The phase 07 gate**: a two-chapter package with separate credits and a retail sample; a proof-listener
+      approves it; one chapter replaced without disturbing the rest; the package through ACX's own upload checks.
