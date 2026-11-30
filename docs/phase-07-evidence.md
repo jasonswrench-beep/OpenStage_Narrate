@@ -183,3 +183,25 @@ from Chapter One's take needs listening again after Chapter One changes, not aft
 (the third delivery's `changes` name only `03 Chapter Two.mp3` as made again and four unchanged; the cover and the
 report are in the folder). The golden tests (14), the docs test, the editing and proofing gates and the timeline
 unit tests still pass.
+
+## 7.10 The full audio round trip (engine, generated audio): implemented, verified in a test
+
+`core/tests/roundtrip.rs`: a 48 kHz take, edited (a cut inside speech with a 10 ms crossfade), mastered through a
+delivery preset (high-pass, limiter at -4 dBFS) at the suggested trim (+18.21 dB, no limiting, nothing flagged),
+rendered to a 24-bit WAV and encoded with the built DLL. Measured by the checker, master against MP3 (2026-11-30):
+
+| | Master (WAV) | MP3 |
+|---|---|---|
+| RMS | -20.000 dB | -20.265 dB |
+| Sample peak | -8.070 dBFS | -8.335 dBFS |
+| Room tone | -66.58 dB | -67.62 dB |
+| Head / tail | 1.00 s / 2.99 s | 1.00 s / 2.99 s |
+
+The MP3 is 0.27 dB quieter, as phase 00 measured for encoding (which is why the MP3, not the WAV, is what is
+checked). No machine check fails on the MP3. The decoded MP3 lines up with the master with no offset (LAME's Info tag
+is honoured), and around the join every 10 ms window above -50 dB is within 1 dB of the master's. Checking the MP3
+again gives the same values and findings.
+
+**Not done: a real voice.** The gate asks for a real take. The test runs one when `NARRATE_REAL_TAKE` names a mono WAV
+(for example one of the owner's private recordings in `fixtures/private/`, which stay out of git); it was not run,
+because that needs the owner's go-ahead. Until then 7.10 is verified with generated audio only.
