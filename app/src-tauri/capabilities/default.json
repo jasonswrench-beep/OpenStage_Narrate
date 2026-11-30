@@ -80,6 +80,7 @@
     "allow-deliver-cover",
     "allow-deliver-run",
     "allow-deliver-cancel",
+    "allow-deliver-open-folder",
     "allow-dev-deliver-cover-path"
   ]
 }

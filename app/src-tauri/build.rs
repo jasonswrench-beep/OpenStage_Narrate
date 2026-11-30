@@ -73,6 +73,7 @@ fn main() {
         "deliver_cover",
         "deliver_run",
         "deliver_cancel",
+        "deliver_open_folder",
         "dev_deliver_cover_path",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(commands)).expect("the program's build settings are wrong");

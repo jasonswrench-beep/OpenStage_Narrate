@@ -270,6 +270,8 @@ export interface DeliverView {
   latest: { folder: string; manifest: DeliveryManifest } | null;
   running: boolean;
   cover: { file: string; original_name: string; sha256: string } | null;
+  fileLimitSeconds: number;
+  sampleLimitSeconds: number;
 }
 export interface DeliverFinished {
   folder: string | null;

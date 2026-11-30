@@ -98,8 +98,18 @@ pub struct DeliverView {
     encoder: Encoder,
     latest: Option<Latest>,
     running: bool,
-    /// The profile's cover rules (for the page's words), if any.
+    /// The cover picture, if one was added.
     cover: Option<CoverRef>,
+    /// The profile's longest file and longest retail sample, in seconds.
+    file_limit_seconds: f64,
+    sample_limit_seconds: f64,
+}
+
+fn limit_seconds(p: &Profile, id: &str) -> f64 {
+    match p.rule(id).map(|r| &r.comparator) {
+        Some(narrate_core::profile::Comparator::AtMost { value }) => value * 60.0,
+        _ => f64::INFINITY,
+    }
 }
 
 fn view(p: &Project, running: bool) -> Result<DeliverView, String> {
@@ -144,7 +154,20 @@ fn view(p: &Project, running: bool) -> Result<DeliverView, String> {
         latest,
         running,
         cover: m.cover.clone(),
+        file_limit_seconds: limit_seconds(&profile, "acx.file.duration"),
+        sample_limit_seconds: limit_seconds(&profile, "acx.book.sample"),
     })
+}
+
+/// Opens the latest delivery's folder (or, with `staging`, the package kept back after a failed check) in Explorer.
+#[tauri::command]
+pub fn deliver_open_folder(staging: bool, book: State<BookState>) -> Result<(), String> {
+    let b = book.lock().unwrap();
+    let p = project(&b)?;
+    let folder = if staging { Some(p.root().join(delivery::STAGING)).filter(|f| f.exists()) } else { delivery::latest(p.root()) };
+    let folder = folder.ok_or("There is no such folder yet.")?;
+    std::process::Command::new("explorer").arg(&folder).spawn().map_err(|e| format!("Explorer could not be opened: {e}"))?;
+    Ok(())
 }
 
 #[tauri::command]

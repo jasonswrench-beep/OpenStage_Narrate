@@ -272,7 +272,9 @@ const CHECK_BUTTON: Record<AssetCheck, string> = {
 function packageBlock(v: DeliverView): HTMLElement {
   const l = v.list;
   const parts = (a: (typeof l.listening)[number]) => a.parts.map((p) => el("li", {}, `${p.file_name} (${clock(p.seconds)})${p.heading ? `, starts “${p.heading}”` : ""}`));
-  const long = [...l.listening, ...l.samples].filter((a) => l.problems.some((w) => w.includes(`${a.parts[0]?.file_name ?? "\u0000"} is`) && w.includes("split it")));
+  // Sections with a file longer than the profile allows, or already split (so the points can be looked at again).
+  const long = l.listening.filter((a) => a.parts.length > 1 || a.parts.some((p) => p.seconds > v.fileLimitSeconds));
+  const rateOf = (section: string) => v.sections.find((s) => s.section === section)?.rate ?? 44100;
   return el(
     "section",
     { "aria-labelledby": "dl-package" },
@@ -293,7 +295,7 @@ function packageBlock(v: DeliverView): HTMLElement {
           el(
             "div",
             {},
-            el("ul", {}, ...splits.get(a.section)!.map((s) => el("li", {}, `At frame ${s.point.at}${s.pause ? " (in a pause)" : " (no pause found nearby: listen and move it)"}: “${s.point.heading}”.`))),
+            el("ul", {}, ...splits.get(a.section)!.map((s) => el("li", {}, `At ${clock(s.point.at / rateOf(a.section))}${s.pause ? ", in a pause" : ", with no pause found nearby: listen and move it"}. The part after it starts “${s.point.heading}”.`))),
             button("Use these split points", () => void apply({ op: "set_split", section: a.section, points: splits.get(a.section)!.map((s) => s.point) }, "Split points set. Record each continuation heading and place it at its split point."), { class: "button button--primary" }),
           ),
       ),
@@ -349,12 +351,13 @@ function makeBlock(v: DeliverView): HTMLElement {
         "div",
         { class: `callout${finished.promoted && finished.complete ? "" : " callout--warning"}`, role: "region", "aria-label": "The package" },
         el("p", {}, finished.error ? `Not made: ${finished.error}` : finished.promoted ? `${finished.complete ? "Ready to upload" : "Made, but incomplete: something still needs you"}. In ${finished.folder}.` : `Not delivered: a file fails a check. It is kept in ${finished.folder} to look at.`),
+        !finished.error && button("Open the folder", () => void call("deliver_open_folder", { staging: !finished!.promoted }), { class: "button button--small" }),
         finished.issues.length > 0 && el("ul", {}, ...finished.issues.map((i) => el("li", {}, issueWords(i), " ", i.section !== null && i.edit_frame !== null && button("Listen here", () => {
           const r = dv?.sections.find((s) => s.section === i.section);
           if (r) void hear(r, true, Math.max(0, i.edit_frame! - 2 * r.rate));
         }, { class: "button button--small" })))),
       ),
-    v.latest && el("p", { class: "muted" }, `Latest delivery: ${v.latest.folder}, ${v.latest.manifest.files.length} files, ${v.latest.manifest.complete ? "complete" : "incomplete"}.${v.latest.manifest.changes ? ` Made again: ${v.latest.manifest.changes.made_again.join(", ") || "none"}.` : ""}`),
+    v.latest && el("p", { class: "muted" }, `Latest delivery: ${v.latest.folder}, ${v.latest.manifest.files.length} files, ${v.latest.manifest.complete ? "complete" : "incomplete"}.${v.latest.manifest.changes ? ` Made again: ${v.latest.manifest.changes.made_again.join(", ") || "none"}.` : ""} `, button("Open it", () => void call("deliver_open_folder", { staging: false }), { class: "button button--small" })),
   );
 }
 

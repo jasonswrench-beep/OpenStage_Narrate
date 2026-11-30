@@ -34,9 +34,9 @@ fresh session can resume. Detail for each phase is in `docs/phase-NN-evidence.md
    it finds before anything else.
 2. **Look at the Deliver panel**, with the owner's go-ahead (starting the program may list audio devices): open a
    project with recorded sections, "Master and deliver", and work through it by keyboard. Expect rough edges: it was
-   written and compiled but never seen. Known rough spots: the split suggestion shows frames, not times; the "Suggest
-   where to split" button appears only when the file-length problem names the file; confirmations take the name
-   written in the proof-listening panel; there is no button yet to open or copy a delivery folder.
+   written and compiled but never seen. Known rough spots: confirmations take the name written in the proof-listening
+   panel (there is no name field in the Deliver panel); split points can be accepted as suggested but not moved by
+   hand there (a person can set them through `set_split` only); "Open the folder" uses Explorer and has not been tried.
 3. **A drive script, `tools/dev/drive-deliver.mjs`**, like `drive-proof.mjs` (test signal only, output silenced,
    `dev_deliver_cover_path` for the cover): record two chapters, credits and a sample, add the Delivery preset, use the
    suggested levels, master, confirm, make the package, cancel one run, replace a chapter; PASS or FAIL; screenshots in
