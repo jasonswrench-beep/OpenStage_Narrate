@@ -53,10 +53,110 @@ pub fn resample(samples: &[f32], channels: usize, from: u32, to: u32) -> Result<
     Ok(inter)
 }
 
+/// The same conversion for one channel, a stretch at a time, for audio too long to hold at once. The total length
+/// is known in advance, so the output has exactly round(total × to / from) frames, aligned with the input.
+pub struct Stream {
+    r: Option<FftFixedIn<f64>>,
+    input: Vec<f64>,
+    skip: usize,
+    wanted: u64,
+    given: u64,
+}
+
+impl Stream {
+    pub fn new(from: u32, to: u32, total_frames: u64) -> Result<Self, String> {
+        let wanted = (total_frames as f64 * to as f64 / from as f64).round() as u64;
+        if from == to {
+            return Ok(Self { r: None, input: Vec::new(), skip: 0, wanted, given: 0 });
+        }
+        let r = FftFixedIn::<f64>::new(from as usize, to as usize, 1024, 2, 1).map_err(|e| e.to_string())?;
+        let skip = r.output_delay();
+        Ok(Self { r: Some(r), input: Vec::new(), skip, wanted, given: 0 })
+    }
+
+    fn give(&mut self, block: &[f64], out: &mut Vec<f32>) {
+        let mut b = block;
+        let s = self.skip.min(b.len());
+        self.skip -= s;
+        b = &b[s..];
+        let room = (self.wanted - self.given) as usize;
+        let b = &b[..b.len().min(room)];
+        out.extend(b.iter().map(|&x| x as f32));
+        self.given += b.len() as u64;
+    }
+
+    /// Converts the next stretch, appending what is ready to `out`.
+    pub fn push(&mut self, samples: &[f32], out: &mut Vec<f32>) -> Result<(), String> {
+        let Some(r) = self.r.as_mut() else {
+            let room = (self.wanted - self.given) as usize;
+            let s = &samples[..samples.len().min(room)];
+            out.extend_from_slice(s);
+            self.given += s.len() as u64;
+            return Ok(());
+        };
+        self.input.extend(samples.iter().map(|&x| x as f64));
+        let mut pos = 0;
+        let mut blocks = Vec::new();
+        loop {
+            let need = r.input_frames_next();
+            if self.input.len() - pos < need {
+                break;
+            }
+            let b = r.process(&[&self.input[pos..pos + need]], None).map_err(|e| e.to_string())?;
+            blocks.push(b.into_iter().next().unwrap_or_default());
+            pos += need;
+        }
+        self.input.drain(..pos);
+        for b in blocks {
+            self.give(&b, out);
+        }
+        Ok(())
+    }
+
+    /// The rest, up to the exact length.
+    pub fn finish(&mut self, out: &mut Vec<f32>) -> Result<(), String> {
+        let Some(r) = self.r.as_mut() else { return Ok(()) };
+        let mut blocks = Vec::new();
+        if !self.input.is_empty() {
+            let b = r.process_partial(Some(&[&self.input[..]]), None).map_err(|e| e.to_string())?;
+            blocks.push(b.into_iter().next().unwrap_or_default());
+            self.input.clear();
+        }
+        for b in blocks {
+            self.give(&b, out);
+        }
+        while self.given < self.wanted {
+            let r = self.r.as_mut().unwrap();
+            let b = r.process_partial::<&[f64]>(None, None).map_err(|e| e.to_string())?;
+            let b = b.into_iter().next().unwrap_or_default();
+            if b.is_empty() {
+                break;
+            }
+            self.give(&b, out);
+        }
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::measure;
+
+    #[test]
+    fn streaming_gives_the_same_as_all_at_once() {
+        let s: Vec<f32> = (0..48000 * 2 + 777).map(|i| (0.3 * (i as f64 * 0.013).sin() + 0.1 * (i as f64 * 0.31).sin()) as f32).collect();
+        let whole = resample(&s, 1, 48000, 44100).unwrap();
+        let mut st = Stream::new(48000, 44100, s.len() as u64).unwrap();
+        let mut out = Vec::new();
+        for chunk in s.chunks(5000) {
+            st.push(chunk, &mut out).unwrap();
+        }
+        st.finish(&mut out).unwrap();
+        assert_eq!(out.len(), whole.len());
+        let worst = out.iter().zip(&whole).map(|(a, b)| (a - b).abs()).fold(0f32, f32::max);
+        assert!(worst < 1e-5, "differs by {worst}");
+    }
 
     #[test]
     fn tone_keeps_its_level_and_length() {

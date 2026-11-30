@@ -12,6 +12,8 @@ rust-version.workspace = true
 # Decoding MP3 to check the file actually written: a bit-exact Rust port of minimp3 (MIT or Apache-2.0).
 nanomp3 = "0.2"
 rubato = "0.16"
+# Loading libmp3lame.dll at run time (decision D3): the encoder is never linked in. ISC.
+libloading = "0.8"
 sha2 = "0.10"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

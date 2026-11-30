@@ -23,6 +23,10 @@ if errorlevel 1 (
   exit /b 1
 )
 if not exist "%~dp0app\node_modules" ( pushd app & call npm ci & popd )
+if not exist "%~dp0target\lame\libmp3lame.dll" (
+  echo Building the MP3 encoder for the encoding tests ^(tools\build-lame-dll.ps1^)...
+  powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\build-lame-dll.ps1" >> "%LOG%" 2>&1
+)
 
 echo === The engine and the prototypes (cargo test) ===
 cargo test --release --workspace > "%LOG%" 2>&1

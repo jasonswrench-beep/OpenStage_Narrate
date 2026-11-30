@@ -74,21 +74,50 @@ serde and serde_json (reading and writing settings and reports)
   Apache License 2.0 or MIT License
   https://serde.rs
 
+libloading (loading the MP3 encoder's DLL at run time; Rust crate linked into the program)
+  Copyright (c) 2015, Simonas Kazlauskas
+  ISC License (text below)
+  https://github.com/nagisa/rust_libloading
+
 The libraries above pull in further small crates of their own, all under Apache-2.0, MIT, BSD or similar
 permissive licences. The complete generated list of every crate in the shipped program, with its licence text, is
 part of the release work (checklist 2.07 and 8.06) and is not yet in this file.
 
 ---
 
+Shipped beside the program, not linked into it (decision D3 in docs/decisions.md):
+
+LAME 3.100 (libmp3lame.dll, the MP3 encoder, loaded at run time; built by tools/build-lame-dll.ps1 from LAME's own
+source with no changes)
+  Copyright (c) 1999-2000 Mark Taylor, (c) 2000 Don Melton, and the other LAME authors named in its source
+  GNU Library General Public License, version 2 (LGPL-2.0), in LAME-COPYING.txt beside the DLL
+  https://lame.sourceforge.io
+  The DLL is a separate library: it may be replaced with another build of libmp3lame 3.100 or later. Its source is
+  available from the LAME project, and on request with the build of this program it came with.
+
 Not part of the program:
 
-The Phase 00 prototype (prototype/, never shipped) also uses LAME 3.100 through mp3lame-encoder and mp3lame-sys (LAME is LGPL-2.0).
-How the program will carry an MP3
-encoder is decided in docs/decisions.md (D3); this notice will list it when it does.
+The Phase 00 prototype (prototype/, never shipped) also uses LAME 3.100 through mp3lame-encoder and mp3lame-sys,
+linked statically.
 
 ---
 
 The licence of the code above that asks for its text to be included:
+
+=== libloading (ISC) ===
+
+Copyright (c) 2015, Simonas Kazlauskas
+
+Permission to use, copy, modify, and/or distribute this software for any purpose with or without
+fee is hereby granted, provided that the above copyright notice and this permission notice appear
+in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS
+SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE
+AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT,
+NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
+THIS SOFTWARE.
 
 === rubato, realfft, zip and quick-xml (MIT) ===
 

@@ -91,3 +91,33 @@ master is the same record as before, and an edit makes the split need checking.
 
 **Not done for 7.04 and 7.05:** the window, and listening. The suggestion prefers pauses, not passage boundaries;
 that may need refining once real readings are split.
+
+## 7.06 Encoding MP3s (engine): implemented, verified in a test
+
+**The DLL.** `tools/build-lame-dll.ps1` builds `libmp3lame.dll` from the LAME 3.100 source cargo had already downloaded
+for the prototype (mp3lame-sys 0.1.11), with the same files and flags that crate uses on Windows, plus LAME's decoder,
+so the DLL has LAME's standard exports (`include/lame.def`) and any libmp3lame 3.100 or later can replace it. It sets
+the compiler's paths itself, because `vcvars64.bat` failed here on a long PATH. Built 2026-11-30 with Visual Studio
+18's MSVC: 550,912 bytes, SHA-256 e37cfcc92029073028980b14a3f557542db1a0c4152407a5e1b1dacb34be3101, in `target\lame\`
+with LAME's licence (`LAME-COPYING.txt`) and `BUILD.txt`. It is a build product and is not committed. Nothing was
+downloaded.
+
+**The encoder.** `core/src/encode.rs` loads LAME at run time (`libloading`, ISC) and never links it; without the DLL
+the error says it is not installed. A stretch of a master is read a second at a time, converted to 44.1 kHz with a new
+streaming form of the engine's resampler (`resample::Stream`, the same output as the whole-buffer one), and encoded
+as 192 kbps CBR mono at LAME quality 2 with its Info tag (the Phase 00 prototype's settings). Progress after every
+second; cancelling removes the partial file; an existing file is never written over. The written file is then
+scanned frame by frame: MPEG-1 Layer III, 44.1 kHz, mono, constant 192 kbps, the Info tag, no damage, and its length
+against the source. `core/src/project/export.rs` makes the jobs from the asset list (each part of each section, in
+listening order, the sample last) only from current masters, and encodes them in turn with one progress count.
+
+`core/tests/encoding.rs` (3 tests, against the built DLL): a missing DLL is said in words; a 48 kHz master stretch
+becomes a file that passes the frame scan, decodes at 44.1 kHz mono with its level within 0.3 dB of the source's
+?20 dB RMS, and is byte for byte the same when made again; no overwrite; a cancelled job leaves nothing. A package of
+credits, a chapter split in two, and a sample encodes to five files in listening order, each the right length, and
+is refused once a chapter's master is out of date. `resample` unit tests: streaming equals whole-buffer within 1e-5.
+
+`RUN TESTS.bat` now builds the DLL when it is missing; that change has not been run (no full run today).
+
+**Not done:** the window (progress bar, cancel button, choosing the folder); 7.07's full checker on the encoded files;
+7.08's staging and manifest; shipping the DLL beside the packaged program (phase 08); listening to the MP3s.

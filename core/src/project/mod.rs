@@ -2,6 +2,7 @@
 //! outline, performance notes and manuscript revisions; takes (phase 04) and their edits (phase 05). Everything here can be used and tested without a window.
 
 pub mod assets;
+pub mod export;
 pub mod import;
 pub mod masters;
 pub mod model;

@@ -4,6 +4,7 @@
 pub mod analysis;
 pub mod check;
 pub mod clip;
+pub mod encode;
 pub mod fixtures;
 pub mod intake;
 pub mod mastering;
