@@ -71,6 +71,15 @@
     "allow-proof-view",
     "allow-proof-play",
     "allow-proof-export",
-    "allow-dev-proof-export-path"
+    "allow-dev-proof-export-path",
+    "allow-deliver-view",
+    "allow-deliver-master",
+    "allow-deliver-suggest",
+    "allow-deliver-suggest-split",
+    "allow-deliver-listen",
+    "allow-deliver-cover",
+    "allow-deliver-run",
+    "allow-deliver-cancel",
+    "allow-dev-deliver-cover-path"
   ]
 }

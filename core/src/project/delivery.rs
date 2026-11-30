@@ -30,7 +30,7 @@ pub const FORMAT: &str = "openstage-narrate-delivery";
 const DONE: &str = "done.json";
 
 /// A finding tied to its file, its section, and where to listen.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Issue {
     /// The file (None for the package as a whole).
     pub file: Option<String>,
@@ -252,14 +252,18 @@ pub fn read_manifest(folder: &Path) -> Result<DeliveryManifest, String> {
 
 /// Encodes, checks and (if nothing fails) promotes the package (checklist 7.08). `progress` is told the file's index
 /// and the frames done and in all, and returns false to cancel; staging is then kept for a retry.
-pub fn deliver(p: &Project, profile: &Profile, lame: &Lame, settings: &Mp3Settings, mut progress: impl FnMut(usize, u64, u64) -> bool) -> Result<Outcome, String> {
-    let m = &p.manifest;
-    let root = p.root();
+pub fn deliver(p: &Project, profile: &Profile, lame: &Lame, settings: &Mp3Settings, progress: impl FnMut(usize, u64, u64) -> bool) -> Result<Outcome, String> {
+    deliver_from(p.root(), &p.manifest, profile, lame, settings, progress)
+}
+
+/// As `deliver`, from the project's folder and a copy of its manifest, so it can run on a thread of its own while the
+/// project stays open. It writes only under `exports/`; the manifest is never changed.
+pub fn deliver_from(root: &Path, m: &Manifest, profile: &Profile, lame: &Lame, settings: &Mp3Settings, mut progress: impl FnMut(usize, u64, u64) -> bool) -> Result<Outcome, String> {
     let list = assets::build(m, profile)?;
     if !list.problems.is_empty() {
         return Err(format!("the package cannot be made yet: {}", list.problems.join("; ")));
     }
-    let jobs = export::jobs(p, &list)?;
+    let jobs = export::jobs_from(m, &list)?;
     let lame_version = lame.version();
     let staging = root.join(STAGING);
     std::fs::create_dir_all(&staging).map_err(|e| format!("could not make {}: {e}", staging.display()))?;

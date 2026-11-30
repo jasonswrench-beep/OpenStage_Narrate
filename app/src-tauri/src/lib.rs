@@ -7,6 +7,7 @@ mod book;
 mod booth;
 mod editor;
 mod playback;
+mod deliver;
 mod proof;
 mod session;
 
@@ -566,6 +567,7 @@ pub fn run() {
         .manage(BookState::default())
         .manage(BoothState::default())
         .manage(editor::EditorState::default())
+        .manage(deliver::DeliverState::default())
         .setup(|app| {
             if let Ok(dir) = app.path().app_config_dir() {
                 app.state::<BookState>().lock().unwrap().load_recent(dir.join("recent-projects.json"));
@@ -640,7 +642,8 @@ pub fn run() {
         booth_devices, booth_choose, booth_arm, booth_disarm, booth_levels, booth_record, booth_pause, booth_resume, booth_stop, booth_anchor,
         booth_mark, booth_monitor, booth_play_take, booth_take_info, booth_check_take, dev_booth_test_signal,
         editor::edit_view, editor::edit_peaks, editor::edit_play, editor::edit_preview, editor::edit_pauses, editor::edit_room_tone_gain, editor::edit_pickup_bounds, editor::edit_punch_start, editor::edit_punch_finish, editor::edit_punch_cancel, editor::dev_silent_output,
-        proof::proof_view, proof::proof_play, proof::proof_export, proof::dev_proof_export_path
+        proof::proof_view, proof::proof_play, proof::proof_export, proof::dev_proof_export_path,
+        deliver::deliver_view, deliver::deliver_master, deliver::deliver_suggest, deliver::deliver_suggest_split, deliver::deliver_listen, deliver::deliver_cover, deliver::deliver_run, deliver::deliver_cancel, deliver::dev_deliver_cover_path
     ]);
     #[cfg(not(debug_assertions))]
     let builder = builder.invoke_handler(tauri::generate_handler![
@@ -651,7 +654,8 @@ pub fn run() {
         booth_devices, booth_choose, booth_arm, booth_disarm, booth_levels, booth_record, booth_pause, booth_resume, booth_stop, booth_anchor,
         booth_mark, booth_monitor, booth_play_take, booth_take_info, booth_check_take,
         editor::edit_view, editor::edit_peaks, editor::edit_play, editor::edit_preview, editor::edit_pauses, editor::edit_room_tone_gain, editor::edit_pickup_bounds, editor::edit_punch_start, editor::edit_punch_finish, editor::edit_punch_cancel,
-        proof::proof_view, proof::proof_play, proof::proof_export
+        proof::proof_view, proof::proof_play, proof::proof_export,
+        deliver::deliver_view, deliver::deliver_master, deliver::deliver_suggest, deliver::deliver_suggest_split, deliver::deliver_listen, deliver::deliver_cover, deliver::deliver_run, deliver::deliver_cancel
     ]);
     builder.run(tauri::generate_context!()).expect("OpenStage Narrate could not start");
 }

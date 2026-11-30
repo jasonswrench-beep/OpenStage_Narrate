@@ -65,6 +65,15 @@ fn main() {
         "proof_play",
         "proof_export",
         "dev_proof_export_path",
+        "deliver_view",
+        "deliver_master",
+        "deliver_suggest",
+        "deliver_suggest_split",
+        "deliver_listen",
+        "deliver_cover",
+        "deliver_run",
+        "deliver_cancel",
+        "dev_deliver_cover_path",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(commands)).expect("the program's build settings are wrong");
 }

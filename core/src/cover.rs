@@ -111,7 +111,7 @@ pub fn inspect(b: &[u8]) -> Option<CoverInfo> {
 }
 
 /// One finding about the cover, in words.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct CoverFinding {
     pub status: Status,
     pub words: String,

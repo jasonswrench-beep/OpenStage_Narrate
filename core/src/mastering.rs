@@ -276,7 +276,12 @@ impl Chain {
 
 /// Runs a whole stretch through a preset (for short stretches: listening, tests).
 pub fn apply(p: &Preset, rate: u32, bypass: &[Stage], input: &[f32]) -> Vec<f32> {
-    let mut c = Chain::new(Some(p), 0.0, rate, bypass);
+    apply_with(Some(p), 0.0, rate, bypass, input)
+}
+
+/// As `apply`, with a chapter's level trim and possibly no preset (the trim alone).
+pub fn apply_with(p: Option<&Preset>, trim_db: f64, rate: u32, bypass: &[Stage], input: &[f32]) -> Vec<f32> {
+    let mut c = Chain::new(p, trim_db, rate, bypass);
     let mut out = Vec::with_capacity(input.len());
     c.process(input, &mut out);
     c.finish(&mut out);

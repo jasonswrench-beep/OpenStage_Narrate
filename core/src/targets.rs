@@ -47,7 +47,7 @@ impl Targets {
 }
 
 /// A suggestion for one chapter.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Plan {
     /// The level trim to set (dB), added to the preset's gain.
     pub trim_db: f64,

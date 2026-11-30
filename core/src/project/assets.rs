@@ -14,7 +14,8 @@ use crate::profile::{Comparator, Profile};
 use crate::render::{self, Renderer};
 use crate::report::Status;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Group {
     OpeningCredits,
     Body,
@@ -23,7 +24,8 @@ pub enum Group {
 }
 
 /// Whether a section's audio is ready to deliver.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(tag = "state", content = "master", rename_all = "snake_case")]
 pub enum Ready {
     /// Its newest master matches its edit, preset and trim.
     Current(String),
@@ -34,7 +36,7 @@ pub enum Ready {
 }
 
 /// One delivery file: a whole section, or a part of a split one.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Part {
     pub file_name: String,
     pub title: String,
@@ -46,7 +48,7 @@ pub struct Part {
     pub heading: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Asset {
     pub section: String,
     pub group: Group,
@@ -56,7 +58,7 @@ pub struct Asset {
     pub parts: Vec<Part>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Confirmation {
     pub item: AssetCheck,
     /// What to check, in words.
@@ -67,7 +69,7 @@ pub struct Confirmation {
     pub out_of_date: bool,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct AssetList {
     /// Opening credits, the book in outline order, closing credits.
     pub listening: Vec<Asset>,
@@ -341,7 +343,7 @@ pub fn set_cover(p: &mut Project, bytes: &[u8], original_name: &str) -> Result<(
 }
 
 /// A suggested place to split.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct SplitSuggestion {
     pub point: SplitPoint,
     /// The pause it falls in, or None if none was found nearby (then a person chooses by listening).

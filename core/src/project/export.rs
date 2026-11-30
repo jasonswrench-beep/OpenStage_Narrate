@@ -3,6 +3,7 @@
 //! the delivery folder and the manifest are 7.08's.
 
 use super::assets::{AssetList, Ready};
+use super::model::Manifest;
 use super::store::Project;
 use crate::encode::{self, Encoded, Lame, Mp3Settings};
 use std::path::{Path, PathBuf};
@@ -22,6 +23,11 @@ pub struct Job {
 /// The files to make, in listening order with the sample last. Refused, with every reason, when a section's master
 /// is not current: an MP3 is only ever made from the master that matches the edit.
 pub fn jobs(p: &Project, list: &AssetList) -> Result<Vec<Job>, String> {
+    jobs_from(&p.manifest, list)
+}
+
+/// As `jobs`, from a project's manifest alone (for a delivery running on its own thread).
+pub fn jobs_from(m: &Manifest, list: &AssetList) -> Result<Vec<Job>, String> {
     let mut out = Vec::new();
     let mut not_ready = Vec::new();
     for a in list.listening.iter().chain(&list.samples) {
@@ -29,7 +35,7 @@ pub fn jobs(p: &Project, list: &AssetList) -> Result<Vec<Job>, String> {
             not_ready.push(a.spoken_heading.clone());
             continue;
         };
-        let master = p.manifest.masters.iter().find(|x| &x.id == id).ok_or("a master is missing from the project")?;
+        let master = m.masters.iter().find(|x| &x.id == id).ok_or("a master is missing from the project")?;
         for part in &a.parts {
             out.push(Job { section: a.section.clone(), file_name: format!("{}.mp3", part.file_name), master: master.file.clone(), from: part.from, to: part.to });
         }
