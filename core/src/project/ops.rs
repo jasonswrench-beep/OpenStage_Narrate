@@ -64,7 +64,23 @@ pub enum Op {
     /// Where the proof-listener is, and at what speed (checklist 6.01).
     SetReviewPlace { section: String, position: u64, speed: f64 },
     /// Records a chapter master whose file has been written (checklist 7.01).
-    AddMaster { section: String, file: String, edit_revision: u64, preset: Option<Preset>, source: String, sample_rate: u32, frames: u64, sha256: String, at: String },
+    AddMaster {
+        section: String,
+        file: String,
+        edit_revision: u64,
+        preset: Option<Preset>,
+        #[serde(default)]
+        trim_db: f64,
+        source: String,
+        sample_rate: u32,
+        frames: u64,
+        sha256: String,
+        at: String,
+        #[serde(default)]
+        measured: Option<Measured>,
+    },
+    /// A section's level trim (checklist 7.03); 0 removes it.
+    SetTrim { section: String, trim_db: f64 },
     /// Adds a mastering preset, or replaces the one with its name (checklist 7.02).
     SavePreset { preset: Preset },
     /// Removes a preset no choice uses.
@@ -308,7 +324,17 @@ fn apply_inner(m: &mut Manifest, op: &Op) -> Result<(), String> {
             r.locked = true;
             m.recording_revision = Some(revision.clone());
         }
-        Op::AddMaster { section, file, edit_revision, preset, source, sample_rate, frames, sha256, at } => {
+        Op::SetTrim { section, trim_db } => {
+            find(m, section)?;
+            if !trim_db.is_finite() || !(-30.0..=30.0).contains(trim_db) {
+                return err("a chapter's level trim is from -30 to 30 dB");
+            }
+            m.mastering.trims.retain(|(s, _)| s != section);
+            if *trim_db != 0.0 {
+                m.mastering.trims.push((section.clone(), *trim_db));
+            }
+        }
+        Op::AddMaster { section, file, edit_revision, preset, trim_db, source, sample_rate, frames, sha256, at, measured } => {
             let tl = m.timeline(section).ok_or("that section has no edit to master")?;
             if tl.revision != *edit_revision {
                 return err("the chapter was edited while its master was being made; make the master again");
@@ -326,10 +352,12 @@ fn apply_inner(m: &mut Manifest, op: &Op) -> Result<(), String> {
                 text_revision,
                 preset: preset.clone(),
                 source: source.clone(),
+                trim_db: *trim_db,
                 sample_rate: *sample_rate,
                 frames: *frames,
                 sha256: sha256.clone(),
                 rendered_at: at.clone(),
+                measured: measured.clone(),
             });
             let media = m.new_id("m");
             m.media.push(MediaRef { id: media, kind: MediaKind::Master, file: file.clone(), sha256: Some(sha256.clone()) });

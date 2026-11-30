@@ -7,6 +7,7 @@ use narrate_core::project::timeline::Edit;
 use narrate_core::project::{Op, Project};
 use narrate_core::record::Finished;
 use narrate_core::render::Renderer;
+use narrate_core::targets::{self, Targets};
 use narrate_core::wav::{self, WavFormat, WavReader};
 use std::path::{Path, PathBuf};
 
@@ -23,6 +24,11 @@ fn device() -> DeviceInfo {
 }
 
 fn book(root: &Path) -> (Project, String) {
+    let samples: Vec<f32> = (0..6 * RATE as u64).map(|k| 0.25 * ((k as f32) * 0.05).sin()).collect();
+    book_with(root, &samples)
+}
+
+fn book_with(root: &Path, samples: &[f32]) -> (Project, String) {
     let mut p = Project::create(root, "Book").unwrap();
     p.commit_direct(|m| {
         let id = m.new_id("s");
@@ -30,10 +36,9 @@ fn book(root: &Path) -> (Project, String) {
         Ok(())
     })
     .unwrap();
-    // Six seconds of a tone, recorded the way the booth enters a take.
-    let samples: Vec<f32> = (0..6 * RATE as u64).map(|k| 0.25 * ((k as f32) * 0.05).sin()).collect();
+    // Recorded the way the booth enters a take.
     let (take, path) = takes::begin(&mut p, NewTake { kind: TakeKind::Reading, section: Some("s-1"), device: device(), sample_rate: RATE, bits: 24 }).unwrap();
-    wav::write_all(&path, WavFormat::pcm(RATE, 1, 24), &samples).unwrap();
+    wav::write_all(&path, WavFormat::pcm(RATE, 1, 24), samples).unwrap();
     takes::finish(&mut p, &take, &Finished { frames: samples.len() as u64, interrupted: None, overruns_at: vec![], overrun_frames: 0 }).unwrap();
     p.apply(Op::CreateTimeline { section: "s-1".into(), takes: vec![take.clone()] }).unwrap();
     p.save().unwrap();
@@ -164,4 +169,61 @@ fn a_preset_masters_under_its_ceiling_and_changing_the_choice_makes_it_stale() {
     let mut bad = p.manifest.presets[0].clone();
     bad.limiter.as_mut().unwrap().ceiling_db = 3.0;
     assert!(p.apply(Op::SavePreset { preset: bad }).is_err());
+}
+/// A quiet reading in a quiet room: room tone, then phrases with pauses between, one loud moment.
+fn quiet_reading() -> Vec<f32> {
+    let mut seed = 7u32;
+    let mut noise = move || {
+        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        ((seed >> 8) as f32 / (1u32 << 24) as f32 * 2.0 - 1.0) * 0.0003
+    };
+    let r = RATE as usize;
+    let mut x: Vec<f32> = (0..r).map(|_| noise()).collect();
+    for phrase in 0..10 {
+        for k in 0..2 * r {
+            let s = 0.04 * ((k as f32) * 0.07).sin() * (1.0 + 0.5 * ((k as f32) * 0.0021).sin());
+            x.push(s + noise());
+        }
+        if phrase == 4 {
+            let n = x.len();
+            x[n - r] = 0.2;
+        }
+        for _ in 0..r {
+            x.push(noise());
+        }
+    }
+    x
+}
+
+#[test]
+fn the_suggested_trim_brings_a_quiet_chapter_to_the_targets() {
+    let root = dir("targets");
+    let (mut p, _) = book_with(&root, &quiet_reading());
+    let profile = narrate_core::profile::Profile::acx();
+    let t = Targets::from_profile(&profile).unwrap();
+    p.apply(Op::SavePreset {
+        preset: Preset { name: "Delivery".into(), narrator: String::new(), setup: String::new(), high_pass_hz: Some(80.0), compressor: None, de_esser: None, gain_db: 0.0, limiter: Some(Limiter { ceiling_db: t.ceiling_db, release_ms: 100.0, lookahead_ms: 5.0 }) },
+    })
+    .unwrap();
+    p.apply(Op::ChoosePreset { section: None, choice: PresetChoice::Named("Delivery".into()) }).unwrap();
+    p.save().unwrap();
+
+    let plan = masters::suggest(&p, "s-1", &profile).unwrap();
+    assert!(plan.attention.is_empty(), "{:?}", plan.attention);
+    assert!(plan.trim_db > 10.0, "a quiet reading is raised ({})", plan.trim_db);
+    p.apply(Op::SetTrim { section: "s-1".into(), trim_db: plan.trim_db }).unwrap();
+    p.save().unwrap();
+    masters::render(&mut p, "s-1").unwrap();
+
+    // The file's own measurements, not the plan's, are what count.
+    let m = p.manifest.latest_master("s-1").unwrap();
+    assert_eq!(m.trim_db, plan.trim_db);
+    let got = m.measured.clone().unwrap();
+    assert!((got.rms_db - plan.expected_rms_db).abs() < 0.5, "{} against {}", got.rms_db, plan.expected_rms_db);
+    assert!(got.sample_peak_db <= t.ceiling_db + 1e-4, "peak {}", got.sample_peak_db);
+    assert!(targets::assess(got.rms_db, got.sample_peak_db, got.noise_floor_db, &t).is_empty(), "{:?}", targets::assess(got.rms_db, got.sample_peak_db, got.noise_floor_db, &t));
+
+    // A different trim makes the master stale.
+    p.apply(Op::SetTrim { section: "s-1".into(), trim_db: 0.0 }).unwrap();
+    assert!(matches!(masters::state(&p.manifest, "s-1"), MasterState::Stale(_)));
 }

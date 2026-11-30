@@ -20,6 +20,7 @@ pub mod resample;
 pub mod roomtone;
 pub mod spacing;
 pub mod stretch;
+pub mod targets;
 pub mod wav;
 
 #[cfg(test)]

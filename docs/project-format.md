@@ -157,8 +157,13 @@ override (`book`, `unprocessed`, or `named` with a preset's name). A master reco
 when it was made, so changing a preset makes masters made with it stale; the unprocessed performance is always one
 choice away, because a master is rendered from the untouched edit.
 
+`mastering.trims` holds each section's level trim in dB (checklist 7.03), added to the preset's gain; the program
+suggests it from the chapter as it would be mastered, but the person sets it. A master records its `trim_db` and
+`measured`: the written file's own RMS level, sample peak and room-tone level (none when no clear room tone was found).
+A changed trim makes the master stale.
+
 Operations: `add_master`, recorded only after the file is written and read back whole; `save_preset` (adds, or
-replaces by name), `remove_preset` (refused while chosen), `choose_preset`.
+replaces by name), `remove_preset` (refused while chosen), `choose_preset`, `set_trim`.
 
 ## Saving safely
 

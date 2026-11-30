@@ -40,3 +40,19 @@ preset or choosing unprocessed makes it stale; a chosen preset cannot be removed
 
 **Not done:** listening. Whether a preset sounds right on a real voice needs the owner's ears. The window (choosing a
 preset, A/B, bypass while listening) is not built yet.
+
+## 7.03 Delivery targets (engine): implemented, verified in a test
+
+`core/src/targets.rs`. The limits are read from the profile (`acx.file.rms` −23 to −18 dB, `acx.file.peak` −3 dBFS,
+`acx.file.noise_floor` −60 dB); the target is the middle of the range (−20 dB RMS). Working values of this program,
+not ACX's, to be tuned by listening: the limiter's ceiling sits 1 dB under the peak limit (−4 dBFS) for what encoding
+adds; the room tone should stay 2 dB under its limit; more than 6 dB of limiting is flagged as likely to be heard.
+`masters::suggest` measures the chapter as it would be mastered (preset, no trim, no limiter) and plans the trim; it
+says in words when loudness and the noise floor cannot both be met (then it stops at the edge of the range), when no
+clean room tone was found, when a limiter is missing, and when limiting would be heavy. The person sets the trim
+(`set_trim`). Every master records the written file's own RMS, sample peak and room tone.
+
+Unit tests in `targets.rs` (5) and `core/tests/mastering.rs` (a quiet reading raised by the suggested trim: the
+file's own level within 0.5 dB of the plan, peak at or under −4 dBFS, nothing to flag; a changed trim makes the
+master stale). Found while testing: rounding to 24 bits could put a sample a hair over the ceiling; the limiter now
+aims 0.001 dB under it.

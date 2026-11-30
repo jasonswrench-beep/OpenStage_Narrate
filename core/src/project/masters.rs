@@ -6,8 +6,12 @@
 use super::model::*;
 use super::ops::{safe_file_name, Op};
 use super::store::Project;
-use crate::mastering::Chain;
+use crate::analysis::Analyzer;
+use crate::mastering::{Chain, Stage};
+use crate::profile::Profile;
 use crate::render::Renderer;
+use crate::roomtone::{self, NoiseFloor};
+use crate::targets::{self, Plan, Targets};
 use crate::wav::{SafeWavWriter, WavFormat, WavReader};
 use sha2::{Digest, Sha256};
 use std::io::Read;
@@ -29,7 +33,7 @@ pub enum MasterState<'a> {
 pub fn state<'a>(m: &'a Manifest, section: &str) -> MasterState<'a> {
     let Some(master) = m.latest_master(section) else { return MasterState::None };
     let edit = m.timeline(section).map(|t| t.revision);
-    if edit == Some(master.edit_revision) && master.preset.as_ref() == m.preset_for(section) {
+    if edit == Some(master.edit_revision) && master.preset.as_ref() == m.preset_for(section) && master.trim_db == m.trim_for(section) {
         MasterState::Current(master)
     } else {
         MasterState::Stale(master)
@@ -71,13 +75,11 @@ fn free_name(root: &Path, m: &Manifest, section: &Section, revision: u64) -> Str
     }
 }
 
-/// The chapter, a second at a time, through the preset's chain (if any) into a new 24-bit mono WAV.
-fn write(r: &mut Renderer, preset: Option<&Preset>, path: &Path) -> Result<u64, String> {
-    let Some(preset) = preset else { return r.write_wav(path) };
+/// Runs the chapter, a second at a time, through a chain, handing each processed stretch to `sink`. With no preset
+/// and no trim the chain changes nothing.
+fn run(r: &mut Renderer, mut chain: Chain, mut sink: impl FnMut(&[f32]) -> Result<(), String>) -> Result<(), String> {
     let rate = r.sample_rate();
     let total = r.length();
-    let mut chain = Chain::new(preset, rate, &[]);
-    let mut w = SafeWavWriter::create(path, WavFormat::pcm(rate, 1, 24)).map_err(|e| format!("could not create {}: {e}", path.display()))?;
     let mut buf = vec![0f32; rate as usize];
     let mut out = Vec::with_capacity(rate as usize * 2);
     let mut at = 0;
@@ -86,13 +88,62 @@ fn write(r: &mut Renderer, preset: Option<&Preset>, path: &Path) -> Result<u64, 
         r.render(at, &mut buf[..n])?;
         out.clear();
         chain.process(&buf[..n], &mut out);
-        w.write(&out).map_err(|e| e.to_string())?;
+        sink(&out)?;
         at += n as u64;
     }
     out.clear();
     chain.finish(&mut out);
-    w.write(&out).map_err(|e| e.to_string())?;
+    sink(&out)
+}
+
+/// Writes the chapter through its chain into a new 24-bit mono WAV.
+fn write(r: &mut Renderer, chain: Chain, path: &Path) -> Result<u64, String> {
+    let mut w = SafeWavWriter::create(path, WavFormat::pcm(r.sample_rate(), 1, 24)).map_err(|e| format!("could not create {}: {e}", path.display()))?;
+    run(r, chain, |s| w.write(s).map_err(|e| e.to_string()))?;
     w.finish().map_err(|e| e.to_string())
+}
+
+/// Reads a written file back whole and measures it: its frames, and its level, peak and room tone.
+fn measure_file(path: &Path) -> Result<(u64, u32, u16, Measured), String> {
+    let mut rd = WavReader::open(path).map_err(|e| format!("the master just written cannot be read: {e}"))?;
+    let (rate, channels) = (rd.format.sample_rate, rd.format.channels);
+    let mut an = Analyzer::new(rate, channels);
+    let mut buf = Vec::with_capacity(rate as usize);
+    let mut frames = 0u64;
+    loop {
+        buf.clear();
+        let got = rd.read_frames(rate as usize, &mut buf).map_err(|e| format!("the master just written cannot be read: {e}"))?;
+        if got == 0 {
+            break;
+        }
+        frames += got as u64;
+        an.push(&buf);
+    }
+    let a = an.finish();
+    let floor = roomtone::find(&a).noise_floor;
+    let noise_floor_db = match floor {
+        NoiseFloor::Measured { rms_db, .. } => Some(rms_db),
+        _ => None,
+    };
+    Ok((frames, rate, channels, Measured { rms_db: a.rms_db, sample_peak_db: a.sample_peak_db, noise_floor_db }))
+}
+
+/// The level trim and limiter the delivery targets call for, from the chapter as it would be mastered now but without
+/// its trim or limiter (checklist 7.03). Nothing is changed; setting the trim is the person's choice (`Op::SetTrim`).
+pub fn suggest(p: &Project, section: &str, profile: &Profile) -> Result<Plan, String> {
+    let m = &p.manifest;
+    let tl = m.timeline(section).ok_or("that section has no edit yet")?;
+    let preset = m.preset_for(section);
+    let mut r = Renderer::new(p.root(), m, tl);
+    let mut an = Analyzer::new(r.sample_rate(), 1);
+    run(&mut r, Chain::new(preset, 0.0, tl.sample_rate, &[Stage::Limiter]), |s| {
+        an.push(s);
+        Ok(())
+    })?;
+    let a = an.finish();
+    let floor = roomtone::find(&a).noise_floor;
+    let t = Targets::from_profile(profile)?;
+    Ok(targets::plan(&a, &floor, &t, preset.and_then(|x| x.limiter.as_ref()).map(|l| l.ceiling_db)))
 }
 
 fn file_sha256(path: &Path) -> Result<String, String> {
@@ -123,19 +174,22 @@ pub fn render(p: &mut Project, section: &str) -> Result<String, String> {
     let file = free_name(&root, m, &sec, tl.revision);
     std::fs::create_dir_all(root.join("masters")).map_err(|e| format!("could not make the masters folder: {e}"))?;
     let path = root.join(&file);
+    let trim_db = m.trim_for(section);
     let mut r = Renderer::new(&root, m, tl);
     let expected = r.length();
-    let frames = write(&mut r, preset.as_ref(), &path)?;
-    // Read back what was written: a master is only recorded once its file is whole.
-    let back = WavReader::open(&path).map_err(|e| format!("the master just written cannot be read: {e}"))?;
-    if frames != expected || back.frames() != expected || back.format.channels != 1 || back.format.sample_rate != tl.sample_rate {
-        return Err(format!("the master {file} did not come out whole ({} of {expected} frames)", back.frames()));
+    let frames = write(&mut r, Chain::new(preset.as_ref(), trim_db, tl.sample_rate, &[]), &path)?;
+    // Read back what was written: a master is only recorded once its file is whole, and its levels are the file's.
+    let (back, rate, channels, measured) = measure_file(&path)?;
+    if frames != expected || back != expected || channels != 1 || rate != tl.sample_rate {
+        return Err(format!("the master {file} did not come out whole ({back} of {expected} frames)"));
     }
     let op = Op::AddMaster {
         section: section.into(),
         file,
         edit_revision: tl.revision,
         preset,
+        trim_db,
+        measured: Some(measured),
         source: source_words(m, tl),
         sample_rate: tl.sample_rate,
         frames,

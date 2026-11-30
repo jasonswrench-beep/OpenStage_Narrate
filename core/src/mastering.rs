@@ -167,7 +167,8 @@ impl Lim {
     fn new(s: &Limiter, rate: u32) -> Self {
         let look = ((s.lookahead_ms * 0.001 * rate as f64).round() as usize).max(1);
         Self {
-            ceiling: db(s.ceiling_db),
+            // A thousandth of a dB under the ceiling, so rounding to the file's bit depth cannot carry a sample over.
+            ceiling: db(s.ceiling_db - 0.001),
             look,
             release: coeff(s.release_ms, rate),
             delay: VecDeque::with_capacity(look + 1),
@@ -219,15 +220,17 @@ pub struct Chain {
 }
 
 impl Chain {
-    /// The chain for a preset at a rate, with any stages bypassed (for listening).
-    pub fn new(p: &Preset, rate: u32, bypass: &[Stage]) -> Self {
+    /// The chain for a preset (None: no stages) and a chapter's level trim at a rate, with any stages bypassed (for
+    /// listening). The trim is applied with the gain stage.
+    pub fn new(p: Option<&Preset>, trim_db: f64, rate: u32, bypass: &[Stage]) -> Self {
         let on = |s: Stage| !bypass.contains(&s);
-        let lim = p.limiter.as_ref().filter(|_| on(Stage::Limiter)).map(|l| Lim::new(l, rate));
+        let lim = p.and_then(|p| p.limiter.as_ref()).filter(|_| on(Stage::Limiter)).map(|l| Lim::new(l, rate));
+        let gain_db = p.map(|p| p.gain_db).unwrap_or(0.0) + trim_db;
         Self {
-            high_pass: p.high_pass_hz.filter(|_| on(Stage::HighPass)).map(|f| HighPass::new(f, rate)),
-            comp: p.compressor.as_ref().filter(|_| on(Stage::Compressor)).map(|c| Comp::new(c, rate)),
-            de_ess: p.de_esser.as_ref().filter(|_| on(Stage::DeEsser)).map(|d| DeEss::new(d, rate)),
-            gain: if on(Stage::Gain) { db(p.gain_db) } else { 1.0 },
+            high_pass: p.and_then(|p| p.high_pass_hz).filter(|_| on(Stage::HighPass)).map(|f| HighPass::new(f, rate)),
+            comp: p.and_then(|p| p.compressor.as_ref()).filter(|_| on(Stage::Compressor)).map(|c| Comp::new(c, rate)),
+            de_ess: p.and_then(|p| p.de_esser.as_ref()).filter(|_| on(Stage::DeEsser)).map(|d| DeEss::new(d, rate)),
+            gain: if on(Stage::Gain) { db(gain_db) } else { 1.0 },
             pending: lim.as_ref().map(|l| l.look).unwrap_or(0),
             lim,
         }
@@ -273,7 +276,7 @@ impl Chain {
 
 /// Runs a whole stretch through a preset (for short stretches: listening, tests).
 pub fn apply(p: &Preset, rate: u32, bypass: &[Stage], input: &[f32]) -> Vec<f32> {
-    let mut c = Chain::new(p, rate, bypass);
+    let mut c = Chain::new(Some(p), 0.0, rate, bypass);
     let mut out = Vec::with_capacity(input.len());
     c.process(input, &mut out);
     c.finish(&mut out);

@@ -346,6 +346,11 @@ impl Manifest {
         self.presets.iter().find(|p| &p.name == name)
     }
 
+    /// A section's level trim in dB (0 when none is set).
+    pub fn trim_for(&self, section: &str) -> f64 {
+        self.mastering.trims.iter().find(|(s, _)| s == section).map(|(_, t)| *t).unwrap_or(0.0)
+    }
+
     /// A section's newest master.
     pub fn latest_master(&self, section: &str) -> Option<&Master> {
         self.masters.iter().rev().find(|x| x.section == section)
@@ -693,11 +698,26 @@ pub struct Master {
     pub preset: Option<Preset>,
     /// The takes' own format, in words ("48000 Hz, mono, 24-bit"), each distinct one once.
     pub source: String,
+    /// The chapter's level trim (checklist 7.03), applied with the preset's gain.
+    #[serde(default, skip_serializing_if = "is_zero_f64")]
+    pub trim_db: f64,
     /// The master's rate (the timeline's) and length.
     pub sample_rate: u32,
     pub frames: u64,
     pub sha256: String,
     pub rendered_at: String,
+    /// What the written file measured.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub measured: Option<Measured>,
+}
+
+/// A master's levels as measured on its file (unrounded).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Measured {
+    pub rms_db: f64,
+    pub sample_peak_db: f64,
+    /// The room tone's level, when a clear stretch of it was found; None when it was not (then a person listens).
+    pub noise_floor_db: Option<f64>,
 }
 
 /// A mastering preset (checklist 7.02). Its stages run in this order: high-pass, compression, de-essing, gain,
@@ -769,6 +789,9 @@ pub struct Mastering {
     /// Sections mastered differently from the book.
     #[serde(default)]
     pub overrides: Vec<(String, PresetChoice)>,
+    /// Each section's level trim in dB (checklist 7.03), added to the preset's gain; a section not listed has none.
+    #[serde(default)]
+    pub trims: Vec<(String, f64)>,
 }
 
 /// Where the proof-listener was, and at what speed (checklist 6.01).
