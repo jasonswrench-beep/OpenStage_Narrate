@@ -6,6 +6,7 @@ pub mod check;
 pub mod clip;
 pub mod fixtures;
 pub mod intake;
+pub mod mastering;
 pub mod measure;
 pub mod mp3;
 pub mod pdf;

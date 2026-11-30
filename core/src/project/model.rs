@@ -15,8 +15,8 @@ pub const FORMAT: &str = "openstage-narrate-project";
 /// The manifest's schema. Any change an older reader could misread, or drop when it saves, must raise it.
 /// 1: phase 03 (manuscript, outline, notes). 2: phase 04 adds takes, which a schema-1 program would silently drop.
 /// 3: phase 05 adds chapter timelines (edits) and resolved marks. 4: phase 06 adds pickups, signoffs and the review
-/// place.
-pub const SCHEMA: u32 = 4;
+/// place. 5: phase 07 adds chapter masters.
+pub const SCHEMA: u32 = 5;
 pub const MANIFEST: &str = "project.json";
 pub const JOURNAL: &str = "project.journal";
 pub const LOCK: &str = ".lock";
@@ -262,6 +262,15 @@ pub struct Manifest {
     /// Where the proof-listener was, and at what speed.
     #[serde(default)]
     pub review: Option<ReviewPlace>,
+    /// Lossless chapter masters (phase 07), oldest first. A master's file is never changed or replaced; a newer
+    /// master of the same section supersedes it.
+    #[serde(default)]
+    pub masters: Vec<Master>,
+    /// Mastering presets (phase 07), by name.
+    #[serde(default)]
+    pub presets: Vec<Preset>,
+    #[serde(default)]
+    pub mastering: Mastering,
 }
 
 impl Manifest {
@@ -290,6 +299,9 @@ impl Manifest {
             pickups: Vec::new(),
             signoffs: Vec::new(),
             review: None,
+            masters: Vec::new(),
+            presets: Vec::new(),
+            mastering: Mastering::default(),
         }
     }
 
@@ -322,6 +334,21 @@ impl Manifest {
 
     pub fn pickup(&self, id: &str) -> Option<&Pickup> {
         self.pickups.iter().find(|p| p.id == id)
+    }
+
+    /// The preset a section is mastered with now (None: unprocessed).
+    pub fn preset_for(&self, section: &str) -> Option<&Preset> {
+        let name = match self.mastering.overrides.iter().find(|(s, _)| s == section).map(|(_, c)| c) {
+            Some(PresetChoice::Unprocessed) => return None,
+            Some(PresetChoice::Named(n)) => Some(n),
+            Some(PresetChoice::Book) | None => self.mastering.preset.as_ref(),
+        }?;
+        self.presets.iter().find(|p| &p.name == name)
+    }
+
+    /// A section's newest master.
+    pub fn latest_master(&self, section: &str) -> Option<&Master> {
+        self.masters.iter().rev().find(|x| x.section == section)
     }
 }
 
@@ -645,6 +672,103 @@ pub struct Signoff {
     pub unresolved: Vec<String>,
     /// Pickups accepted as read (agreed deviations), whose reasons stand with the signoff.
     pub deviations: Vec<String>,
+}
+
+// ---- Masters (phase 07) ---------------------------------------------------------------------------------------
+
+/// A section's lossless master (checklist 7.01): its edited audio rendered to a WAV, with what it was made from, so
+/// a later export can say exactly which edit, text and settings a delivered file came from.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Master {
+    pub id: String,
+    pub section: String,
+    /// The WAV, relative to the project folder (in `masters/`).
+    pub file: String,
+    /// The section's edit revision it was rendered from.
+    pub edit_revision: u64,
+    /// The manuscript revision the takes were read against (the locked recording revision at the time).
+    pub text_revision: Option<String>,
+    /// The mastering preset applied, as it was then (a later change to the preset does not change this record);
+    /// None for the unprocessed performance.
+    pub preset: Option<Preset>,
+    /// The takes' own format, in words ("48000 Hz, mono, 24-bit"), each distinct one once.
+    pub source: String,
+    /// The master's rate (the timeline's) and length.
+    pub sample_rate: u32,
+    pub frames: u64,
+    pub sha256: String,
+    pub rendered_at: String,
+}
+
+/// A mastering preset (checklist 7.02). Its stages run in this order: high-pass, compression, de-essing, gain,
+/// limiter. A stage left out (None) is not used. Nothing here changes a take or an edit: a master is always rendered
+/// from the untouched edit, so the unprocessed performance is one choice away.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Preset {
+    pub name: String,
+    /// Who and what it was made for ("Jo Reader", "home booth, SM7B"), so presets can be kept per narrator and setup.
+    #[serde(default)]
+    pub narrator: String,
+    #[serde(default)]
+    pub setup: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub high_pass_hz: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compressor: Option<Compressor>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub de_esser: Option<DeEsser>,
+    #[serde(default)]
+    pub gain_db: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limiter: Option<Limiter>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Compressor {
+    pub threshold_db: f64,
+    pub ratio: f64,
+    pub attack_ms: f64,
+    pub release_ms: f64,
+    #[serde(default)]
+    pub makeup_db: f64,
+}
+
+/// Turns the voice down briefly while the band from `frequency_hz` up is louder than the threshold (sibilance).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct DeEsser {
+    pub frequency_hz: f64,
+    pub threshold_db: f64,
+    pub max_reduction_db: f64,
+}
+
+/// A lookahead sample-peak limiter: no sample comes out above the ceiling.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Limiter {
+    pub ceiling_db: f64,
+    pub release_ms: f64,
+    pub lookahead_ms: f64,
+}
+
+/// Which preset a section is mastered with.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "use", content = "preset", rename_all = "snake_case")]
+pub enum PresetChoice {
+    /// The book's choice (only for a section).
+    Book,
+    /// No processing: the performance as edited.
+    Unprocessed,
+    Named(String),
+}
+
+/// The book's mastering choice and each section's override (checklist 7.02).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct Mastering {
+    /// The book's preset; None is unprocessed.
+    #[serde(default)]
+    pub preset: Option<String>,
+    /// Sections mastered differently from the book.
+    #[serde(default)]
+    pub overrides: Vec<(String, PresetChoice)>,
 }
 
 /// Where the proof-listener was, and at what speed (checklist 6.01).

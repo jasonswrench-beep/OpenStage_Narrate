@@ -63,6 +63,14 @@ pub enum Op {
     SignOff { section: Option<String>, by: String, role: String, approved: bool, notes: String, at: String },
     /// Where the proof-listener is, and at what speed (checklist 6.01).
     SetReviewPlace { section: String, position: u64, speed: f64 },
+    /// Records a chapter master whose file has been written (checklist 7.01).
+    AddMaster { section: String, file: String, edit_revision: u64, preset: Option<Preset>, source: String, sample_rate: u32, frames: u64, sha256: String, at: String },
+    /// Adds a mastering preset, or replaces the one with its name (checklist 7.02).
+    SavePreset { preset: Preset },
+    /// Removes a preset no choice uses.
+    RemovePreset { name: String },
+    /// The book's preset (section None; `Book` is not allowed there) or a section's override.
+    ChoosePreset { section: Option<String>, choice: PresetChoice },
 }
 
 fn err<T>(words: impl Into<String>) -> Result<T, String> {
@@ -299,6 +307,76 @@ fn apply_inner(m: &mut Manifest, op: &Op) -> Result<(), String> {
             let r = m.revisions.iter_mut().find(|r| &r.id == revision).ok_or("there is no such revision")?;
             r.locked = true;
             m.recording_revision = Some(revision.clone());
+        }
+        Op::AddMaster { section, file, edit_revision, preset, source, sample_rate, frames, sha256, at } => {
+            let tl = m.timeline(section).ok_or("that section has no edit to master")?;
+            if tl.revision != *edit_revision {
+                return err("the chapter was edited while its master was being made; make the master again");
+            }
+            if m.masters.iter().any(|x| &x.file == file) || m.media.iter().any(|x| &x.file == file) {
+                return err(format!("{file} is already in the project"));
+            }
+            let id = m.new_id("ma");
+            let text_revision = m.recording_revision.clone();
+            m.masters.push(Master {
+                id,
+                section: section.clone(),
+                file: file.clone(),
+                edit_revision: *edit_revision,
+                text_revision,
+                preset: preset.clone(),
+                source: source.clone(),
+                sample_rate: *sample_rate,
+                frames: *frames,
+                sha256: sha256.clone(),
+                rendered_at: at.clone(),
+            });
+            let media = m.new_id("m");
+            m.media.push(MediaRef { id: media, kind: MediaKind::Master, file: file.clone(), sha256: Some(sha256.clone()) });
+        }
+        Op::SavePreset { preset } => {
+            crate::mastering::check(preset)?;
+            match m.presets.iter_mut().find(|p| p.name == preset.name) {
+                Some(p) => *p = preset.clone(),
+                None => m.presets.push(preset.clone()),
+            }
+        }
+        Op::RemovePreset { name } => {
+            if m.mastering.preset.as_ref() == Some(name) {
+                return err(format!("{name} is the book's preset; choose another first"));
+            }
+            if let Some((s, _)) = m.mastering.overrides.iter().find(|(_, c)| c == &PresetChoice::Named(name.clone())) {
+                let heading = m.section(s).map(|x| x.spoken_heading.clone()).unwrap_or_default();
+                return err(format!("{name} is chosen for {heading}; choose another there first"));
+            }
+            let before = m.presets.len();
+            m.presets.retain(|p| &p.name != name);
+            if m.presets.len() == before {
+                return err(format!("there is no preset {name}"));
+            }
+        }
+        Op::ChoosePreset { section, choice } => {
+            if let PresetChoice::Named(n) = choice {
+                if !m.presets.iter().any(|p| &p.name == n) {
+                    return err(format!("there is no preset {n}"));
+                }
+            }
+            match section {
+                None => {
+                    m.mastering.preset = match choice {
+                        PresetChoice::Book => return err("the book's own choice is a preset or unprocessed"),
+                        PresetChoice::Unprocessed => None,
+                        PresetChoice::Named(n) => Some(n.clone()),
+                    }
+                }
+                Some(s) => {
+                    find(m, s)?;
+                    m.mastering.overrides.retain(|(x, _)| x != s);
+                    if choice != &PresetChoice::Book {
+                        m.mastering.overrides.push((s.clone(), choice.clone()));
+                    }
+                }
+            }
         }
     }
     Ok(())

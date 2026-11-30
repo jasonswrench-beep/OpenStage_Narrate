@@ -23,7 +23,20 @@ real-time recorder and the export.
 The icon's lemon (`#FAF448`) on the navy bar. Words and buttons in the product colour use a deep olive (`#665C00`,
 6.8:1 with white), since lemon cannot carry text on white. Measurements are in `app/src/app.css`.
 
-## D3. The MP3 encoder (open; needed by phase 07)
+## D3. The MP3 encoder (decided by the owner, 2026-11-30: option 1, LAME as a separate DLL)
+
+**Decision.** Release 2 encodes with LAME loaded at run time from `libmp3lame.dll` beside the program, never linked
+into it. The DLL stays LGPL-2.0 and can be replaced by the user; its source is offered and its notice is in `NOTICE`.
+The program and `narrate-core` stay Apache-2.0, and `narrate-core` keeps no encoder (D7): encoding sits behind an
+interface the engine defines and the DLL fills. With no DLL, everything but the MP3 export still works and the export
+says why it cannot run.
+
+Checked again on 2026-11-30 for option 3: `rusty_mp3` (Apache-2.0, pure Rust, first released 2026-07) encodes CBR at
+192 kbps, but it was four months old, from one vendor, described as a Rust rebuild of FFmpeg without saying what was
+carried over, and slightly behind LAME on its author's own PEAQ figures at 192 kbps. `shine-rs` is LGPL. Not chosen;
+worth a look again later.
+
+The text as it stood before the decision:
 
 ACX requires CBR MP3, so release 2 must encode MP3. The checker (release 1) only decodes, with nanomp3 (MIT or
 Apache-2.0; decision D9).

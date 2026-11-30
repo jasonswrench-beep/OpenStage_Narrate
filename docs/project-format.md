@@ -15,8 +15,9 @@ My Book/
 
 ## The manifest
 
-`project.json`, written as JSON. `format` is `"openstage-narrate-project"` and `schema` is `4` (1 was phase 03; 2 adds
-`takes`; 3 adds `timelines` and resolved marks; 4 adds `pickups`, `signoffs` and `review`; an older project is upgraded
+`project.json`, written as JSON. `format` is `"openstage-narrate-project"` and `schema` is `5` (1 was phase 03; 2 adds
+`takes`; 3 adds `timelines` and resolved marks; 4 adds `pickups`, `signoffs` and `review`; 5 adds `masters`; an older
+project is upgraded
 when it is opened); a program refuses a
 schema newer than it knows rather than misreading it. The engine's types are in `core/src/project/model.rs`.
 
@@ -136,6 +137,28 @@ deviation is accepted; it says which. `review` is the proof-listener's section, 
 
 Operations: `add_pickup`, `edit_pickup`, `set_pickup_status`, `pickup_recorded`, `place_pickup`, `sign_off`,
 `set_review_place`.
+
+### Masters (phase 07)
+
+`masters` keeps every chapter master, oldest first. A master is a section's edit rendered by the one renderer to a
+new 24-bit mono WAV in `masters/`, named for the section's delivery name and edit revision (`01 Chapter One r12.wav`;
+a number is added if a file of that name is already there, so nothing is written over). Each records its `id`
+(`ma-N`), `section`, `file`, the `edit_revision` and `text_revision` (the locked recording revision) it came from,
+`preset` (none for the unprocessed performance), `source` (the takes' formats in words), `sample_rate`, `frames`,
+`sha256` and `rendered_at`; the file is also listed in `media` as a master. The newest master of a section is current
+while the edit revision and preset still match, and stale after an edit. Takes and edits are kept, so a chapter can
+be corrected and mastered again; an older master's file is never changed.
+
+`presets` holds mastering presets by name, each with the narrator and setup it was made for and its stages, which
+run in this order: `high_pass_hz`, `compressor` (threshold, ratio, attack, release, make-up), `de_esser` (frequency,
+threshold, largest reduction; wideband), `gain_db`, and `limiter` (ceiling, release, lookahead; no sample passes the
+ceiling). A stage left out is not used. `mastering` holds the book's preset (none: unprocessed) and each section's
+override (`book`, `unprocessed`, or `named` with a preset's name). A master records the preset's settings as they were
+when it was made, so changing a preset makes masters made with it stale; the unprocessed performance is always one
+choice away, because a master is rendered from the untouched edit.
+
+Operations: `add_master`, recorded only after the file is written and read back whole; `save_preset` (adds, or
+replaces by name), `remove_preset` (refused while chosen), `choose_preset`.
 
 ## Saving safely
 
