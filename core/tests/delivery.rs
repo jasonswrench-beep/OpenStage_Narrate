@@ -85,6 +85,7 @@ fn book(root: &Path) -> Project {
     .unwrap();
     p.apply(Op::ChoosePreset { section: None, choice: PresetChoice::Named("Delivery".into()) }).unwrap();
     p.save().unwrap();
+    narrate_core::project::assets::set_cover(&mut p, &cover_jpeg(), "Cover.jpg").unwrap();
     let ids: Vec<String> = p.manifest.sections.iter().map(|s| s.id.clone()).collect();
     for (n, (id, (_, _, phrases))) in ids.iter().zip(SECTIONS).enumerate() {
         let s = reading(phrases, n as u32 + 1);
@@ -100,6 +101,16 @@ fn book(root: &Path) -> Project {
         masters::render(&mut p, id).unwrap();
     }
     p
+}
+
+/// The start of a 3000 x 3000 RGB JPEG: enough for the cover check, which reads the frame header.
+fn cover_jpeg() -> Vec<u8> {
+    let mut b = vec![0xFF, 0xD8, 0xFF, 0xC0, 0x00, 0x11, 8];
+    b.extend(3000u16.to_be_bytes());
+    b.extend(3000u16.to_be_bytes());
+    b.push(3);
+    b.extend([0u8; 9]);
+    b
 }
 
 fn confirm_and_sign(p: &mut Project) {
@@ -158,6 +169,18 @@ fn a_package_is_checked_promoted_and_replaced_one_chapter_at_a_time() {
     p.save().unwrap();
     let third = delivery::deliver(&p, &acx, &lame, &set, |_, _, _| true).unwrap();
     assert!(third.manifest.complete, "{:?}", third.manifest.incomplete);
+    let changes = third.manifest.changes.clone().unwrap();
+    assert_eq!(changes.previous, second.folder.file_name().unwrap().to_string_lossy());
+    assert_eq!(changes.made_again, ["03 Chapter Two.mp3"]);
+    assert_eq!(changes.unchanged.len(), 4);
+    assert!(changes.added.is_empty() && changes.removed.is_empty());
+    // The cover and the checker's report are beside the files.
+    let cover = third.manifest.cover.clone().unwrap();
+    assert_eq!(std::fs::read(third.folder.join(&cover.file)).unwrap(), cover_jpeg());
+    assert_eq!(cover.info.unwrap().width, 3000);
+    assert!(std::fs::read_to_string(third.folder.join(delivery::REPORT_TEXT)).unwrap().contains("03 Chapter Two.mp3"));
+    assert!(third.folder.join(delivery::REPORT_JSON).exists());
+    assert!(third.manifest.warnings.is_empty(), "{:?}", third.manifest.warnings);
     for f in &third.manifest.files {
         let old = std::fs::read(second.folder.join(&f.file)).unwrap();
         let new = std::fs::read(third.folder.join(&f.file)).unwrap();

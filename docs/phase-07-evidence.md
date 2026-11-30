@@ -158,3 +158,28 @@ cover's size and format.
 
 **Not done for 7.07 and 7.08:** the window (the issue list with "listen here", the progress and cancel, choosing a
 folder outside the project to copy a delivery to); listening; a real reading.
+
+## 7.09 Replacing one chapter, and the cover (engine): implemented, verified in a test
+
+Replacing a chapter: re-master it and deliver again; the delivery copies every unchanged file byte for byte from the
+latest delivery and says what changed (`changes`: the previous delivery, files made again, added, removed and
+unchanged). Each delivery also carries the checker's report (`check-report.txt`, `check-report.json`). The retail
+sample's confirmation now covers every section that plays the same takes, so a corrected chapter the sample was cut
+from asks for the sample to be listened to again. The retail sample may now be cut from the book's own takes (before,
+every section could only use its own; ACX expects the sample to come from the book).
+
+The cover: `core/src/cover.rs` reads a JPEG, PNG or TIFF's format, pixel size and colour channels from its bytes;
+`assets::set_cover` copies it into `references/` (never over a file) and records it; the asset list checks it against
+the profile's new `cover` rules (JPG/PNG/TIF, square, at least 2400 ? 2400, 24-bit RGB, at most 8 MB) and lists what
+a person looks at (title and author shown, no logos, barcodes or jacket pictures, sharp text). The cover confirmation
+stands for one picture only. The delivery copies it beside the files as `cover.<ext>`. **The source:** ACX's cover
+art page (help.acx.com), seen only through a search summary on 2026-11-30, so it is recorded as not yet confirmed and
+the requirements are warnings until someone reads the page and sets `verified`. The 72 dpi minimum is not checked
+(pixel size is what matters for a picture shown on screen). Profile version 2026.11.30; `docs/checks.md` regenerated.
+
+Tests: `cover.rs` unit tests (2); `core/tests/assets.rs` (a CMYK 1600 ? 2400 cover gives three warnings and three
+looks, the confirmation stands for that picture and not its replacement, the first picture is kept; a sample cut
+from Chapter One's take needs listening again after Chapter One changes, not after Chapter Two); `core/tests/delivery.rs`
+(the third delivery's `changes` name only `03 Chapter Two.mp3` as made again and four unchanged; the cover and the
+report are in the folder). The golden tests (14), the docs test, the editing and proofing gates and the timeline
+unit tests still pass.

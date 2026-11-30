@@ -610,7 +610,10 @@ pub fn create(m: &mut Manifest, section: &str, takes: &[String]) -> Result<(), S
         if t.kind != TakeKind::Reading {
             return Err("room tone cannot start a chapter's edit; use a reading".into());
         }
-        if t.section.as_deref() != Some(section) {
+        // The retail sample is cut from the book's own recordings (checklist 7.04); every other section is made from
+        // its own takes.
+        let sample = m.section(section).is_some_and(|s| s.role == SectionRole::RetailSample);
+        if t.section.as_deref() != Some(section) && !sample {
             return Err(format!("take {id} reads another section"));
         }
         let mut s = cx.take_segment(id, 0, t.frames)?;

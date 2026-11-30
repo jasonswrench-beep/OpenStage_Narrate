@@ -8,8 +8,11 @@
 use super::masters::{self, MasterState};
 use super::model::*;
 use super::store::{sha_hex, Project};
+use super::ops::Op;
+use crate::cover::CoverFinding;
 use crate::profile::{Comparator, Profile};
 use crate::render::{self, Renderer};
+use crate::report::Status;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Group {
@@ -71,7 +74,11 @@ pub struct AssetList {
     pub samples: Vec<Asset>,
     /// What stops delivery, in words.
     pub problems: Vec<String>,
+    /// Worth fixing, but not a refusal (or a requirement whose source is not yet confirmed).
+    pub warnings: Vec<String>,
     pub confirmations: Vec<Confirmation>,
+    /// The cover against the profile (empty when there is no cover, or the profile has no cover rules).
+    pub cover: Vec<CoverFinding>,
 }
 
 impl AssetList {
@@ -156,7 +163,7 @@ pub fn fingerprint(m: &Manifest, item: AssetCheck) -> String {
     let master_of = |id: &str| m.latest_master(id).map(|x| x.sha256.clone()).unwrap_or_default();
     let roles = |r: SectionRole| m.sections.iter().filter(move |s| s.role == r);
     let text = match item {
-        AssetCheck::Cover => book,
+        AssetCheck::Cover => format!("{book}\n{}", m.cover.as_ref().map(|c| c.sha256.as_str()).unwrap_or("no cover")),
         AssetCheck::Credits => {
             let mut t = book;
             for s in roles(SectionRole::OpeningCredits).chain(roles(SectionRole::ClosingCredits)) {
@@ -172,7 +179,21 @@ pub fn fingerprint(m: &Manifest, item: AssetCheck) -> String {
             t.push_str(&serde_json::to_string(&m.splits).unwrap_or_default());
             t
         }
-        AssetCheck::SampleContent => roles(SectionRole::RetailSample).map(|s| format!("{} {}\n", s.id, master_of(&s.id))).collect(),
+        // The sample, and every section that plays the same takes: a change there may mean the sample no longer
+        // matches the book, so it is listened to again.
+        AssetCheck::SampleContent => {
+            let mut t = String::new();
+            for s in roles(SectionRole::RetailSample) {
+                t.push_str(&format!("{} {}\n", s.id, master_of(&s.id)));
+                let mine: Vec<&str> = takes_used(m, &s.id).iter().map(|x| x.id.as_str()).collect();
+                for o in m.sections.iter().filter(|o| o.id != s.id) {
+                    if takes_used(m, &o.id).iter().any(|x| mine.contains(&x.id.as_str())) {
+                        t.push_str(&format!("shares takes with {} {}\n", o.id, master_of(&o.id)));
+                    }
+                }
+            }
+            t
+        }
         AssetCheck::ContinuationHeadings => {
             let mut t = serde_json::to_string(&m.splits).unwrap_or_default();
             for sp in &m.splits {
@@ -269,6 +290,21 @@ pub fn build(m: &Manifest, profile: &Profile) -> Result<AssetList, String> {
         }
     }
 
+    let mut warnings = Vec::new();
+    let mut cover = Vec::new();
+    if let (Some(c), Some(rules)) = (&m.cover, &profile.cover) {
+        cover = crate::cover::check(c.info.as_ref(), rules);
+        for f in &cover {
+            match f.status {
+                Status::Fail => problems.push(format!("cover: {}", f.words)),
+                Status::Warning => warnings.push(format!("cover: {}", f.words)),
+                _ => {}
+            }
+        }
+    } else if m.cover.is_none() && profile.cover.is_some() {
+        warnings.push("no cover picture has been added, so its size and format are not checked".into());
+    }
+
     let split = !m.splits.is_empty();
     let confirmations = CHECKS
         .iter()
@@ -279,7 +315,29 @@ pub fn build(m: &Manifest, profile: &Profile) -> Result<AssetList, String> {
             Confirmation { item: *item, what, by: last.filter(|_| stands).map(|c| (c.by.clone(), c.at.clone())), out_of_date: last.is_some() && !stands }
         })
         .collect();
-    Ok(AssetList { listening, samples, problems, confirmations })
+    Ok(AssetList { listening, samples, problems, warnings, confirmations, cover })
+}
+
+/// Copies a cover picture into the project (never over another file) and records it with what its bytes say
+/// (checklist 7.09). A picture this program cannot read is kept and recorded, and the asset list says so.
+pub fn set_cover(p: &mut Project, bytes: &[u8], original_name: &str) -> Result<(), String> {
+    let info = crate::cover::inspect(bytes);
+    let ext = info.as_ref().map(|i| match i.format.as_str() {
+        "jpeg" => "jpg",
+        other => other,
+    });
+    let ext = ext.unwrap_or("bin");
+    let mut n = 1;
+    let file = loop {
+        let name = format!("references/cover {n}.{ext}");
+        if !p.root().join(&name).exists() {
+            break name;
+        }
+        n += 1;
+    };
+    let file = p.store_new_file(&file, bytes)?;
+    p.apply(Op::SetCover { cover: Some(CoverRef { file, original_name: original_name.into(), sha256: sha_hex(bytes), info }) })?;
+    p.save()
 }
 
 /// A suggested place to split.

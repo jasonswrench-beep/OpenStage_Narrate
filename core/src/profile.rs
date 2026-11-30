@@ -85,7 +85,27 @@ pub struct Profile {
     pub based_on: Option<String>,
     pub measurement_version: String,
     pub sources: Vec<ProfileSource>,
+    /// What the destination asks of the cover picture (checklist 7.09), if anything.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cover: Option<CoverRules>,
     pub rules: Vec<Rule>,
+}
+
+/// The cover picture's requirements. Measured from the picture's own bytes; what it shows is for a person to look at.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct CoverRules {
+    pub source: Source,
+    /// Outside a requirement: fail, or warning while the source is not confirmed.
+    pub severity: Severity,
+    /// "jpeg", "png", "tiff".
+    pub formats: Vec<String>,
+    pub min_pixels: u32,
+    pub square: bool,
+    /// Three 8-bit colour channels (RGB, not CMYK or greyscale).
+    pub rgb_24bit: bool,
+    pub max_megabytes: f64,
+    /// What a person checks by looking.
+    pub look: Vec<String>,
 }
 
 impl Profile {
@@ -118,7 +138,7 @@ impl Profile {
         p
     }
 
-    /// How the profile is named in a report: "ACX (Audible) 2026.11.27", or with "custom: <label>".
+    /// How the profile is named in a report: "ACX (Audible) 2026.11.30", or with "custom: <label>".
     pub fn display_name(&self) -> String {
         match (&self.custom, &self.label) {
             (true, Some(l)) => format!("{} {} (custom: {l}, based on {})", self.name, self.version, self.based_on.as_deref().unwrap_or("?")),
@@ -154,7 +174,7 @@ mod tests {
     fn a_custom_copy_says_so() {
         let c = Profile::acx().custom_copy("Partner handoff");
         assert!(c.custom);
-        assert_eq!(c.based_on.as_deref(), Some("acx 2026.11.27"));
+        assert_eq!(c.based_on.as_deref(), Some("acx 2026.11.30"));
         assert!(c.display_name().contains("custom: Partner handoff"));
     }
 

@@ -277,6 +277,18 @@ pub struct Manifest {
     /// The package's confirmations, newest last (phase 07).
     #[serde(default)]
     pub asset_confirmations: Vec<AssetConfirmation>,
+    /// The cover picture, if one was given (phase 07).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cover: Option<CoverRef>,
+}
+
+/// The cover picture: a copy kept in the project, never changed, and what was read from its bytes.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct CoverRef {
+    pub file: String,
+    pub original_name: String,
+    pub sha256: String,
+    pub info: Option<crate::cover::CoverInfo>,
 }
 
 impl Manifest {
@@ -310,6 +322,7 @@ impl Manifest {
             mastering: Mastering::default(),
             splits: Vec::new(),
             asset_confirmations: Vec::new(),
+            cover: None,
         }
     }
 

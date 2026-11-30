@@ -52,6 +52,36 @@ fn render() -> String {
             let _ = writeln!(s, "- What to do: {}\n", r.guidance);
         }
     }
+    if let Some(c) = &p.cover {
+        let _ = writeln!(s, "## The cover picture\n");
+        let _ = writeln!(s, "Read from the picture's own bytes when one is added to the project (checklist 7.09).\n");
+        let _ = writeln!(s, "- Format: {}", c.formats.join(", ").to_uppercase());
+        let _ = writeln!(s, "- Size: at least {0} × {0} pixels{1}", c.min_pixels, if c.square { ", square" } else { "" });
+        if c.rgb_24bit {
+            let _ = writeln!(s, "- Colour: 24-bit RGB (not CMYK or greyscale)");
+        }
+        let _ = writeln!(s, "- File: at most {} MB", c.max_megabytes);
+        let sev = match c.severity {
+            Severity::Fail => "fail",
+            Severity::Warning => "warning",
+        };
+        let _ = writeln!(s, "- Outside a requirement: {sev}");
+        match (&c.source.url, &c.source.verified) {
+            (Some(u), Some(v)) => {
+                let _ = writeln!(s, "- Source: [{u}]({u}), checked {v}: \"{}\"", c.source.quote);
+            }
+            (Some(u), None) => {
+                let _ = writeln!(s, "- Source: [{u}]({u}), not yet confirmed by reading the page: \"{}\"", c.source.quote);
+            }
+            _ => {
+                let _ = writeln!(s, "- Source: {}", c.source.quote);
+            }
+        }
+        for l in &c.look {
+            let _ = writeln!(s, "- A person looks: {l} (always review required)");
+        }
+        let _ = writeln!(s);
+    }
     s
 }
 

@@ -1,6 +1,6 @@
 {
   "id": "acx",
-  "version": "2026.11.27",
+  "version": "2026.11.30",
   "name": "ACX (Audible)",
   "destination": "Audible through ACX",
   "custom": false,
@@ -19,6 +19,24 @@
       "verified": "2026-11-27"
     }
   ],
+  "cover": {
+    "source": {
+      "url": "https://help.acx.com/s/article/what-are-the-specifications-for-creating-the-cover-art-associated-to-my-audiobook",
+      "quote": "Cover art must be squared, filling the entire 1:1 ratio; JPG, PNG or TIF; at least 2400 x 2400 pixels; 24-bit RGB.",
+      "verified": null
+    },
+    "severity": "warning",
+    "formats": ["jpeg", "png", "tiff"],
+    "min_pixels": 2400,
+    "square": true,
+    "rgb_24bit": true,
+    "max_megabytes": 8.0,
+    "look": [
+      "The cover shows the audiobook's title and the author's name, matching the credits and the retail details.",
+      "No Audible logo or badge, barcode, QR code, or picture of a book jacket.",
+      "Text is sharp, not pixelated or blurry."
+    ]
+  },
   "rules": [
     {
       "id": "acx.file.format",

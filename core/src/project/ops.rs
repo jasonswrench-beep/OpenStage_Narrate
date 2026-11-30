@@ -85,6 +85,8 @@ pub enum Op {
     SetSplit { section: String, points: Vec<SplitPoint> },
     /// A person confirms one thing about the package (checklist 7.04).
     ConfirmAsset { item: AssetCheck, by: String, at: String },
+    /// Records a cover picture already copied into the project (checklist 7.09); None removes it (the copy stays).
+    SetCover { cover: Option<CoverRef> },
     /// Adds a mastering preset, or replaces the one with its name (checklist 7.02).
     SavePreset { preset: Preset },
     /// Removes a preset no choice uses.
@@ -346,6 +348,13 @@ fn apply_inner(m: &mut Manifest, op: &Op) -> Result<(), String> {
             if !points.is_empty() {
                 m.splits.push(DeliverySplit { section: section.clone(), edit_revision, points: points.clone() });
             }
+        }
+        Op::SetCover { cover } => {
+            if let Some(c) = cover {
+                let media = m.new_id("m");
+                m.media.push(MediaRef { id: media, kind: MediaKind::Reference, file: c.file.clone(), sha256: Some(c.sha256.clone()) });
+            }
+            m.cover = cover.clone();
         }
         Op::ConfirmAsset { item, by, at } => {
             if by.trim().is_empty() {

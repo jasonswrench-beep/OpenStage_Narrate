@@ -193,3 +193,68 @@ fn a_long_section_is_split_at_pauses_without_touching_its_master() {
     let list = assets::build(&p.manifest, &profile).unwrap();
     assert!(list.problems.iter().any(|w| w.contains("edited after its split points were set")), "{:?}", list.problems);
 }
+
+#[test]
+fn a_cover_is_checked_from_its_bytes_and_its_confirmation_follows_it() {
+    let root = dir("cover");
+    let mut p = package(&root);
+    let acx = Profile::acx();
+    let list = assets::build(&p.manifest, &acx).unwrap();
+    assert!(list.warnings.iter().any(|w| w.contains("no cover picture")), "{:?}", list.warnings);
+    // A 1600 x 2400 CMYK JPEG: not square, too small, not RGB. Warnings while ACX's cover page is not confirmed.
+    let mut b = vec![0xFF, 0xD8, 0xFF, 0xC0, 0x00, 0x14, 8];
+    b.extend(2400u16.to_be_bytes());
+    b.extend(1600u16.to_be_bytes());
+    b.push(4);
+    b.extend([0u8; 12]);
+    assets::set_cover(&mut p, &b, "front.jpg").unwrap();
+    assert_eq!(p.manifest.cover.as_ref().unwrap().file, "references/cover 1.jpg");
+    let list = assets::build(&p.manifest, &acx).unwrap();
+    let w = list.warnings.join("\n");
+    assert!(w.contains("not square") && w.contains("smaller than 2400") && w.contains("CMYK") && w.contains("not yet confirmed"), "{w}");
+    assert!(list.problems.is_empty(), "{:?}", list.problems);
+    assert_eq!(list.cover.iter().filter(|f| f.status == narrate_core::report::Status::ReviewRequired).count(), 3);
+
+    // The cover confirmation stands for this picture only.
+    p.apply(Op::ConfirmAsset { item: AssetCheck::Cover, by: "Rights holder".into(), at: "2026-11-30T12:00:00Z".into() }).unwrap();
+    assert!(assets::build(&p.manifest, &acx).unwrap().confirmations.iter().any(|c| c.item == AssetCheck::Cover && c.by.is_some()));
+    let mut good = vec![0xFF, 0xD8, 0xFF, 0xC0, 0x00, 0x11, 8];
+    good.extend(2400u16.to_be_bytes());
+    good.extend(2400u16.to_be_bytes());
+    good.push(3);
+    good.extend([0u8; 9]);
+    assets::set_cover(&mut p, &good, "front v2.jpg").unwrap();
+    let list = assets::build(&p.manifest, &acx).unwrap();
+    assert!(list.warnings.is_empty(), "{:?}", list.warnings);
+    let c = list.confirmations.iter().find(|c| c.item == AssetCheck::Cover).unwrap();
+    assert!(c.by.is_none() && c.out_of_date);
+    assert!(root.join("references/cover 1.jpg").exists(), "the first picture is kept");
+}
+
+#[test]
+fn the_sample_is_listened_to_again_when_a_chapter_it_shares_takes_with_changes() {
+    let root = dir("sample");
+    let mut p = package(&root);
+    let acx = Profile::acx();
+    // The sample is cut from Chapter One's take.
+    let ch1_take = p.manifest.takes.iter().find(|t| t.section.as_deref() == Some("s-2")).unwrap().id.clone();
+    p.commit_direct(|m| {
+        m.timelines.retain(|t| t.section != "s-5");
+        Ok(())
+    })
+    .unwrap();
+    p.apply(Op::CreateTimeline { section: "s-5".into(), takes: vec![ch1_take] }).unwrap();
+    p.save().unwrap();
+    masters::render(&mut p, "s-5").unwrap();
+    p.apply(Op::ConfirmAsset { item: AssetCheck::SampleContent, by: "Proof listener".into(), at: "2026-11-30T12:00:00Z".into() }).unwrap();
+    let sample = |p: &Project| assets::build(&p.manifest, &acx).unwrap().confirmations.into_iter().find(|c| c.item == AssetCheck::SampleContent).unwrap();
+    assert!(sample(&p).by.is_some());
+    // Chapter Two changing does not touch the sample; Chapter One changing does.
+    p.apply(Op::Edit { section: "s-3".into(), edit: Edit::Gain { from: 0, to: RATE as u64, gain_db: -1.0 } }).unwrap();
+    masters::render(&mut p, "s-3").unwrap();
+    assert!(sample(&p).by.is_some());
+    p.apply(Op::Edit { section: "s-2".into(), edit: Edit::Gain { from: 0, to: RATE as u64, gain_db: -1.0 } }).unwrap();
+    masters::render(&mut p, "s-2").unwrap();
+    let s = sample(&p);
+    assert!(s.by.is_none() && s.out_of_date);
+}

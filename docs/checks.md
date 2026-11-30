@@ -2,7 +2,7 @@
 
 Generated from `core/profiles/acx.json` by `core/tests/docs.rs`; do not edit by hand.
 
-Profile **ACX (Audible)**, version `2026.11.27`, measurement version `narrate-measure-2`. Sources, checked on the dates given:
+Profile **ACX (Audible)**, version `2026.11.30`, measurement version `narrate-measure-2`. Sources, checked on the dates given:
 
 - [ACX audio submission requirements](https://www.acx.com/help/article/what-are-the-acx-audio-submission-requirements) (checked 2026-11-27)
 - [Check your audio quality (ACX Audio Lab)](https://www.acx.com/help/article/acx-audio-analysis-tool-faq-s) (checked 2026-11-27)
@@ -232,4 +232,18 @@ Consistent levels, tone, noise, spacing and pronunciation; no plosives, pops, cl
 - Outside the limit: fail
 - Source: [https://www.acx.com/help/article/what-are-the-acx-audio-submission-requirements](https://www.acx.com/help/article/what-are-the-acx-audio-submission-requirements), checked 2026-11-27: "free of extra sounds like plosives, microphone pops, mouse clicks"
 - What to do: Proof-listen to every file at normal speed. Editing errors and extra sounds are not something a meter can find.
+
+## The cover picture
+
+Read from the picture's own bytes when one is added to the project (checklist 7.09).
+
+- Format: JPEG, PNG, TIFF
+- Size: at least 2400 × 2400 pixels, square
+- Colour: 24-bit RGB (not CMYK or greyscale)
+- File: at most 8 MB
+- Outside a requirement: warning
+- Source: [https://help.acx.com/s/article/what-are-the-specifications-for-creating-the-cover-art-associated-to-my-audiobook](https://help.acx.com/s/article/what-are-the-specifications-for-creating-the-cover-art-associated-to-my-audiobook), not yet confirmed by reading the page: "Cover art must be squared, filling the entire 1:1 ratio; JPG, PNG or TIF; at least 2400 x 2400 pixels; 24-bit RGB."
+- A person looks: The cover shows the audiobook's title and the author's name, matching the credits and the retail details. (always review required)
+- A person looks: No Audible logo or badge, barcode, QR code, or picture of a book jacket. (always review required)
+- A person looks: Text is sharp, not pixelated or blurry. (always review required)
 

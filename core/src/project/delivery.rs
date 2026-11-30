@@ -185,7 +185,38 @@ pub struct DeliveryManifest {
     pub incomplete: Vec<String>,
     /// Listening checks people settled, and how.
     pub settled: Vec<(String, String)>,
+    /// Worth fixing but not a refusal (from the asset list), in words.
+    #[serde(default)]
+    pub warnings: Vec<String>,
+    /// The cover picture, copied beside the files.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cover: Option<DeliveredCover>,
+    /// What changed since the latest delivery before this one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub changes: Option<Changes>,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct DeliveredCover {
+    pub file: String,
+    pub sha256: String,
+    pub info: Option<crate::cover::CoverInfo>,
+}
+
+/// A delivery compared with the one before it (checklist 7.09).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Changes {
+    pub previous: String,
+    /// Files made again (their source or settings changed), new files, and files no longer in the package.
+    pub made_again: Vec<String>,
+    pub added: Vec<String>,
+    pub removed: Vec<String>,
+    /// Files copied unchanged, byte for byte.
+    pub unchanged: Vec<String>,
+}
+
+pub const REPORT_TEXT: &str = "check-report.txt";
+pub const REPORT_JSON: &str = "check-report.json";
 
 /// What a delivery run did.
 #[derive(Debug, Clone)]
@@ -302,6 +333,27 @@ pub fn deliver(p: &Project, profile: &Profile, lame: &Lame, settings: &Mp3Settin
             }
         }
     }
+    // The cover goes beside the files, under a plain name.
+    let cover = match &m.cover {
+        Some(c) => {
+            let ext = Path::new(&c.file).extension().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
+            let name = format!("cover.{ext}");
+            std::fs::copy(root.join(&c.file), staging.join(&name)).map_err(|e| format!("could not copy the cover: {e}"))?;
+            Some(DeliveredCover { file: name, sha256: c.sha256.clone(), info: c.info.clone() })
+        }
+        None => None,
+    };
+    let changes = previous.as_ref().map(|(folder, man)| {
+        let now: Vec<&str> = files.iter().map(|f| f.file.as_str()).collect();
+        let before: Vec<&str> = man.files.iter().map(|f| f.file.as_str()).collect();
+        Changes {
+            previous: folder.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+            made_again: files.iter().filter(|f| f.copied_from.is_none() && before.contains(&f.file.as_str())).map(|f| f.file.clone()).collect(),
+            added: now.iter().filter(|n| !before.contains(n)).map(|n| n.to_string()).collect(),
+            removed: before.iter().filter(|n| !now.contains(n)).map(|n| n.to_string()).collect(),
+            unchanged: files.iter().filter(|f| f.copied_from.is_some()).map(|f| f.file.clone()).collect(),
+        }
+    });
 
     let validation = validate(m, &list, &jobs, &staging, profile);
     let mut incomplete: Vec<String> = validation.issues.iter().map(|i| format!("{}{}", i.file.as_ref().map(|f| format!("{f}: ")).unwrap_or_default(), i.words)).collect();
@@ -326,7 +378,12 @@ pub fn deliver(p: &Project, profile: &Profile, lame: &Lame, settings: &Mp3Settin
         complete: incomplete.is_empty(),
         incomplete,
         settled: validation.settled.clone(),
+        warnings: list.warnings.clone(),
+        cover,
+        changes,
     };
+    write_atomic(&staging.join(REPORT_TEXT), crate::report::to_text(&validation.report).as_bytes())?;
+    write_atomic(&staging.join(REPORT_JSON), serde_json::to_vec_pretty(&validation.report).map_err(|e| e.to_string())?.as_slice())?;
     let fails = validation.fails() > 0;
     write_atomic(&staging.join(MANIFEST), serde_json::to_vec_pretty(&manifest).map_err(|e| e.to_string())?.as_slice())?;
     if fails {
