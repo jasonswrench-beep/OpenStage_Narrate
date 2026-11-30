@@ -1,0 +1,101 @@
+// The words of the Deliver panel (checklist phase 07): what a master's state, a preset, the suggested level, the
+// package's readiness, progress and an issue are, in plain words. No page here, so it is tested under Node.
+
+import type { AssetList, DeliveryIssue, MasterRow, Plan, Preset, Stage } from "./booktypes.ts";
+
+/** A level in dB, with a real minus sign and one decimal. */
+export function db(x: number, unit = "dB"): string {
+  const s = Math.abs(x) < 0.05 ? "0.0" : x.toFixed(1).replace("-", "−");
+  return `${x > 0.05 ? "+" : ""}${s} ${unit}`;
+}
+
+/** A length as minutes and seconds ("4:07"), or hours ("1:02:30"). */
+export function clock(seconds: number): string {
+  const s = Math.round(seconds);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const ss = String(s % 60).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
+}
+
+export function stateWords(r: MasterRow): string {
+  if (!r.hasEdit) return "No recording yet";
+  switch (r.state) {
+    case "current":
+      return "Mastered, matches its edit";
+    case "stale":
+      return "Changed since it was mastered: master it again";
+    default:
+      return "Not mastered yet";
+  }
+}
+
+/** What the file measured, in a line. */
+export function measuredWords(r: MasterRow): string {
+  const m = r.master?.measured;
+  if (!m) return "";
+  const floor = m.noise_floor_db === null ? "room tone not measured cleanly" : `room tone ${db(m.noise_floor_db)}`;
+  return `Level ${db(m.rms_db)} RMS, peak ${db(m.sample_peak_db, "dBFS")}, ${floor}.`;
+}
+
+export const STAGE_WORDS: Record<Stage, string> = {
+  high_pass: "High-pass",
+  compressor: "Compressor",
+  de_esser: "De-esser",
+  gain: "Gain and trim",
+  limiter: "Limiter",
+};
+
+/** The stages a preset uses, in the order they run. */
+export function presetStages(p: Preset): Stage[] {
+  const out: Stage[] = [];
+  if (p.high_pass_hz) out.push("high_pass");
+  if (p.compressor) out.push("compressor");
+  if (p.de_esser) out.push("de_esser");
+  out.push("gain");
+  if (p.limiter) out.push("limiter");
+  return out;
+}
+
+export function presetWords(p: Preset): string {
+  const parts: string[] = [];
+  if (p.high_pass_hz) parts.push(`high-pass ${p.high_pass_hz} Hz`);
+  if (p.compressor) parts.push(`compressor ${p.compressor.ratio}:1 above ${db(p.compressor.threshold_db)}`);
+  if (p.de_esser) parts.push(`de-esser from ${p.de_esser.frequency_hz} Hz, up to ${db(-p.de_esser.max_reduction_db)}`);
+  parts.push(`gain ${db(p.gain_db)}`);
+  if (p.limiter) parts.push(`limiter at ${db(p.limiter.ceiling_db, "dBFS")}`);
+  return parts.join(", ");
+}
+
+/** A starting preset for delivery to ACX: rumble removed, the level set by each chapter's trim, peaks held 1 dB
+ * under ACX's −3 dBFS. */
+export function deliveryPreset(name: string, narrator: string): Preset {
+  return { name, narrator, setup: "", high_pass_hz: 80, compressor: null, de_esser: null, gain_db: 0, limiter: { ceiling_db: -4, release_ms: 100, lookahead_ms: 5 } };
+}
+
+export function planWords(p: Plan, current: number): string[] {
+  const out = [`Suggested level trim ${db(p.trim_db)} (now ${db(current)}): about ${db(p.expected_rms_db)} RMS.`];
+  out.push(p.limiting_db > 0.05 ? `The limiter will turn the loudest moment down by ${p.limiting_db.toFixed(1)} dB.` : "The limiter will not need to act.");
+  if (p.expected_floor_db !== null) out.push(`Room tone after the change: about ${db(p.expected_floor_db)}.`);
+  for (const a of p.attention) out.push(`Needs you: ${a}.`);
+  return out;
+}
+
+export function readyWords(l: AssetList, encoderFound: boolean): string {
+  const waiting = l.confirmations.filter((c) => !c.by).length;
+  if (!encoderFound) return "The MP3 encoder is not installed, so the package cannot be made.";
+  if (l.problems.length) return `${l.problems.length} thing(s) stop the package from being made.`;
+  if (waiting) return `The package can be made; ${waiting} thing(s) still need you to confirm them, so it will be marked incomplete.`;
+  return "Ready: nothing stops the package, and everything is confirmed.";
+}
+
+export function progressWords(done: number, total: number, file: string | null): string {
+  const pct = total > 0 ? Math.floor((100 * done) / total) : 0;
+  return `${pct} percent${file ? `: ${file}` : ""}.`;
+}
+
+export function issueWords(i: DeliveryIssue): string {
+  const where = i.file ? `${i.file}${i.file_seconds !== null ? ` at ${clock(i.file_seconds)}` : ""}: ` : "The package: ";
+  const what = i.status === "fail" ? "Fails" : i.status === "review_required" ? "Needs listening" : "Warning";
+  return `${what}. ${where}${i.words}`;
+}

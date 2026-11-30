@@ -148,7 +148,136 @@ export type Op =
   | { op: "pickup_recorded"; pickup: string; take: string; by: string; at: string }
   | { op: "place_pickup"; pickup: string; edit: Edit; by: string; at: string }
   | { op: "sign_off"; section: string | null; by: string; role: string; approved: boolean; notes: string; at: string }
-  | { op: "set_review_place"; section: string; position: number; speed: number };
+  | { op: "set_review_place"; section: string; position: number; speed: number }
+  | { op: "save_preset"; preset: Preset }
+  | { op: "remove_preset"; name: string }
+  | { op: "choose_preset"; section: string | null; choice: PresetChoice }
+  | { op: "set_trim"; section: string; trim_db: number }
+  | { op: "set_split"; section: string; points: SplitPoint[] }
+  | { op: "confirm_asset"; item: AssetCheck; by: string; at: string };
+
+// ---- Mastering and delivery (phase 07) ----
+export interface Preset {
+  name: string;
+  narrator: string;
+  setup: string;
+  high_pass_hz?: number | null;
+  compressor?: { threshold_db: number; ratio: number; attack_ms: number; release_ms: number; makeup_db: number } | null;
+  de_esser?: { frequency_hz: number; threshold_db: number; max_reduction_db: number } | null;
+  gain_db: number;
+  limiter?: { ceiling_db: number; release_ms: number; lookahead_ms: number } | null;
+}
+export type PresetChoice = { use: "book" } | { use: "unprocessed" } | { use: "named"; preset: string };
+export type Stage = "high_pass" | "compressor" | "de_esser" | "gain" | "limiter";
+export interface Measured {
+  rms_db: number;
+  sample_peak_db: number;
+  noise_floor_db: number | null;
+}
+export interface Master {
+  id: string;
+  section: string;
+  file: string;
+  edit_revision: number;
+  text_revision: string | null;
+  preset: Preset | null;
+  source: string;
+  trim_db?: number;
+  sample_rate: number;
+  frames: number;
+  sha256: string;
+  rendered_at: string;
+  measured?: Measured | null;
+}
+export interface MasterRow {
+  section: string;
+  heading: string;
+  role: SectionRole;
+  state: "none" | "current" | "stale";
+  master: Master | null;
+  preset: string | null;
+  choice: PresetChoice | null;
+  trimDb: number;
+  hasEdit: boolean;
+  seconds: number;
+  rate: number;
+}
+export interface Plan {
+  trim_db: number;
+  expected_rms_db: number;
+  limiting_db: number;
+  expected_floor_db: number | null;
+  attention: string[];
+}
+export interface SplitPoint {
+  at: number;
+  heading: string;
+}
+export interface SplitSuggestion {
+  point: SplitPoint;
+  pause: [number, number] | null;
+}
+export type AssetCheck = "credits" | "cover" | "file_names" | "sample_content" | "continuation_headings";
+export type Ready = { state: "current"; master: string } | { state: "stale"; master: string } | { state: "not_mastered" } | { state: "not_recorded" };
+export interface Part {
+  file_name: string;
+  title: string;
+  from: number;
+  to: number;
+  seconds: number;
+  heading: string | null;
+}
+export interface Asset {
+  section: string;
+  group: "opening_credits" | "body" | "closing_credits" | "retail_sample";
+  spoken_heading: string;
+  ready: Ready;
+  parts: Part[];
+}
+export type Status = "fail" | "review_required" | "warning" | "pass" | "not_applicable";
+export interface AssetList {
+  listening: Asset[];
+  samples: Asset[];
+  problems: string[];
+  warnings: string[];
+  confirmations: { item: AssetCheck; what: string; by: [string, string] | null; out_of_date: boolean }[];
+  cover: { status: Status; words: string }[];
+}
+export interface DeliveryIssue {
+  file: string | null;
+  section: string | null;
+  status: Status;
+  rule_id: string;
+  words: string;
+  file_seconds: number | null;
+  edit_frame: number | null;
+}
+export interface DeliveryManifest {
+  created: string;
+  files: { file: string; seconds: number; bytes: number; copied_from?: string | null }[];
+  complete: boolean;
+  incomplete: string[];
+  check_verdict: string;
+  lame_version: string;
+  changes?: { previous: string; made_again: string[]; added: string[]; removed: string[]; unchanged: string[] } | null;
+}
+export interface DeliverView {
+  sections: MasterRow[];
+  presets: Preset[];
+  bookPreset: string | null;
+  list: AssetList;
+  encoder: { found: boolean; version: string | null; problem: string | null };
+  latest: { folder: string; manifest: DeliveryManifest } | null;
+  running: boolean;
+  cover: { file: string; original_name: string; sha256: string } | null;
+}
+export interface DeliverFinished {
+  folder: string | null;
+  promoted: boolean;
+  complete: boolean;
+  issues: DeliveryIssue[];
+  error: string | null;
+}
 
 // ---- Proofing and pickups (phase 06) ----
 export type PickupKind = "misread" | "omission" | "addition" | "repetition" | "mispronunciation" | "noise" | "pacing" | "performance" | "edit" | "other";

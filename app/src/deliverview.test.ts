@@ -1,0 +1,47 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { clock, db, deliveryPreset, issueWords, measuredWords, planWords, presetStages, presetWords, progressWords, readyWords, stateWords } from "./deliverview.ts";
+import type { AssetList, MasterRow } from "./booktypes.ts";
+
+const row = (extra: Partial<MasterRow> = {}): MasterRow => ({ section: "s-2", heading: "Chapter One", role: "chapter", state: "current", master: null, preset: "Delivery", choice: null, trimDb: 0, hasEdit: true, seconds: 600, rate: 48000, ...extra });
+const list = (extra: Partial<AssetList> = {}): AssetList => ({ listening: [], samples: [], problems: [], warnings: [], confirmations: [], cover: [], ...extra });
+
+test("levels and lengths read as people say them", () => {
+  assert.equal(db(-20.04), "−20.0 dB");
+  assert.equal(db(18.21), "+18.2 dB");
+  assert.equal(db(0.01), "0.0 dB");
+  assert.equal(db(-4, "dBFS"), "−4.0 dBFS");
+  assert.equal(clock(247), "4:07");
+  assert.equal(clock(3750), "1:02:30");
+});
+
+test("a master's state is said in words, never colour alone", () => {
+  assert.equal(stateWords(row()), "Mastered, matches its edit");
+  assert.equal(stateWords(row({ state: "stale" })), "Changed since it was mastered: master it again");
+  assert.equal(stateWords(row({ state: "none" })), "Not mastered yet");
+  assert.equal(stateWords(row({ hasEdit: false })), "No recording yet");
+  const m = { id: "ma-1", section: "s-2", file: "masters/x.wav", edit_revision: 0, text_revision: null, preset: null, source: "", sample_rate: 48000, frames: 1, sha256: "", rendered_at: "", measured: { rms_db: -20, sample_peak_db: -6.5, noise_floor_db: null } };
+  assert.equal(measuredWords(row({ master: m })), "Level −20.0 dB RMS, peak −6.5 dBFS, room tone not measured cleanly.");
+});
+
+test("presets: the delivery starting point and its stages in order", () => {
+  const p = deliveryPreset("Delivery", "N. Reader");
+  assert.deepEqual(presetStages(p), ["high_pass", "gain", "limiter"]);
+  assert.equal(presetWords(p), "high-pass 80 Hz, gain 0.0 dB, limiter at −4.0 dBFS");
+});
+
+test("the suggested level says what needs a person", () => {
+  const w = planWords({ trim_db: 18.2, expected_rms_db: -20, limiting_db: 0, expected_floor_db: -67, attention: ["no clear room tone was found"] }, 0);
+  assert.equal(w[0], "Suggested level trim +18.2 dB (now 0.0 dB): about −20.0 dB RMS.");
+  assert.equal(w[1], "The limiter will not need to act.");
+  assert.equal(w[3], "Needs you: no clear room tone was found.");
+});
+
+test("readiness, progress and issues", () => {
+  assert.match(readyWords(list(), false), /not installed/);
+  assert.match(readyWords(list({ problems: ["x"] }), true), /1 thing\(s\) stop/);
+  assert.match(readyWords(list({ confirmations: [{ item: "cover", what: "", by: null, out_of_date: false }] }), true), /marked incomplete/);
+  assert.match(readyWords(list(), true), /^Ready/);
+  assert.equal(progressWords(50, 200, "02 Chapter One.mp3"), "25 percent: 02 Chapter One.mp3.");
+  assert.equal(issueWords({ file: "02 Chapter One.mp3", section: "s-2", status: "fail", rule_id: "acx.file.rms", words: "RMS level: −26.1 dB", file_seconds: 0, edit_frame: 0 }), "Fails. 02 Chapter One.mp3 at 0:00: RMS level: −26.1 dB");
+});

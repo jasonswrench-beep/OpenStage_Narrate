@@ -68,6 +68,8 @@ pub struct MasterRow {
     trim_db: f64,
     has_edit: bool,
     seconds: f64,
+    /// The edit's frames per second (its takes' rate).
+    rate: u32,
 }
 
 #[derive(Serialize)]
@@ -124,6 +126,7 @@ fn view(p: &Project, running: bool) -> Result<DeliverView, String> {
                 trim_db: m.trim_for(&s.id),
                 has_edit: tl.is_some(),
                 seconds: tl.map(|t| timeline::length(&t.segments) as f64 / t.sample_rate as f64).unwrap_or(0.0),
+                rate: tl.map(|t| t.sample_rate).unwrap_or(m.timebase.sample_rate),
             }
         })
         .collect();

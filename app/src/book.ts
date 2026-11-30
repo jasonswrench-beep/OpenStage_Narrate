@@ -14,6 +14,7 @@ import { blockMap, FLAG_WORDS, firstPassage, noteTitle, notesFor, readingMinutes
 import { button, el, field, inputValue, say, type Child } from "./dom.ts";
 import { bookChanged, editorClosed, editorOpen, editorPanel, editToggleButton, initEditor } from "./editor.ts";
 import { initProof, proofBookChanged, proofClosed, proofOpen, proofPanel, proofToggleButton } from "./proof.ts";
+import { deliverBookChanged, deliverClosed, deliverPanel, deliverToggleButton, initDeliver } from "./deliver.ts";
 import { boothArmed, boothBar, boothCommand, boothOpen, boothRecording, initBooth, passageAudio, projectClosed, recoveredBanner, takesPanel, toggleButton } from "./booth.ts";
 
 const root = document.getElementById("book-view")!;
@@ -55,6 +56,7 @@ function setView(v: BookView | null | undefined): void {
   view = v;
   bookChanged();
   proofBookChanged();
+  deliverBookChanged();
   const p = v.project;
   if (p) {
     const m = p.manifest;
@@ -333,11 +335,13 @@ function workspace(p: ProjectView): HTMLElement {
       currentRev && toggleButton(),
       currentRev && editToggleButton(),
       currentRev && proofToggleButton(),
+      currentRev && deliverToggleButton(),
       button(currentRev ? "Import a revised manuscript..." : "Import the manuscript...", () => void importManuscript(), { class: currentRev ? "button" : "button button--primary", "data-key": "import" }),
       button("Close project", () => void call<BookView>("book_close").then((v) => {
         projectClosed();
         editorClosed();
         proofClosed();
+        deliverClosed();
         focusAfter = "open-project";
         setView(v);
       })),
@@ -366,6 +370,7 @@ function workspace(p: ProjectView): HTMLElement {
     head,
     ...banners,
     showDetails && detailsForm(m),
+    deliverPanel(p),
     el(
       "p",
       { class: "recording-state" },
@@ -913,6 +918,7 @@ export async function startBook(): Promise<void> {
     },
     showing,
   });
+  await initDeliver({ setView: (v) => setView(v), render: () => render(), project: () => view?.project ?? null, showing });
   await initEditor({
     setView: (v) => setView(v),
     render: () => render(),

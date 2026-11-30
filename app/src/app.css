@@ -430,3 +430,10 @@ a { color: var(--nr-action-text); }
 .checkpoint-form { background: var(--os-subtle); padding: var(--os-space-2) var(--os-space-3); border-radius: var(--os-radius); margin: var(--os-space-2) 0; }
 .field--check { display: flex; gap: var(--os-space-2); align-items: center; }
 input[type="range"] { vertical-align: middle; accent-color: var(--nr-action); }
+
+/* Mastering and delivery (phase 07). States are in words; no colour carries meaning here. */
+.deliver .deliver-rows { list-style: none; padding: 0; }
+.deliver .deliver-row { border-top: 1px solid var(--os-divider); padding: 0.5rem 0; }
+.deliver .deliver-row h4 { margin: 0 0 0.25rem; }
+.deliver fieldset { border: 1px solid var(--os-divider); margin: 0.5rem 0; }
+.deliver progress { width: 20rem; max-width: 100%; vertical-align: middle; }
