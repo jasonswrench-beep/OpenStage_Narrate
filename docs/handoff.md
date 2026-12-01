@@ -9,8 +9,8 @@ fresh session can resume. Detail for each phase is in `docs/phase-NN-evidence.md
 - **Built and committed, phases 00 to 06.** The ACX checker preview, book projects and manuscript import, the
   recording booth, the audio editor, the proofing engine and the proof-listening window. Phase 06 stage 2 is `e1901eb`
   (2026-11-29), after `RUN TESTS.bat` and the release build passed.
-- **Phase 07 (mastering and ACX delivery): built, tested in the engine, and driven in the window; the owner's checks
-  and the full run remain.** Engine commits `c6797fe` (7.01 masters, 7.02 mastering), `87513c3` (7.03 targets),
+- **Phase 07 (mastering and ACX delivery): built, tested in the engine, and driven in the window; the full run passed;
+  the owner's checks remain.** Engine commits `c6797fe` (7.01 masters, 7.02 mastering), `87513c3` (7.03 targets),
   `a01ca9a` (7.04 asset list, 7.05 splitting), `c861e6c` (7.06 MP3 encoding), `5e173ac` (7.07 validation, 7.08
   protected exports), `0627ecd` (7.09 chapter replacement and cover), `65ebb78` (7.10 round trip, generated audio).
   Window commits `138be3a` (the Rust commands, `app/src-tauri/src/deliver.rs`), `323cdeb` (the panel,
@@ -24,9 +24,10 @@ fresh session can resume. Detail for each phase is in `docs/phase-NN-evidence.md
   `tools/build-lame-dll.ps1` builds `libmp3lame.dll` (and `LAME-COPYING.txt`, `LAME-SOURCE.txt`) from the LAME 3.100
   source cargo already has into `target\lame\` (not committed). `app/build.mjs` and `RUN TESTS.bat` build it when
   missing; `tauri.conf.json` copies the three files beside `openstage-narrate.exe`.
-- **No full test run since `e1901eb`.** The owner asked (2026-11-30 and 2026-12-01) for only the tests each change
-  needs; every commit message lists what was run. **Run `RUN TESTS.bat` before calling phase 07 done.** The window's
-  Rust tests have not been run since phase 06.
+- **Full run passed on 2026-12-01 at `bcb087f`** (`RUN TESTS.bat`, log `test-results\2026-12-01_145859.txt`, not
+  committed): engine and prototypes all pass (the engine's unit tests 107, two timing tests ignored as always; every
+  integration test file, both crash tests on generated signal), the page's 27 Node tests, the type check, and the
+  window's Rust tests (7). The DLL was already built, so the batch file's build-if-missing step did not run.
 - **How the window was driven without the microphone:** the development build, started with
   `WEBVIEW2_USER_DATA_FOLDER` set to a fresh folder (so the page cannot remember an open booth, and no input device is
   listed) and `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=PORT`, on a book made by
@@ -35,8 +36,7 @@ fresh session can resume. Detail for each phase is in `docs/phase-NN-evidence.md
 
 ## Next steps, in order
 
-1. **Run `RUN TESTS.bat`** (the full run owed since `e1901eb`), when the owner allows a full run. Fix whatever it
-   finds first.
+1. ~~Run `RUN TESTS.bat`~~: done 2026-12-01, all passed.
 2. **Left in the Deliver panel** (none needs the owner): cancelling a run is tested in the engine but not driven
    (encoding the demo book is too quick to catch); splitting is tested in the engine but cannot be driven on the demo
    book. The name field and moving split points by hand were added on 2026-12-01 (drive: 27 of 27).

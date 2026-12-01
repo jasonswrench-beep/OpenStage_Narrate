@@ -11,7 +11,10 @@ The owner chose LAME as a separate DLL (`libmp3lame.dll`, loaded at run time, LG
 ## How these were checked
 
 The owner asked on 2026-11-30 for no full test runs that day, to save usage: each change was checked with the tests
-that cover it (named below), not `RUN TESTS.bat`. A full run is owed before the phase is called done.
+that cover it (named below), not `RUN TESTS.bat`. The full run followed on 2026-12-01 at `bcb087f`, and everything
+passed: the engine and prototypes (unit tests 107 passed, 2 timing tests ignored as always; every integration test
+file; both crash tests, on a generated signal), the page's 27 Node tests, the type check, and the window's Rust tests
+(7). The log is `test-results\2026-12-01_145859.txt` (not committed).
 
 ## 7.01 Lossless chapter masters (engine): implemented, verified in a test
 
@@ -117,7 +120,7 @@ becomes a file that passes the frame scan, decodes at 44.1 kHz mono with its lev
 credits, a chapter split in two, and a sample encodes to five files in listening order, each the right length, and
 is refused once a chapter's master is out of date. `resample` unit tests: streaming equals whole-buffer within 1e-5.
 
-`RUN TESTS.bat` now builds the DLL when it is missing; that change has not been run (no full run today).
+`RUN TESTS.bat` now builds the DLL when it is missing; that step did not run in the 2026-12-01 full run, as the DLL was already built.
 
 **Not done:** the window (progress bar, cancel button, choosing the folder); 7.07's full checker on the encoded files;
 7.08's staging and manifest; shipping the DLL beside the packaged program (phase 08); listening to the MP3s.
