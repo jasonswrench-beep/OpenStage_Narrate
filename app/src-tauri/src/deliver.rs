@@ -164,7 +164,7 @@ fn view(p: &Project, running: bool) -> Result<DeliverView, String> {
 pub fn deliver_open_folder(staging: bool, book: State<BookState>) -> Result<(), String> {
     let b = book.lock().unwrap();
     let p = project(&b)?;
-    let folder = if staging { Some(p.root().join(delivery::STAGING)).filter(|f| f.exists()) } else { delivery::latest(p.root()) };
+    let folder = if staging { Some(delivery::folder_in(p.root(), delivery::STAGING)).filter(|f| f.exists()) } else { delivery::latest(p.root()) };
     let folder = folder.ok_or("There is no such folder yet.")?;
     std::process::Command::new("explorer").arg(&folder).spawn().map_err(|e| format!("Explorer could not be opened: {e}"))?;
     Ok(())

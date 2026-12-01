@@ -29,6 +29,11 @@ pub const MANIFEST: &str = "manifest.json";
 pub const FORMAT: &str = "openstage-narrate-delivery";
 const DONE: &str = "done.json";
 
+/// A folder inside the project, joined part by part so the path is written with the system's own separators.
+pub fn folder_in(root: &Path, relative: &str) -> PathBuf {
+    relative.split('/').fold(root.to_path_buf(), |p, part| p.join(part))
+}
+
 /// A finding tied to its file, its section, and where to listen.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Issue {
@@ -239,7 +244,7 @@ fn file_sha(path: &Path) -> Option<String> {
 
 /// The latest delivery's folder, if there is one.
 pub fn latest(root: &Path) -> Option<PathBuf> {
-    let dir = root.join(DELIVERIES);
+    let dir = folder_in(root, DELIVERIES);
     let mut names: Vec<String> = std::fs::read_dir(&dir).ok()?.filter_map(|e| e.ok()).filter(|e| e.path().join(MANIFEST).exists()).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
     names.sort();
     names.pop().map(|n| dir.join(n))
@@ -265,7 +270,7 @@ pub fn deliver_from(root: &Path, m: &Manifest, profile: &Profile, lame: &Lame, s
     }
     let jobs = export::jobs_from(m, &list)?;
     let lame_version = lame.version();
-    let staging = root.join(STAGING);
+    let staging = folder_in(root, STAGING);
     std::fs::create_dir_all(&staging).map_err(|e| format!("could not make {}: {e}", staging.display()))?;
 
     // What an interrupted run finished: file name → (job fingerprint, checksum). Anything else in staging goes.
@@ -399,7 +404,7 @@ pub fn deliver_from(root: &Path, m: &Manifest, profile: &Profile, lame: &Lame, s
     }
     let _ = std::fs::remove_file(staging.join(DONE));
     // Promote: one rename, so a delivery folder is never seen half made.
-    let dir = root.join(DELIVERIES);
+    let dir = folder_in(root, DELIVERIES);
     std::fs::create_dir_all(&dir).map_err(|e| format!("could not make {}: {e}", dir.display()))?;
     // One more than the highest number there, so a deleted delivery's number is never given again.
     let n = std::fs::read_dir(&dir)

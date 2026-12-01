@@ -12,6 +12,8 @@ narrate-project: OpenStage Narrate book projects
   narrate-project import FOLDER MANUSCRIPT  Import it: the first time builds the outline; later, a revision
   narrate-project show FOLDER               The project: details, outline, notes, reading position, revisions
   narrate-project lock FOLDER               Lock the current revision as the text to record against
+  narrate-project demo-book FOLDER          A small book recorded with generated audio (nobody is recorded), for
+                                            trying mastering and delivery: credits, two chapters and a sample
 
 Manuscripts: plain text (.txt), Markdown (.md), Word (.docx) or EPUB (.epub). They are only read.
 ";
@@ -24,6 +26,7 @@ fn main() {
         Some("import") if args.len() == 3 => import_into(&args[1], &args[2]),
         Some("show") if args.len() == 2 => show(&args[1]),
         Some("lock") if args.len() == 2 => lock(&args[1]),
+        Some("demo-book") if args.len() == 2 => demo_book(&args[1]),
         _ => {
             print!("{HELP}");
             Ok(())
@@ -136,4 +139,72 @@ fn lock(folder: &str) -> Result<(), String> {
     p.save()?;
     println!("Locked {rev}: recordings are made against this text.");
     Ok(())
+}
+
+/// A small book with every section "recorded" from generated audio: speech-like phrases (three harmonics with a
+/// syllable-like swell) and pauses over quiet room tone, a second of room tone at the head and three at the tail. For
+/// trying mastering and delivery, and for the drive scripts; nobody is recorded.
+fn demo_book(folder: &str) -> Result<(), String> {
+    use narrate_core::project::model::*;
+    use narrate_core::project::takes::{self, NewTake};
+    use narrate_core::record::Finished;
+    use narrate_core::wav::{self, WavFormat};
+    const RATE: u32 = 48000;
+    let mut p = Project::create(&PathBuf::from(folder), "The Lamplighter's Ledger")?;
+    p.apply(Op::SetDetails { title: "The Lamplighter's Ledger".into(), author: "A. Writer".into(), narrator: "N. Reader".into() })?;
+    p.save()?;
+    let text = "# Opening Credits\n\nThe Lamplighter's Ledger. Written by A. Writer. Narrated by N. Reader.\n\n\
+# Chapter One\n\nThe lamps along the harbour were lit one by one, and the ledger lay open on the counter.\n\n\
+# Chapter Two\n\nBy morning the tide had turned, and with it the fortunes of the house.\n\n\
+# Closing Credits\n\nThis has been The Lamplighter's Ledger. The end.\n\n\
+# Retail Sample\n\nThe lamps along the harbour were lit one by one.\n";
+    let manuscript = std::env::temp_dir().join(format!("narrate-demo-{}.md", std::process::id()));
+    std::fs::write(&manuscript, text).map_err(|e| e.to_string())?;
+    let pv = import::preview(&manuscript)?;
+    let imported = import::commit(&mut p, &manuscript, &pv);
+    let _ = std::fs::remove_file(&manuscript);
+    let rev = imported?.revision;
+    p.apply(Op::LockRevision { revision: rev })?;
+    let plan: [(&str, SectionRole, usize); 5] = [
+        ("Opening Credits", SectionRole::OpeningCredits, 2),
+        ("Chapter One", SectionRole::Chapter, 5),
+        ("Chapter Two", SectionRole::Chapter, 4),
+        ("Closing Credits", SectionRole::ClosingCredits, 2),
+        ("Retail Sample", SectionRole::RetailSample, 3),
+    ];
+    let device = DeviceInfo { host: "generated".into(), name: "Generated audio (demo book)".into(), device_rate: RATE, device_channels: 1, sample_format: "F32".into(), channel: 0 };
+    for (n, (heading, role, phrases)) in plan.iter().enumerate() {
+        let id = p.manifest.sections.iter().find(|s| s.spoken_heading == *heading).map(|s| s.id.clone()).ok_or_else(|| format!("the demo manuscript has no section {heading}"))?;
+        p.apply(Op::SetRole { section: id.clone(), role: *role })?;
+        let samples = demo_reading(RATE, *phrases, n as u32 + 1);
+        let (take, path) = takes::begin(&mut p, NewTake { kind: TakeKind::Reading, section: Some(&id), device: device.clone(), sample_rate: RATE, bits: 24 })?;
+        wav::write_all(&path, WavFormat::pcm(RATE, 1, 24), &samples).map_err(|e| e.to_string())?;
+        takes::finish(&mut p, &take, &Finished { frames: samples.len() as u64, interrupted: None, overruns_at: vec![], overrun_frames: 0 })?;
+        p.apply(Op::CreateTimeline { section: id, takes: vec![take] })?;
+        p.save()?;
+    }
+    println!("Made the demo book in {} ({} sections, generated audio).", p.root().display(), plan.len());
+    Ok(())
+}
+
+fn demo_reading(rate: u32, phrases: usize, seed: u32) -> Vec<f32> {
+    let mut s = seed.wrapping_mul(2654435761) | 1;
+    let mut noise = move || {
+        s = s.wrapping_mul(1664525).wrapping_add(1013904223);
+        ((s >> 8) as f32 / (1u32 << 24) as f32 * 2.0 - 1.0) * 0.0001
+    };
+    let r = rate as usize;
+    let mut x: Vec<f32> = (0..r).map(|_| noise()).collect();
+    for k in 0..phrases {
+        for i in 0..2 * r {
+            let t = i as f32 / rate as f32;
+            let swell = 0.55 + 0.45 * (std::f32::consts::TAU * 3.0 * t).sin();
+            let f = 170.0 + 15.0 * k as f32;
+            let v = 0.03 * swell * ((std::f32::consts::TAU * f * t).sin() + 0.5 * (std::f32::consts::TAU * 2.0 * f * t).sin() + 0.25 * (std::f32::consts::TAU * 4.0 * f * t).sin());
+            x.push(v + noise());
+        }
+        let pause = if k + 1 == phrases { 3 * r } else { 6 * r / 10 };
+        x.extend((0..pause).map(|_| noise()));
+    }
+    x
 }

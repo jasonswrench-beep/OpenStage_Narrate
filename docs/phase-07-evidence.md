@@ -220,3 +220,27 @@ Checked: `tsc --noEmit`, the page's Node tests (26 in all), the Rust side compil
 read by a screen reader. It may list audio devices when it starts, and the owner's rule is to ask first; no drive
 script exists for it yet (`tools/dev/drive-deliver.mjs` is next). The packaged program does not yet carry the DLL
 (phase 08).
+
+### The window driven (2026-12-01): verified in a drive script
+
+`narrate-project demo-book FOLDER` (new) makes a small book recorded with generated audio (credits, two chapters, a
+sample; nobody is recorded). `tools/dev/drive-deliver.mjs` drives the Deliver panel in a development build, started
+with a fresh WebView2 data folder (`WEBVIEW2_USER_DATA_FOLDER`) so the page could not remember an open booth: the
+booth was never opened and no input device was listed; the output was silenced. Through the panel's own buttons: the
+Delivery preset added and chosen; the level suggested and used for all five sections (+18.5 to +19.7 dB); every
+section mastered (each master measures -20.00 dB RMS); listening as mastered (level-matched, -18.4 dB); the cover
+(from a path: a drive cannot use the file dialog) passes its checks with its three looks listed; the four
+confirmations made; the book signed off; the package made, ready to upload, with five MP3s, the cover and the
+reports; Chapter Two changed, mastered and delivered again, and only `03 Chapter Two.mp3` made again, the panel
+saying so. **All 25 checks pass.**
+
+Found and fixed while driving: delivery paths were written with mixed separators (`exports/delivery\001 ...`), now
+joined part by part; the cover's looks read "Look: look:"; a state and the next sentence ran together without a full
+stop. The script's own first run read a result from before its second package; it now waits for the old result to
+clear.
+
+The suite's checker (`openstage-a11y`, release build from openstage-core) on a snapshot with the panel open:
+**0 failures**; the one review item is the inactive tab's `tabindex="-1"` (the ARIA tabs pattern, as in phase 06).
+Left for a person: NVDA, keyboard only.
+
+Screenshots: `docs/evidence/phase-07-deliver.png` (ready, before making the package), `phase-07-package.png` (made).

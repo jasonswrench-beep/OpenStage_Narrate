@@ -209,7 +209,7 @@ function sectionRow(r: MasterRow): HTMLElement {
     "li",
     { class: "deliver-row" },
     el("h4", {}, r.heading || "(no heading)", el("span", { class: "muted" }, ` ${clock(r.seconds)}`)),
-    el("p", { class: `state state--${r.state}` }, stateWords(r), r.preset ? ` Preset: ${r.preset}.` : " Unprocessed.", ` Trim ${db(r.trimDb)}.`),
+    el("p", { class: `state state--${r.state}` }, `${stateWords(r)}.`, r.preset ? ` Preset: ${r.preset}.` : " Unprocessed.", ` Trim ${db(r.trimDb)}.`),
     r.master?.measured && el("p", { class: "muted" }, measuredWords(r)),
     r.hasEdit &&
       el(
@@ -308,7 +308,7 @@ function packageBlock(v: DeliverView): HTMLElement {
         hooks.render();
       }
     }), { class: "button button--small" })),
-    l.cover.length > 0 && el("ul", {}, ...l.cover.map((c) => el("li", {}, `${c.status === "pass" ? "Passes" : c.status === "review_required" ? "Look" : "Warning"}: ${c.words}`))),
+    l.cover.length > 0 && el("ul", {}, ...l.cover.map((c) => el("li", {}, `${c.status === "pass" ? "Passes" : c.status === "review_required" ? "Look" : "Warning"}: ${c.words.replace(/^look: /, "")}`))),
     el("h4", {}, "What you confirm"),
     el(
       "ul",
