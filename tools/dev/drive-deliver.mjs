@@ -73,7 +73,7 @@ mkdirSync(shots, { recursive: true });
 await wait(1500);
 await ev(`document.getElementById("tab-book").click()`);
 await inv("dev_silent_output", { on: true });
-await ev(`localStorage.setItem("narrate-name", "Drive script"); true`);
+await ev(`localStorage.removeItem("narrate-name"); true`);
 await inv("dev_book_open_path", { path: project });
 await until(`!!document.querySelector(".reader")`);
 
@@ -124,6 +124,8 @@ writeFileSync(cover, jpeg);
 check("the cover is added", !(await inv("dev_deliver_cover_path", { path: cover })).startsWith("ERROR"));
 await reopen();
 check("the cover's checks pass and its looks are listed", (await text()).includes("Passes: square, 3000 × 3000 pixels") && (await text()).includes("Look: The cover shows"));
+check("a confirmation without a name asks for one", (await click("I listened to the credits")) && (await until(`document.getElementById("status").textContent.startsWith("Write your name")`, 3000)));
+check("the name is written in the panel", await setValue("#dl-name", "Drive script"));
 let confirmed = 0;
 for (let i = 0; i < 6; i++) {
   if (!(await click("I "))) if (!(await click("The names are right"))) break;

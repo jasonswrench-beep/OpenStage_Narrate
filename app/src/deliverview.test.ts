@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clock, db, deliveryPreset, issueWords, measuredWords, planWords, presetStages, presetWords, progressWords, readyWords, stateWords } from "./deliverview.ts";
+import { clock, db, parseClock, deliveryPreset, issueWords, measuredWords, planWords, presetStages, presetWords, progressWords, readyWords, stateWords } from "./deliverview.ts";
 import type { AssetList, MasterRow } from "./booktypes.ts";
 
 const row = (extra: Partial<MasterRow> = {}): MasterRow => ({ section: "s-2", heading: "Chapter One", role: "chapter", state: "current", master: null, preset: "Delivery", choice: null, trimDb: 0, hasEdit: true, seconds: 600, rate: 48000, ...extra });
@@ -44,4 +44,12 @@ test("readiness, progress and issues", () => {
   assert.match(readyWords(list(), true), /^Ready/);
   assert.equal(progressWords(50, 200, "02 Chapter One.mp3"), "25 percent: 02 Chapter One.mp3.");
   assert.equal(issueWords({ file: "02 Chapter One.mp3", section: "s-2", status: "fail", rule_id: "acx.file.rms", words: "RMS level: −26.1 dB", file_seconds: 0, edit_frame: 0 }), "Fails. 02 Chapter One.mp3 at 0:00: RMS level: −26.1 dB");
+});
+
+test("a time written by a person", () => {
+  assert.equal(parseClock("4:07"), 247);
+  assert.equal(parseClock("1:02:30.5"), 3750.5);
+  assert.equal(parseClock(" 95 "), 95);
+  assert.equal(parseClock("4:x7"), null);
+  assert.equal(parseClock(""), null);
 });

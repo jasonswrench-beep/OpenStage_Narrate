@@ -18,6 +18,13 @@ export function clock(seconds: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
 }
 
+/** Reads a time as a person writes it ("4:07", "1:02:30.5", "95"), in seconds; null if it is not one. */
+export function parseClock(text: string): number | null {
+  const parts = text.trim().split(":");
+  if (parts.length > 3 || parts.some((p) => !/^\d+(\.\d+)?$/.test(p))) return null;
+  return parts.reduce((s, p) => s * 60 + Number(p), 0);
+}
+
 export function stateWords(r: MasterRow): string {
   if (!r.hasEdit) return "No recording yet";
   switch (r.state) {

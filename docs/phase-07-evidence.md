@@ -253,3 +253,12 @@ they sit beside `openstage-narrate.exe`, where the program looks. `app/build.mjs
 missing. Checked: after `npx tauri build --no-bundle` the three files are beside the release program, and the encoding
 tests pass with the rebuilt DLL (SHA-256 5f565ef0..., differing from the first build's only by the compiler's time
 stamps). Not checked: the NSIS installer (phase 08), and the release program itself encoding (it was not started).
+
+### Two gaps closed (2026-12-01)
+
+The Deliver panel has its own name field for confirmations (shared with proof-listening's, so a name is written
+once); a confirmation without a name says so and moves to the field. Suggested split points can be moved by hand
+before they are set: each has a time (minutes:seconds, read by `parseClock`, tested under Node) and its continuation
+heading. The drive script now writes its name in the field: **27 of 27 pass.** Splitting itself cannot be driven on
+the demo book (its sections are far under ACX's 120 minutes, and the window uses the ACX profile); it is tested in
+the engine (`core/tests/assets.rs`).

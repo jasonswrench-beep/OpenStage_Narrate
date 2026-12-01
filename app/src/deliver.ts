@@ -8,7 +8,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { AssetCheck, BookView, DeliverFinished, DeliverView, MasterRow, Op, Plan, Preset, PresetChoice, ProjectView, SplitSuggestion, Stage } from "./booktypes.ts";
 import { button, el, inputValue, say, type Child } from "./dom.ts";
-import { clock, db, deliveryPreset, issueWords, measuredWords, planWords, presetStages, presetWords, progressWords, readyWords, STAGE_WORDS, stateWords } from "./deliverview.ts";
+import { clock, db, deliveryPreset, parseClock, issueWords, measuredWords, planWords, presetStages, presetWords, progressWords, readyWords, STAGE_WORDS, stateWords } from "./deliverview.ts";
 
 export interface DeliverHooks {
   setView(v: BookView): void;
@@ -261,6 +261,16 @@ async function suggestSplit(section: string): Promise<void> {
   say(s.length ? `${s.length} split point(s) suggested.` : "This section fits in one file.");
 }
 
+/** Who is confirming: kept with proof-listening's, so a name is written once. */
+function nameField(): HTMLElement {
+  const i = el("input", { type: "text", id: "dl-name", value: who(), autocomplete: "name" });
+  i.addEventListener("change", () => {
+    localStorage.setItem("narrate-name", i.value.trim());
+    say(i.value.trim() ? `Confirmations will say ${i.value.trim()}.` : "No name: write one to confirm.");
+  });
+  return el("div", { class: "field" }, el("label", { for: "dl-name" }, "Your name, for what you confirm"), i);
+}
+
 const CHECK_BUTTON: Record<AssetCheck, string> = {
   credits: "I listened to the credits",
   cover: "I looked at the cover",
@@ -295,8 +305,28 @@ function packageBlock(v: DeliverView): HTMLElement {
           el(
             "div",
             {},
-            el("ul", {}, ...splits.get(a.section)!.map((s) => el("li", {}, `At ${clock(s.point.at / rateOf(a.section))}${s.pause ? ", in a pause" : ", with no pause found nearby: listen and move it"}. The part after it starts “${s.point.heading}”.`))),
-            button("Use these split points", () => void apply({ op: "set_split", section: a.section, points: splits.get(a.section)!.map((s) => s.point) }, "Split points set. Record each continuation heading and place it at its split point."), { class: "button button--primary" }),
+            el(
+              "ol",
+              {},
+              ...splits.get(a.section)!.map((s, i) => {
+                const at = `dl-split-${a.section}-${i}-at`;
+                const heading = `dl-split-${a.section}-${i}-heading`;
+                return el(
+                  "li",
+                  {},
+                  el("p", { class: "muted" }, s.pause ? "Suggested in a pause." : "No pause was found nearby: listen and move it."),
+                  el("div", { class: "field" }, el("label", { for: at }, "Split at (minutes:seconds)"), el("input", { type: "text", id: at, value: clock(s.point.at / rateOf(a.section)) })),
+                  el("div", { class: "field" }, el("label", { for: heading }, "The next part starts with"), el("input", { type: "text", id: heading, value: s.point.heading })),
+                );
+              }),
+            ),
+            button("Use these split points", () => {
+              const rate = rateOf(a.section);
+              const points = splits.get(a.section)!.map((_, i) => ({ at: parseClock(inputValue(document, `dl-split-${a.section}-${i}-at`)), heading: inputValue(document, `dl-split-${a.section}-${i}-heading`) }));
+              const bad = points.findIndex((p) => p.at === null || !p.heading);
+              if (bad >= 0) return say(`Split ${bad + 1} needs a time such as 1:58:30 and a heading.`);
+              void apply({ op: "set_split", section: a.section, points: points.map((p) => ({ at: Math.round(p.at! * rate), heading: p.heading })) }, "Split points set. Record each continuation heading and place it at its split point.");
+            }, { class: "button button--primary" }),
           ),
       ),
     ),
@@ -310,12 +340,16 @@ function packageBlock(v: DeliverView): HTMLElement {
     }), { class: "button button--small" })),
     l.cover.length > 0 && el("ul", {}, ...l.cover.map((c) => el("li", {}, `${c.status === "pass" ? "Passes" : c.status === "review_required" ? "Look" : "Warning"}: ${c.words.replace(/^look: /, "")}`))),
     el("h4", {}, "What you confirm"),
+    nameField(),
     el(
       "ul",
       {},
       ...l.confirmations.map((c) =>
         el("li", {}, `${c.what} `, c.by ? el("strong", {}, `Confirmed by ${c.by[0]}.`) : el("span", {}, c.out_of_date ? "Confirmed before, but it has changed since. " : "Not confirmed. "), !c.by && button(CHECK_BUTTON[c.item], () => {
-          if (!who()) return say("Write your name in the proof-listening panel first, so the confirmation says who made it.");
+          if (!who()) {
+            document.getElementById("dl-name")?.focus();
+            return say("Write your name first, so the confirmation says who made it.");
+          }
           void apply({ op: "confirm_asset", item: c.item, by: who(), at: now() }, "Confirmed.");
         }, { class: "button button--small" })),
       ),

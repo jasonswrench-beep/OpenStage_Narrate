@@ -37,9 +37,9 @@ fresh session can resume. Detail for each phase is in `docs/phase-NN-evidence.md
 
 1. **Run `RUN TESTS.bat`** (the full run owed since `e1901eb`), when the owner allows a full run. Fix whatever it
    finds first.
-2. **Small gaps in the Deliver panel** (none needs the owner): a name field for confirmations (today it takes the name
-   written in the proof-listening panel); moving a suggested split point by hand (today only through `set_split`);
-   cancelling a run is tested in the engine but not driven (encoding the demo book is too quick to catch).
+2. **Left in the Deliver panel** (none needs the owner): cancelling a run is tested in the engine but not driven
+   (encoding the demo book is too quick to catch); splitting is tested in the engine but cannot be driven on the demo
+   book. The name field and moving split points by hand were added on 2026-12-01 (drive: 27 of 27).
 3. **The owner's phase 07 checks** (`TESTING-TODO.md`): look at the panel and use it with NVDA and the keyboard;
    listen to the Delivery preset on a real voice; judge the working values (limiter 1 dB under −3 dBFS; more than
    6 dB of limiting flagged); a real voice round trip; read ACX's cover page; the gate (a proof-listener approves a
