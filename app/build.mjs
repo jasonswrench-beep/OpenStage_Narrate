@@ -1,7 +1,14 @@
 // Bundles the window's web side into web/: the script and one style sheet, the suite's shared look first
 // (src/openstage-ui.css, a copy of the master in the OpenStage Author repository) and then this program's own styles.
 import { build } from "esbuild";
-import { readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+
+// The MP3 encoder ships beside the program (decision D3; tauri.conf.json's resources). Build it once if it is missing.
+if (process.platform === "win32" && !existsSync("../target/lame/LAME-SOURCE.txt")) {
+  console.log("Building the MP3 encoder (tools/build-lame-dll.ps1)...");
+  execFileSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "../tools/build-lame-dll.ps1"], { stdio: "inherit" });
+}
 
 // The version the window shows.
 const version = JSON.parse(readFileSync("package.json", "utf-8")).version;

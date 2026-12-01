@@ -244,3 +244,12 @@ The suite's checker (`openstage-a11y`, release build from openstage-core) on a s
 Left for a person: NVDA, keyboard only.
 
 Screenshots: `docs/evidence/phase-07-deliver.png` (ready, before making the package), `phase-07-package.png` (made).
+
+### The encoder ships beside the program (2026-12-01): implemented, checked in a build
+
+`tauri.conf.json` lists `libmp3lame.dll`, `LAME-COPYING.txt` and `LAME-SOURCE.txt` (new: where the source is, that it
+is unchanged LAME 3.100, how it was built, the offer of the source, and that it may be replaced) as resources, so
+they sit beside `openstage-narrate.exe`, where the program looks. `app/build.mjs` builds the DLL first when it is
+missing. Checked: after `npx tauri build --no-bundle` the three files are beside the release program, and the encoding
+tests pass with the rebuilt DLL (SHA-256 5f565ef0..., differing from the first build's only by the compiler's time
+stamps). Not checked: the NSIS installer (phase 08), and the release program itself encoding (it was not started).

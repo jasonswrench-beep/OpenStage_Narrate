@@ -1,4 +1,4 @@
-# Handoff: what still needs to be built (updated 2026-11-30)
+# Handoff: what still needs to be built (updated 2026-12-01)
 
 OpenStage Narrate follows `ROADMAP.md` (phases 00 to 11). This memo says where the work stands and what is left, so a
 fresh session can resume. Detail for each phase is in `docs/phase-NN-evidence.md`; checks only a person can do are in
@@ -9,45 +9,45 @@ fresh session can resume. Detail for each phase is in `docs/phase-NN-evidence.md
 - **Built and committed, phases 00 to 06.** The ACX checker preview, book projects and manuscript import, the
   recording booth, the audio editor, the proofing engine and the proof-listening window. Phase 06 stage 2 is `e1901eb`
   (2026-11-29), after `RUN TESTS.bat` and the release build passed.
-- **Phase 07 (mastering and ACX delivery): the engine is built and tested, 7.01 to 7.10; the window is built but
-  never opened.** Engine commits `c6797fe` (7.01 masters, 7.02 mastering), `87513c3` (7.03 targets), `a01ca9a` (7.04
-  asset list, 7.05 splitting), `c861e6c` (7.06 MP3 encoding), `5e173ac` (7.07 validation, 7.08 protected exports),
-  `0627ecd` (7.09 chapter replacement and cover), `65ebb78` (7.10 round trip, generated audio). Window commits
-  `138be3a` (the Rust commands in `app/src-tauri/src/deliver.rs`), `323cdeb` (the panel, `app/src/deliver.ts`,
-  `deliverview.ts`; "Master and deliver" on the Book tab) and `9cb43a7` (split points as times, limits from the
-  profile, opening the delivery folder). Records: `1f29763`. What each does and its tests: `docs/phase-07-evidence.md`.
-  The format: `docs/project-format.md` (manifest schema 5; masters, presets, trims, splits, confirmations, cover; the
-  delivery folder and its manifest). The ACX profile is now version 2026.11.30 (cover rules, warnings until ACX's
-  cover page is read and confirmed).
+- **Phase 07 (mastering and ACX delivery): built, tested in the engine, and driven in the window; the owner's checks
+  and the full run remain.** Engine commits `c6797fe` (7.01 masters, 7.02 mastering), `87513c3` (7.03 targets),
+  `a01ca9a` (7.04 asset list, 7.05 splitting), `c861e6c` (7.06 MP3 encoding), `5e173ac` (7.07 validation, 7.08
+  protected exports), `0627ecd` (7.09 chapter replacement and cover), `65ebb78` (7.10 round trip, generated audio).
+  Window commits `138be3a` (the Rust commands, `app/src-tauri/src/deliver.rs`), `323cdeb` (the panel,
+  `app/src/deliver.ts`, `deliverview.ts`; "Master and deliver" on the Book tab), `9cb43a7` (split points as times,
+  opening the delivery folder), `426425d` (`narrate-project demo-book`, `tools/dev/drive-deliver.mjs`: 25 of 25 pass;
+  three fixes; the accessibility checker 0 failures; screenshots in `docs/evidence/phase-07-*.png`), and the encoder
+  shipped beside the program (see below). What each does and its tests: `docs/phase-07-evidence.md`. The format:
+  `docs/project-format.md` (manifest schema 5; the delivery folder and its manifest). The ACX profile is version
+  2026.11.30 (cover rules, warnings until ACX's cover page is read and confirmed).
 - **The encoder (decision D3, the owner's choice on 2026-11-30):** LAME as a separate DLL, loaded at run time.
-  `tools/build-lame-dll.ps1` builds `libmp3lame.dll` from the LAME 3.100 source cargo already has (mp3lame-sys
-  0.1.11) into `target\lame\` (not committed). The encoding and delivery tests need it; `RUN TESTS.bat` builds it when
-  missing (that change has not been run yet).
-- **No full test run since `e1901eb`.** On 2026-11-30 the owner asked for no full runs to save usage; every change was
-  checked with the tests that cover it (listed in each commit message). **Run `RUN TESTS.bat` before calling phase 07
-  done.** The window's Rust side compiles (development and release) and `npx tauri build --no-bundle` succeeded on
-  2026-11-30, but its Rust tests were not run.
+  `tools/build-lame-dll.ps1` builds `libmp3lame.dll` (and `LAME-COPYING.txt`, `LAME-SOURCE.txt`) from the LAME 3.100
+  source cargo already has into `target\lame\` (not committed). `app/build.mjs` and `RUN TESTS.bat` build it when
+  missing; `tauri.conf.json` copies the three files beside `openstage-narrate.exe`.
+- **No full test run since `e1901eb`.** The owner asked (2026-11-30 and 2026-12-01) for only the tests each change
+  needs; every commit message lists what was run. **Run `RUN TESTS.bat` before calling phase 07 done.** The window's
+  Rust tests have not been run since phase 06.
+- **How the window was driven without the microphone:** the development build, started with
+  `WEBVIEW2_USER_DATA_FOLDER` set to a fresh folder (so the page cannot remember an open booth, and no input device is
+  listed) and `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=PORT`, on a book made by
+  `narrate-project demo-book`; then `node tools/dev/drive-deliver.mjs PORT BOOK SHOTS`.
 - Nothing has been pushed; there is no remote. No release has been tagged or signed.
 
 ## Next steps, in order
 
-1. **Run `RUN TESTS.bat`** (the full run owed since `e1901eb`; it now builds the DLL first if missing). Fix whatever
-   it finds before anything else.
-2. **Look at the Deliver panel**, with the owner's go-ahead (starting the program may list audio devices): open a
-   project with recorded sections, "Master and deliver", and work through it by keyboard. Expect rough edges: it was
-   written and compiled but never seen. Known rough spots: confirmations take the name written in the proof-listening
-   panel (there is no name field in the Deliver panel); split points can be accepted as suggested but not moved by
-   hand there (a person can set them through `set_split` only); "Open the folder" uses Explorer and has not been tried.
-3. **A drive script, `tools/dev/drive-deliver.mjs`**, like `drive-proof.mjs` (test signal only, output silenced,
-   `dev_deliver_cover_path` for the cover): record two chapters, credits and a sample, add the Delivery preset, use the
-   suggested levels, master, confirm, make the package, cancel one run, replace a chapter; PASS or FAIL; screenshots in
-   `docs/evidence/phase-07-*.png`; the A11Y-1 checker on a snapshot.
-4. **Ship the DLL with the program** (phase 08's packaging): `libmp3lame.dll`, `LAME-COPYING.txt` and the source
-   offer beside `openstage-narrate.exe`.
-5. Tick 7.01 to 7.10 in `ROADMAP.md` only once the panel has been looked at, the drive script passes and the full run
-   passes. The owner's own phase 07 checks are in `TESTING-TODO.md` (listening to presets, the working values, a
-   real voice round trip, ACX's cover page, the gate).
-
+1. **Run `RUN TESTS.bat`** (the full run owed since `e1901eb`), when the owner allows a full run. Fix whatever it
+   finds first.
+2. **Small gaps in the Deliver panel** (none needs the owner): a name field for confirmations (today it takes the name
+   written in the proof-listening panel); moving a suggested split point by hand (today only through `set_split`);
+   cancelling a run is tested in the engine but not driven (encoding the demo book is too quick to catch).
+3. **The owner's phase 07 checks** (`TESTING-TODO.md`): look at the panel and use it with NVDA and the keyboard;
+   listen to the Delivery preset on a real voice; judge the working values (limiter 1 dB under −3 dBFS; more than
+   6 dB of limiting flagged); a real voice round trip; read ACX's cover page; the gate (a proof-listener approves a
+   two-chapter package; ACX's own upload checks).
+4. **Tick 7.01 to 7.10 in `ROADMAP.md`** once the full run passes and the owner has looked at the panel (the gate
+   itself stays open until the owner's checks).
+5. **Then phase 08** (Windows pilot and release): the NSIS installer with the encoder beside the program, clean
+   installs, long books, recovery on the packaged program, the accessibility pass, signing (commit and tag first).
 ## Open gates (need the owner, not code)
 
 Every gate from phase 04 on is open, because each needs real hardware or a person listening. All tests so far used
@@ -60,7 +60,7 @@ generated audio.
 | 04 | Recording on a USB microphone and an audio interface; monitoring latency; unplugging mid-take; a pedal; NVDA | 4.01, 4.03, 4.05, 4.07 |
 | 05 | Listening to joins on a real reading; punch and roll on a real microphone and headphones; timing the comparison tasks | 5.04, 5.09 |
 | 06 | A second listener proofing both benchmark chapters by ear and handing the pickup list to the narrator | none (all ticked) |
-| 07 | Looking at the Deliver panel; a proof-listener approving a two-chapter package; listening to presets; a real voice round trip; ACX's cover page | 7.01 to 7.10 (engine and window built; window unseen) |
+| 07 | Using the Deliver panel by keyboard and NVDA; a proof-listener approving a two-chapter package; listening to presets; a real voice round trip; ACX's cover page | 7.01 to 7.10 (built; engine tested; window driven 25 of 25) |
 
 ## Still to build after phase 07
 

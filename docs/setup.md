@@ -42,8 +42,10 @@ The crash test starts a real recording process and kills it, so it takes about 8
 
 The encoding tests (`core/tests/encoding.rs`) need the MP3 encoder, `libmp3lame.dll` (decision D3). Build it once from
 the LAME 3.100 source cargo already downloaded for the prototype; it goes to `target\lame\` with LAME's licence and a
-note of its checksum, and is never committed. `RUN TESTS.bat` builds it if it is missing. It needs Visual Studio's C++
-tools (x64).
+note of its checksum, and is never committed. `RUN TESTS.bat` and the window's build (`node build.mjs`, run by
+`npx tauri build`) build it if it is missing, and the window's build copies it, `LAME-COPYING.txt` and
+`LAME-SOURCE.txt` beside the program (`tauri.conf.json`, resources). It needs Visual Studio's C++ tools (x64). The
+Microsoft compiler stamps build times into the DLL, so each build's checksum differs; the code does not.
 
 ```
 powershell -ExecutionPolicy Bypass -File tools\build-lame-dll.ps1

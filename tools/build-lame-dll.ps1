@@ -64,5 +64,21 @@ libmp3lame.dll: LAME 3.100 (LGPL-2.0; LAME-COPYING.txt), built $(Get-Date -Forma
 from $Source with MSVC (/O2 /MT), encoder and decoder, exports from include/lame.def.
 SHA-256 $hash
 "@ | Set-Content (Join-Path $Out "BUILD.txt") -Encoding utf8
+# Shipped beside the DLL (decision D3): where its source is and how to replace it.
+@"
+libmp3lame.dll is LAME 3.100, the MP3 encoder, under the GNU Library General Public License version 2
+(LAME-COPYING.txt). It is a separate library that OpenStage Narrate loads when it makes MP3 files; it is not part of
+the program, which is under the Apache License 2.0.
+
+Source: LAME 3.100 as released by the LAME project, https://lame.sourceforge.io, unchanged. It was built with
+tools/build-lame-dll.ps1 in OpenStage Narrate's source (MSVC, /O2 /MT, the encoder and decoder, the exports in
+include/lame.def). The source it was built from is available on request with the copy of OpenStage Narrate it came
+with.
+
+You may replace this file with another build of libmp3lame 3.100 or later; OpenStage Narrate uses only LAME's
+standard functions and checks every MP3 it makes.
+
+SHA-256 of this build: $hash
+"@ | Set-Content (Join-Path $Out "LAME-SOURCE.txt") -Encoding utf8
 Remove-Item -Recurse -Force $obj
 Write-Output "Built $dll ($((Get-Item $dll).Length) bytes, SHA-256 $hash)"
