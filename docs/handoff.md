@@ -1,4 +1,4 @@
-# Handoff: what still needs to be built (updated 2026-12-01)
+# Handoff: what still needs to be built (updated 2026-12-02)
 
 OpenStage Narrate follows `ROADMAP.md` (phases 00 to 11). This memo says where the work stands and what is left, so a
 fresh session can resume. Detail for each phase is in `docs/phase-NN-evidence.md`; checks only a person can do are in
@@ -31,15 +31,24 @@ fresh session can resume. Detail for each phase is in `docs/phase-NN-evidence.md
 - **How the window was driven without the microphone:** the development build, started with
   `WEBVIEW2_USER_DATA_FOLDER` set to a fresh folder (so the page cannot remember an open booth, and no input device is
   listed) and `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=PORT`, on a book made by
-  `narrate-project demo-book`; then `node tools/dev/drive-deliver.mjs PORT BOOK SHOTS`.
+  `narrate-project demo-book`; then `node tools/dev/drive-deliver.mjs PORT BOOK SHOTS` (add `--long` to both for
+  splitting and cancelling; build the development window with `CARGO_PROFILE_DEV_OPT_LEVEL=2` for that).
+- **This machine's PATH is too long (2026-12-02):** the user PATH had grown to 15,907 characters (about 18,000 in all),
+  over the command shell's 8,191, so `cmd` found nothing (`npx tauri` and `node` inside `build.mjs` failed). Builds ran
+  with a short PATH for the process: `$env:PATH = "C:\Program Files\nodejs;$env:USERPROFILE\.cargo\bin;" +
+  [Environment]::GetEnvironmentVariable("PATH","Machine")`. The owner's PATH was not changed; `RUN TESTS.bat` and
+  `OPEN NARRATE.bat` are likely to fail the same way until it is shortened (not tried).
 - Nothing has been pushed; there is no remote. No release has been tagged or signed.
 
 ## Next steps, in order
 
 1. ~~Run `RUN TESTS.bat`~~: done 2026-12-01, all passed.
-2. **Left in the Deliver panel** (none needs the owner): cancelling a run is tested in the engine but not driven
-   (encoding the demo book is too quick to catch); splitting is tested in the engine but cannot be driven on the demo
-   book. The name field and moving split points by hand were added on 2026-12-01 (drive: 27 of 27).
+2. ~~Splitting and cancelling in the Deliver panel~~: driven 2026-12-02 on `demo-book --long` (Chapter Two over two
+   hours) with `drive-deliver.mjs --long`. Both work; the package is flagged incomplete only for the 0.59 s tail at the
+   split (the demo's pauses are 0.6 s), which is right. The suggestions now close once points are set. Details in the
+   phase 07 evidence. The corrected script has not been rerun whole (18 minutes); do so if anything near it changes.
+   Long books are slow in the development build (984 s to encode and check two hours): measure the release program
+   on a long book in phase 08.
 3. **The owner's phase 07 checks** (`TESTING-TODO.md`): look at the panel and use it with NVDA and the keyboard;
    listen to the Delivery preset on a real voice; judge the working values (limiter 1 dB under −3 dBFS; more than
    6 dB of limiting flagged); a real voice round trip; read ACX's cover page; the gate (a proof-listener approves a

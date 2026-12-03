@@ -10,8 +10,14 @@ import { join } from "node:path";
 // Through the panel's own buttons: the Delivery preset, the suggested level for every section, mastering everything,
 // listening as mastered, the cover, the confirmations, making the package; then a chapter is changed and the package
 // made again, and only that chapter's file is made again. PASS or FAIL for each step.
+//
+// With --long, on a book made with `narrate-project demo-book FOLDER --long` (Chapter Two over two hours): the panel
+// says Chapter Two is too long for one file, a split is suggested, its time moved by hand and set, every section is
+// mastered, then the package is cancelled partway and made again from where it stopped, with Chapter Two in two parts.
+//   node tools/dev/drive-deliver.mjs PORT PROJECT SHOTS --long
 
 const [port, project, shots] = process.argv.slice(2);
+const long = process.argv.includes("--long");
 let targets;
 for (let i = 0; i < 80; i++) {
   try {
@@ -96,7 +102,8 @@ const rows = await ev(`document.querySelectorAll(".deliver-row").length`);
 let used = 0;
 for (let i = 0; i < rows; i++) {
   await click("Suggest the level", `.deliver-row:nth-child(${i + 1})`);
-  if (await until(`!!document.querySelector(".deliver-row:nth-child(${i + 1}) [aria-label^='Suggested level']")`, 8000)) {
+  // A two-hour chapter (--long) takes a while to measure.
+  if (await until(`!!document.querySelector(".deliver-row:nth-child(${i + 1}) [aria-label^='Suggested level']")`, long ? 300000 : 8000)) {
     const words = await ev(`document.querySelector(".deliver-row:nth-child(${i + 1}) [aria-label^='Suggested level']").innerText`);
     if (i === 0) console.log(`      ${words.split("\n")[0]}`);
     if (await click("Use this level", `.deliver-row:nth-child(${i + 1})`)) used++;
@@ -107,9 +114,37 @@ check("a level was suggested and used for every section", used === rows, `${used
 v = await view();
 check("every section has a trim", v.sections.every((s) => s.trimDb > 5), v.sections.map((s) => s.trimDb.toFixed(1)).join(", "));
 
+// Splitting (--long): Chapter Two is over the limit; a split is suggested, moved by hand, and set.
+if (long) {
+  const limit = v.fileLimitSeconds;
+  check("the panel says Chapter Two is too long for one file", (await text()).includes(`03 Chapter Two is 1`) && (await text()).includes("limit for a file: split it at a pause"));
+  check("Suggest where to split Chapter Two", await click("Suggest where to split Chapter Two"));
+  check("one split point is suggested, in a pause", await until(`document.querySelector(".deliver").innerText.includes("Suggested in a pause.")`, 60000));
+  const ch2 = v.sections.find((s) => s.heading === "Chapter Two");
+  const at = `#dl-split-${ch2.section}-0-at`;
+  const suggested = await ev(`document.querySelector(${JSON.stringify(at)}).value`);
+  const parts = suggested.split(":").map(Number);
+  const secs = parts.reduce((s, p) => s * 60 + p, 0);
+  console.log(`      suggested at ${suggested} (limit ${limit / 60} minutes)`);
+  check("the suggestion leaves the first part under the limit", secs < limit && secs > limit / 2, suggested);
+  // Moved by hand: one second earlier, written as hours:minutes:seconds.
+  const moved = secs - 1;
+  const typed = `${Math.floor(moved / 3600)}:${String(Math.floor((moved % 3600) / 60)).padStart(2, "0")}:${String(moved % 60).padStart(2, "0")}`;
+  await setValue(at, typed);
+  check("Use these split points", await click("Use these split points"));
+  await until(`document.getElementById("status").textContent.startsWith("Split points set")`, 5000);
+  check("the suggestions close once the points are set", !(await ev(`!!document.querySelector(${JSON.stringify(at)})`)));
+  v = await view();
+  const split = v.list.listening.find((a) => a.section === ch2.section);
+  check("Chapter Two is now two files, the second starting with its continuation heading", split.parts.length === 2 && split.parts[1].heading === "Chapter Two, continued" && split.parts.every((p) => p.seconds < limit), split.parts.map((p) => `${p.file_name} ${(p.seconds / 60).toFixed(1)} min`).join("; "));
+  check("the split is where it was typed", Math.abs(split.parts[0].seconds - moved) < 0.01, `${split.parts[0].seconds.toFixed(2)} s, typed ${typed}`);
+  check("nothing about the file's length stops the package now", !v.list.problems.some((p) => p.includes("limit for a file")), v.list.problems.join(" | "));
+  check("the continuation heading is a confirmation to make", v.list.confirmations.some((c) => c.item === "continuation_headings"));
+}
+
 // Master everything, then listen.
 check("Master every section that needs it", await click("Master every section"));
-check("every section is mastered and matches its edit", await until(`document.querySelector(".deliver").innerText.split("Mastered, matches its edit").length - 1 === 5`, 60000));
+check("every section is mastered and matches its edit", await until(`document.querySelector(".deliver").innerText.split("Mastered, matches its edit").length - 1 === 5`, long ? 900000 : 60000));
 v = await view();
 const levels = v.sections.map((s) => s.master?.measured?.rms_db);
 check("each master measures near -20 dB RMS", levels.every((x) => Math.abs(x + 20) < 0.6), levels.map((x) => x?.toFixed(2)).join(", "));
@@ -136,7 +171,44 @@ check("every confirmation was made through its button", (await view()).list.conf
 await inv("book_apply", { op: { op: "sign_off", section: null, by: "Drive script", role: "proof-listener", approved: true, notes: "", at: new Date().toISOString() } });
 await reopen();
 check("the package is ready", (await text()).includes("Ready: nothing stops the package"));
-await shot("phase-07-deliver.png");
+await shot(long ? "phase-07-split.png" : "phase-07-deliver.png");
+
+// Cancelling (--long): stopped partway, then made again; the files finished before the cancel are not made again.
+if (long) {
+  check("Make the package", await click("Make the package"));
+  check("it makes progress", await until(`(() => { const p = document.querySelector(".deliver progress"); return !!p && Number(p.value) > 0; })()`, 120000));
+  check("Cancel", await click("Cancel", ".deliver .actions"));
+  check("it stops and says the finished files are kept", await until(`document.querySelector(".deliver [aria-label='The package']")?.innerText.includes("cancelled") ?? false`, 120000), await ev(`document.querySelector(".deliver [aria-label='The package']")?.innerText ?? ""`));
+  v = await view();
+  check("nothing was delivered", !v.latest, JSON.stringify(v.latest?.folder ?? null));
+  const staging = join(project, "exports", "staging");
+  const before = readdirSync(staging, { recursive: true }).filter((n) => String(n).endsWith(".mp3"));
+  console.log(`      kept in staging: ${before.join(", ") || "none"}`);
+  check("Make the package again", await click("Make the package"));
+  const t0 = Date.now();
+  // The demo's pauses are 0.6 s, so the first part ends with less than the 1 s of room tone ACX recommends: the
+  // package is delivered but flagged incomplete for that alone (checklist 7.08). A real reading splits in a longer pause.
+  const made = await until(`/Ready to upload|Made, but incomplete/.test(document.querySelector(".deliver [aria-label='The package']")?.innerText ?? "")`, 900000);
+  const said = await ev(`document.querySelector(".deliver [aria-label='The package']")?.innerText ?? ""`);
+  console.log(`      made in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+  v = await view();
+  const why = v.latest?.manifest.incomplete ?? [];
+  check("it is delivered; if incomplete, only for the short room tone at the split", made && why.every((w) => w.includes("part 1.mp3") && w.includes("Room tone at the end")), `${said.split("\n")[0]} ${JSON.stringify(why)}`);
+  if (!v.latest) {
+    console.log(`${failures} FAILED (nothing was delivered)`);
+    process.exit(1);
+  }
+  const mp3s = readdirSync(v.latest.folder).filter((n) => n.endsWith(".mp3")).sort();
+  check("the delivery holds six MP3s, Chapter Two in two parts", mp3s.length === 6 && mp3s.filter((n) => n.includes("Chapter Two")).length === 2, mp3s.join(", "));
+  const files = v.latest.manifest.files;
+  const rate = (f) => v.sections.find((s) => s.section === f.section)?.rate ?? 48000;
+  const lengths = files.map((f) => [f.file, (f.to - f.from) / rate(f)]);
+  check("every file in the delivery is under the limit", lengths.every(([, s]) => s > 0 && s < v.fileLimitSeconds), lengths.map(([n, s]) => `${n} ${(s / 60).toFixed(1)} min`).join("; "));
+  await shot("phase-07-split-package.png");
+  console.log(failures === 0 ? "ALL PASS" : `${failures} FAILED`);
+  ws.close();
+  process.exit(failures ? 1 : 0);
+}
 
 // Make the package.
 check("Make the package", await click("Make the package"));

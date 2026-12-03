@@ -14,6 +14,8 @@ narrate-project: OpenStage Narrate book projects
   narrate-project lock FOLDER               Lock the current revision as the text to record against
   narrate-project demo-book FOLDER          A small book recorded with generated audio (nobody is recorded), for
                                             trying mastering and delivery: credits, two chapters and a sample
+  narrate-project demo-book FOLDER --long   The same with Chapter Two over two hours (one ten-minute take used
+                                            12 times), for splitting a long section and cancelling a package
 
 Manuscripts: plain text (.txt), Markdown (.md), Word (.docx) or EPUB (.epub). They are only read.
 ";
@@ -26,7 +28,8 @@ fn main() {
         Some("import") if args.len() == 3 => import_into(&args[1], &args[2]),
         Some("show") if args.len() == 2 => show(&args[1]),
         Some("lock") if args.len() == 2 => lock(&args[1]),
-        Some("demo-book") if args.len() == 2 => demo_book(&args[1]),
+        Some("demo-book") if args.len() == 2 => demo_book(&args[1], false),
+        Some("demo-book") if args.len() == 3 && args[2] == "--long" => demo_book(&args[1], true),
         _ => {
             print!("{HELP}");
             Ok(())
@@ -144,7 +147,9 @@ fn lock(folder: &str) -> Result<(), String> {
 /// A small book with every section "recorded" from generated audio: speech-like phrases (three harmonics with a
 /// syllable-like swell) and pauses over quiet room tone, a second of room tone at the head and three at the tail. For
 /// trying mastering and delivery, and for the drive scripts; nobody is recorded.
-fn demo_book(folder: &str) -> Result<(), String> {
+/// With `long`, Chapter Two is one ten-minute take used twelve times over, so it runs past ACX's 120-minute file limit
+/// (for splitting, and a package slow enough to cancel) while the take on disk stays small.
+fn demo_book(folder: &str, long: bool) -> Result<(), String> {
     use narrate_core::project::model::*;
     use narrate_core::project::takes::{self, NewTake};
     use narrate_core::record::Finished;
@@ -176,11 +181,13 @@ fn demo_book(folder: &str) -> Result<(), String> {
     for (n, (heading, role, phrases)) in plan.iter().enumerate() {
         let id = p.manifest.sections.iter().find(|s| s.spoken_heading == *heading).map(|s| s.id.clone()).ok_or_else(|| format!("the demo manuscript has no section {heading}"))?;
         p.apply(Op::SetRole { section: id.clone(), role: *role })?;
-        let samples = demo_reading(RATE, *phrases, n as u32 + 1);
+        let long_one = long && *heading == "Chapter Two";
+        let samples = demo_reading(RATE, if long_one { 240 } else { *phrases }, n as u32 + 1);
         let (take, path) = takes::begin(&mut p, NewTake { kind: TakeKind::Reading, section: Some(&id), device: device.clone(), sample_rate: RATE, bits: 24 })?;
         wav::write_all(&path, WavFormat::pcm(RATE, 1, 24), &samples).map_err(|e| e.to_string())?;
         takes::finish(&mut p, &take, &Finished { frames: samples.len() as u64, interrupted: None, overruns_at: vec![], overrun_frames: 0 })?;
-        p.apply(Op::CreateTimeline { section: id, takes: vec![take] })?;
+        let uses = if long_one { 12 } else { 1 };
+        p.apply(Op::CreateTimeline { section: id, takes: vec![take; uses] })?;
         p.save()?;
     }
     println!("Made the demo book in {} ({} sections, generated audio).", p.root().display(), plan.len());
@@ -199,7 +206,7 @@ fn demo_reading(rate: u32, phrases: usize, seed: u32) -> Vec<f32> {
         for i in 0..2 * r {
             let t = i as f32 / rate as f32;
             let swell = 0.55 + 0.45 * (std::f32::consts::TAU * 3.0 * t).sin();
-            let f = 170.0 + 15.0 * k as f32;
+            let f = 170.0 + 15.0 * (k % 8) as f32;
             let v = 0.03 * swell * ((std::f32::consts::TAU * f * t).sin() + 0.5 * (std::f32::consts::TAU * 2.0 * f * t).sin() + 0.25 * (std::f32::consts::TAU * 4.0 * f * t).sin());
             x.push(v + noise());
         }

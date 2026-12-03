@@ -325,6 +325,8 @@ function packageBlock(v: DeliverView): HTMLElement {
               const points = splits.get(a.section)!.map((_, i) => ({ at: parseClock(inputValue(document, `dl-split-${a.section}-${i}-at`)), heading: inputValue(document, `dl-split-${a.section}-${i}-heading`) }));
               const bad = points.findIndex((p) => p.at === null || !p.heading);
               if (bad >= 0) return say(`Split ${bad + 1} needs a time such as 1:58:30 and a heading.`);
+              // Once set, the parts above show the points; the suggestions would only disagree with them.
+              splits.delete(a.section);
               void apply({ op: "set_split", section: a.section, points: points.map((p) => ({ at: Math.round(p.at! * rate), heading: p.heading })) }, "Split points set. Record each continuation heading and place it at its split point.");
             }, { class: "button button--primary" }),
           ),

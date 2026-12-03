@@ -265,3 +265,36 @@ before they are set: each has a time (minutes:seconds, read by `parseClock`, tes
 heading. The drive script now writes its name in the field: **27 of 27 pass.** Splitting itself cannot be driven on
 the demo book (its sections are far under ACX's 120 minutes, and the window uses the ACX profile); it is tested in
 the engine (`core/tests/assets.rs`).
+
+### Splitting and cancelling driven (2026-12-02): verified in a drive script
+
+`narrate-project demo-book FOLDER --long` (new) makes the same book with Chapter Two over two hours: one ten-minute
+generated take used twelve times (2:05:29), so the take on disk stays at 90 MB. `node tools/dev/drive-deliver.mjs
+PORT BOOK SHOTS --long` drives it in a development build started the same way (fresh WebView2 folder, booth never
+opened, no input device listed, output silenced; built with `CARGO_PROFILE_DEV_OPT_LEVEL=2`, as the unoptimised
+build is too slow for two hours of audio). Through the panel's own buttons:
+
+- the panel says `03 Chapter Two` is over ACX's 120-minute limit for a file; one split point is suggested, in a pause,
+  at 1:02:43; it is moved by hand to 1:02:42 and set, and the split lands exactly there (3762.00 s): two parts of
+  62.7 and 62.8 minutes, the second starting "Chapter Two, continued"; the length no longer stops the package, and
+  "I listened to the start of each part" joins the confirmations;
+- every section mastered at -20.00 dB RMS (Chapter Two's level suggestion measures two hours, so it takes a while);
+- the package started, cancelled once it had made progress: "Not made: cancelled", nothing delivered, the finished
+  `01 Opening Credits.mp3` kept in staging; made again: six MP3s, Chapter Two in two parts, every file under the
+  limit (made in 984 s, the encoding and the checks on two hours of MP3 in this development build).
+
+The package is delivered but **flagged incomplete**, for one reason only: `03 Chapter Two part 1.mp3` ends with
+0.59 s of room tone, under the 1 s ACX recommends (a warning, with "Listen here" at 1:02:41). That is right: the demo's
+pauses are all 0.6 s, so no split in it can leave more. In a real reading the narrator moves the point into a longer
+pause. The script expected "Ready to upload" at first; it now expects the package delivered and, if incomplete, only
+for that tail. The second run's result meets that; the script was corrected after the run and has not been rerun
+whole (18 minutes).
+
+Found and fixed: once split points were set, the suggestions stayed open and still showed the suggested time (1:02:43)
+beside the set one (1:02:42), even after the panel was closed and opened. They now close when the points are set, and
+the parts list shows the points. Checked in the rebuilt window on the split book: suggested again, set, the
+suggestions closed, the parts list read the new times; the page's 27 Node tests and `tsc --noEmit` pass. The first
+drive run also caught the script giving the two-hour level suggestion only 8 s; it now waits.
+
+Screenshots (taken before that fix, so the suggestions are still open in them): `docs/evidence/phase-07-split.png`
+(ready, split set), `phase-07-split-package.png` (delivered, incomplete for the short tail).
