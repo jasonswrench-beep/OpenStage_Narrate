@@ -136,6 +136,30 @@ interruption, and headroom, room tone and source positions all inspectable. **No
 USB microphone and an audio interface), monitoring latency, a device unplugged mid-take, listening back, and a pedal.
 Those need the owner at the microphone (TESTING-TODO, phase 04). 4.01, 4.03, 4.05 and 4.07 stay unticked until then.
 
+## The take's waveform while recording (2026-12-03)
+
+The owner recorded the benchmark book on a USB microphone (Shure MV7, WASAPI, 48 kHz) and found nothing in the booth
+showed the take arriving except the narrow meter: recorders are expected to draw the waveform as it records. Added to
+4.04 at the owner's request:
+
+- **Implemented.** While a take records, the booth draws its last 30 seconds, newest at the right, one column per tenth
+  of a second, each the highest peak the meter read over that time (`trailAdd` in `boothview.ts`; a slow read spreads
+  its peak over every column it covers, so no peak is lost; paused time adds nothing). Mirrored about a centre line on
+  the meter's scale (−60 dBFS to full), a mark every five seconds of the take. The same in words, announced when it
+  changes: "Sound is reaching the take", or after five seconds with no peak above −45 dBFS, "Nothing louder than
+  −45.0 dBFS for the last 5 seconds. If you are reading, check that the microphone is on and the right input is
+  chosen." Colours on its white background: waveform #2f4a6d 9.05:1, centre line and marks #5a6980 5.57:1.
+- **Verified in a test.** `boothview.test.ts`: columns, no lost peak, a new take starting again, the words and the
+  five-second threshold. Type check and the page's 29 tests pass; the window builds.
+- **Not verified:** the drawing itself in the running window. The drive script opens the booth's input, so it waits
+  for the owner's go-ahead; the owner's next take is the first look at it.
+
+The same session, measured from the take files with `narrate-check` (not listened to): four takes, Prologue 0:44
+(−26.7 dB RMS, the end 0.01 s after the last sound), a 2-second near-silent Prologue take (−87.7 dB RMS, a false
+start), Chapter One 2:07 (−24.4 dB RMS), Chapter Two 1:17 (−24.3 dB RMS, 0.3 s before the reading). No peak or
+noise-floor failure. This is one hardware path recorded, not the gate: the interface path, monitoring, unplugging and
+a pedal are still to do.
+
 ## Next
 
 The owner's hardware session for the gate. Then phase 05, editing and retakes.

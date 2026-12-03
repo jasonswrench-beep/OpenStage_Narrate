@@ -370,6 +370,10 @@ a { color: var(--nr-action-text); }
 .meter--hot .meter-peak { background: var(--os-warning); }
 .meter--clip .meter-peak { background: var(--os-danger); }
 .meter-words { margin: var(--os-space-1) 0; font-variant-numeric: tabular-nums; }
+/* The take's waveform while recording; drawn in booth.ts, where its colours and their contrast are listed. */
+.booth-wave { max-width: 42em; margin-top: var(--os-space-2); border: 1px solid var(--os-divider); border-radius: var(--os-radius-sm); overflow: hidden; background: #ffffff; }
+.booth-wave-canvas { display: block; width: 100%; height: 72px; }
+.booth-wave-words { margin: var(--os-space-1) 0; }
 .booth-actions { margin: var(--os-space-2) 0; }
 /* Record: white on #b44248 is 5.51:1. */
 .button--record { background: var(--os-danger); border-color: var(--os-danger); color: #fff; font-weight: 700; }

@@ -18,6 +18,65 @@ export function meterFraction(value: number): number {
   return Math.max(0, Math.min(1, (value - METER_FLOOR) / -METER_FLOOR));
 }
 
+// ---- The take's waveform while recording ---------------------------------------------------------------------------
+// One column per tenth of a second of the take, each the highest peak (dBFS) the meter read over that time, so the
+// narrator sees the take arriving as it is recorded. The meter's peak is the highest since it was last read, so a slow
+// read loses no peak: it is spread over every column it covers. Paused time adds nothing.
+
+/** Columns per second of the take. */
+export const TRAIL_RATE = 10;
+/** Seconds of the take shown, the newest at the right. */
+export const TRAIL_SECONDS = 30;
+/** A peak below this (dBFS) counts as nothing reaching the take: under speech, above most quiet rooms. */
+export const TRAIL_QUIET_DB = -45;
+/** How long the take must stay that quiet before the booth says so. */
+export const TRAIL_QUIET_SECONDS = 5;
+
+export interface Trail {
+  take: string | null;
+  /** Highest peak per column, dBFS. */
+  peaks: number[];
+}
+
+export function newTrail(): Trail {
+  return { take: null, peaks: [] };
+}
+
+/** Adds what the meter read, at the take's recorded length; a new take starts a new trail. */
+export function trailAdd(t: Trail, take: string, recordedSeconds: number, peakDb: number): void {
+  if (t.take !== take) {
+    t.take = take;
+    t.peaks = [];
+  }
+  const peak = Number.isFinite(peakDb) ? peakDb : -200;
+  const upTo = Math.max(0, Math.floor(recordedSeconds * TRAIL_RATE));
+  if (t.peaks.length > 0) t.peaks[t.peaks.length - 1] = Math.max(t.peaks[t.peaks.length - 1]!, peak);
+  else t.peaks.push(peak);
+  while (t.peaks.length <= upTo) t.peaks.push(peak);
+}
+
+/** The last `count` columns as heights from 0 to 1 (the meter's scale), oldest first. */
+export function trailColumns(t: Trail, count: number): number[] {
+  return t.peaks.slice(Math.max(0, t.peaks.length - count)).map(meterFraction);
+}
+
+/** Seconds at the end of the take with nothing above the quiet level. */
+export function trailQuietSeconds(t: Trail): number {
+  let n = 0;
+  for (let i = t.peaks.length - 1; i >= 0 && t.peaks[i]! < TRAIL_QUIET_DB; i--) n++;
+  return n / TRAIL_RATE;
+}
+
+/** The waveform in words, for everyone and for a screen reader. */
+export function trailWords(t: Trail): string {
+  if (t.peaks.length === 0) return "Waiting for the first sound of the take.";
+  const quiet = trailQuietSeconds(t);
+  if (quiet >= TRAIL_QUIET_SECONDS) {
+    return `Nothing louder than ${db(TRAIL_QUIET_DB)} for the last ${Math.floor(quiet)} seconds. If you are reading, check that the microphone is on and the right input is chosen.`;
+  }
+  return "Sound is reaching the take.";
+}
+
 /** A time in a take: "1:23.4", or "1:02:03.4" past an hour. */
 export function clock(seconds: number): string {
   const s = Math.max(0, seconds);

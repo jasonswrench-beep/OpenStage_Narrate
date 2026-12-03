@@ -1,11 +1,44 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { actionFor, assign, audioFor, clock, db, DEFAULT_KEYS, formatWords, headroomWords, isTyping, keyLabel, levelWords, markWords, meterFraction, passageAt, readKeys, stateWords, takeWords } from "./boothview.ts";
+import { actionFor, assign, audioFor, clock, db, DEFAULT_KEYS, formatWords, headroomWords, isTyping, keyLabel, levelWords, markWords, meterFraction, newTrail, passageAt, readKeys, stateWords, takeWords, trailAdd, trailColumns, trailQuietSeconds, trailWords } from "./boothview.ts";
 import type { BoothView, DeviceInfo, Levels, Manifest, Take } from "./booktypes.ts";
 
 const levels = (l: Partial<Levels>): Levels => ({ state: "idle", peak_db: -12, rms_db: -24, clipped: 0, take_peak_db: -200, monitoring: false, recorded_frames: 0, written_frames: 0, recorded_seconds: 0, overrun_frames: 0, interrupted: null, ...l });
 const device: DeviceInfo = { host: "WASAPI", name: "USB Microphone", device_rate: 48000, device_channels: 2, sample_format: "I16", channel: 1 };
 const booth = (b: Partial<BoothView>): BoothView => ({ armed: device, monitorProblem: null, take: null, levels: levels({}), ended: null, settings: { input: null, channel: 1, bits: 24, output: null }, ...b });
+
+test("the take's waveform: one column per tenth of a second, no peak lost, a new take starts again", () => {
+  const t = newTrail();
+  trailAdd(t, "t-1", 0, -20);
+  assert.deepEqual(t.peaks, [-20]);
+  trailAdd(t, "t-1", 0.05, -10); // the same tenth: the higher peak stays
+  assert.deepEqual(t.peaks, [-10]);
+  trailAdd(t, "t-1", 0.35, -30); // a slow read covers three more columns
+  assert.deepEqual(t.peaks, [-10, -30, -30, -30]);
+  trailAdd(t, "t-1", 0.35, -6); // paused or read twice: no new column, the peak is kept
+  assert.deepEqual(t.peaks, [-10, -30, -30, -6]);
+  trailAdd(t, "t-1", 0.4, -Infinity);
+  assert.deepEqual(t.peaks, [-10, -30, -30, -6, -200]);
+  assert.deepEqual(trailColumns(t, 2), [0.9, 0]);
+  assert.equal(trailColumns(t, 100).length, 5);
+  trailAdd(t, "t-2", 0, -40);
+  assert.deepEqual(t.peaks, [-40]);
+});
+
+test("the waveform in words: waiting, sound, and a take with nothing reaching it", () => {
+  const t = newTrail();
+  assert.equal(trailWords(t), "Waiting for the first sound of the take.");
+  trailAdd(t, "t-1", 0, -12);
+  trailAdd(t, "t-1", 2, -12);
+  assert.equal(trailWords(t), "Sound is reaching the take.");
+  trailAdd(t, "t-1", 6.9, -80); // a pause shorter than five seconds is not reported
+  assert.equal(trailQuietSeconds(t), 4.9);
+  assert.equal(trailWords(t), "Sound is reaching the take.");
+  trailAdd(t, "t-1", 7.5, -80);
+  assert.match(trailWords(t), /^Nothing louder than −45\.0 dBFS for the last 5 seconds\. If you are reading, check that the microphone is on/);
+  trailAdd(t, "t-1", 7.6, -15);
+  assert.equal(trailWords(t), "Sound is reaching the take.");
+});
 
 test("levels, times and headroom in words", () => {
   assert.equal(db(-12.345), "−12.3 dBFS");

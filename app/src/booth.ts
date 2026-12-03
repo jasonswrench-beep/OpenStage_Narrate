@@ -11,7 +11,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { BookView, BoothSettings, BoothView, Checkpoint, Devices, Manifest, ProjectView, Review, RoomToneSetup, Section, Take, TakeInfo, TakeKind } from "./booktypes.ts";
-import { ACTION_WORDS, ACTIONS, actionFor, assign, audioFor, clock, db, formatWords, frameClock, headroomWords, isTyping, keyLabel, levelWords, markWords, meterFraction, passageAt, readKeys, roomToneTakes, stateWords, takesOf, takeWords, type Action, type Keys } from "./boothview.ts";
+import { ACTION_WORDS, ACTIONS, actionFor, assign, audioFor, clock, db, formatWords, frameClock, headroomWords, isTyping, keyLabel, levelWords, markWords, meterFraction, newTrail, passageAt, readKeys, roomToneTakes, stateWords, takesOf, takeWords, trailAdd, trailColumns, trailWords, TRAIL_RATE, TRAIL_SECONDS, type Action, type Keys } from "./boothview.ts";
 import { button, el, say, type Child } from "./dom.ts";
 import { editorStop, editorWantsStop } from "./editor.ts";
 
@@ -43,6 +43,11 @@ let playback: { take: string; position: number; playing: boolean } | null = null
 const infos = new Map<string, TakeInfo | string>();
 let checkpointFor: string | null = null;
 let busy = false;
+/** The take's waveform as it is recorded (drawn while recording, kept apart from the page's drawing). */
+const trail = newTrail();
+// The waveform's colours, each with its contrast on its white background:
+const TRAIL_WAVE = "#2f4a6d"; // 9.05:1, as the editor's waveform
+const TRAIL_LINE = "#5a6980"; // 5.57:1, the centre line and the time marks
 
 async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T | undefined> {
   try {
@@ -140,6 +145,7 @@ async function tick(): Promise<void> {
   }
   const before = lastState;
   setBooth(v);
+  if (v.take && v.levels && v.levels.state !== "paused") trailAdd(trail, v.take.id, v.levels.recorded_seconds, v.levels.peak_db);
   if (stateWords(v) !== before || v.ended) {
     if (!v.armed) schedule();
     hooks.render();
@@ -162,6 +168,45 @@ function drawMeter(): void {
   meter.classList.toggle("meter--clip", l.clipped > 0);
   words.textContent = levelWords(l);
   if (take) take.textContent = recording() ? `Recorded ${clock(l.recorded_seconds)}. ${headroomWords(l.take_peak_db)}${l.overrun_frames > 0 ? ` ${l.overrun_frames.toLocaleString("en-US")} frame(s) lost because the computer fell behind; the place is marked.` : ""}` : "";
+  drawTrail();
+}
+
+/** The take so far, the newest at the right: the last thirty seconds, a column per tenth of a second, mirrored about
+ * a centre line on the meter's scale, with a mark every five seconds of the take. Its words say the same. */
+function drawTrail(): void {
+  const canvas = document.getElementById("booth-wave") as HTMLCanvasElement | null;
+  const words = document.getElementById("booth-wave-words");
+  const current = !!bv?.take && trail.take === bv.take.id;
+  const said = trailWords(current ? trail : newTrail());
+  if (words && words.textContent !== said) words.textContent = said;
+  if (!canvas || !current) return;
+  const ratio = window.devicePixelRatio || 1;
+  const w = Math.max(100, Math.floor((canvas.parentElement?.clientWidth ?? 600) * ratio));
+  const h = Math.floor(72 * ratio);
+  if (canvas.width !== w) canvas.width = w;
+  if (canvas.height !== h) canvas.height = h;
+  const g = canvas.getContext("2d");
+  if (!g) return;
+  const count = TRAIL_SECONDS * TRAIL_RATE;
+  const step = w / count;
+  const mid = h / 2;
+  g.fillStyle = "#ffffff";
+  g.fillRect(0, 0, w, h);
+  const line = Math.max(1, Math.round(ratio));
+  const cols = trailColumns(trail, count);
+  const first = trail.peaks.length - cols.length; // the take's column at the left of what is drawn
+  const left = w - cols.length * step; // a take shorter than the window starts part way across
+  g.fillStyle = TRAIL_LINE;
+  g.fillRect(0, Math.floor(mid), w, line);
+  for (let i = 0; i < cols.length; i++) {
+    if ((first + i) % (5 * TRAIL_RATE) === 0) g.fillRect(Math.floor(left + i * step), 0, line, Math.round(6 * ratio));
+  }
+  g.fillStyle = TRAIL_WAVE;
+  const barWidth = Math.max(1, step > 3 ? step - 1 : step);
+  for (let i = 0; i < cols.length; i++) {
+    const half = Math.max(cols[i]! * (mid - 2 * ratio), ratio / 2);
+    g.fillRect(left + i * step, mid - half, barWidth, half * 2);
+  }
 }
 
 // ---- Actions (4.07) ----------------------------------------------------------------------------------------------
@@ -269,6 +314,8 @@ export function boothBar(p: ProjectView): HTMLElement[] {
     el("p", { id: "booth-state", class: "booth-state", "aria-live": "polite" }, stateWords(bv)),
     bv?.armed && meter,
     bv?.armed && el("p", { id: "meter-words", class: "meter-words" }, l ? levelWords(l) : ""),
+    rec && el("div", { class: "booth-wave", "aria-hidden": "true" }, el("canvas", { id: "booth-wave", class: "booth-wave-canvas" })),
+    rec && el("p", { id: "booth-wave-words", class: "booth-wave-words", "aria-live": "polite" }, ""),
     rec && el("p", { id: "take-line", class: "muted" }, ""),
     take && el("p", { class: "muted" }, `${take.anchors.length} passage(s) marked in this take${take.marks.some((m) => m.kind === "issue") ? `, ${take.marks.filter((m) => m.kind === "issue").length} issue(s)` : ""}.`),
     bv?.armed &&
