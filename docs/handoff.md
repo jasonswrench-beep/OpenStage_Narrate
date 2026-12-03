@@ -1,4 +1,4 @@
-# Handoff: what still needs to be built (updated 2026-12-02)
+# Handoff: what still needs to be built (updated 2026-12-03)
 
 OpenStage Narrate follows `ROADMAP.md` (phases 00 to 11). This memo says where the work stands and what is left, so a
 fresh session can resume. Detail for each phase is in `docs/phase-NN-evidence.md`; checks only a person can do are in
@@ -16,8 +16,9 @@ fresh session can resume. Detail for each phase is in `docs/phase-NN-evidence.md
   Window commits `138be3a` (the Rust commands, `app/src-tauri/src/deliver.rs`), `323cdeb` (the panel,
   `app/src/deliver.ts`, `deliverview.ts`; "Master and deliver" on the Book tab), `9cb43a7` (split points as times,
   opening the delivery folder), `426425d` (`narrate-project demo-book`, `tools/dev/drive-deliver.mjs`: 25 of 25 pass;
-  three fixes; the accessibility checker 0 failures; screenshots in `docs/evidence/phase-07-*.png`), and the encoder
-  shipped beside the program (see below). What each does and its tests: `docs/phase-07-evidence.md`. The format:
+  three fixes; the accessibility checker 0 failures; screenshots in `docs/evidence/phase-07-*.png`), the encoder
+  shipped beside the program (`a75ae3e`, see below), a name field and split points moved by hand (`bcb087f`), and
+  splitting and cancelling driven on a two-hour chapter (`1cb87a0`, the last commit of 2026-12-02). What each does and its tests: `docs/phase-07-evidence.md`. The format:
   `docs/project-format.md` (manifest schema 5; the delivery folder and its manifest). The ACX profile is version
   2026.11.30 (cover rules, warnings until ACX's cover page is read and confirmed).
 - **The encoder (decision D3, the owner's choice on 2026-11-30):** LAME as a separate DLL, loaded at run time.
@@ -32,7 +33,9 @@ fresh session can resume. Detail for each phase is in `docs/phase-NN-evidence.md
   `WEBVIEW2_USER_DATA_FOLDER` set to a fresh folder (so the page cannot remember an open booth, and no input device is
   listed) and `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=PORT`, on a book made by
   `narrate-project demo-book`; then `node tools/dev/drive-deliver.mjs PORT BOOK SHOTS` (add `--long` to both for
-  splitting and cancelling; build the development window with `CARGO_PROFILE_DEV_OPT_LEVEL=2` for that).
+  splitting and cancelling; build the development window with `CARGO_PROFILE_DEV_OPT_LEVEL=2` for that). The long
+  book made on 2026-12-02 (1.3 GB in the temp folder) was deleted on 2026-12-03; `demo-book --long` remakes it in
+  about two seconds.
 - **This machine's PATH is too long (2026-12-02):** the user PATH had grown to 15,907 characters (about 18,000 in all),
   over the command shell's 8,191, so `cmd` found nothing (`npx tauri` and `node` inside `build.mjs` failed). Builds ran
   with a short PATH for the process: `$env:PATH = "C:\Program Files\nodejs;$env:USERPROFILE\.cargo\bin;" +
@@ -57,6 +60,12 @@ fresh session can resume. Detail for each phase is in `docs/phase-NN-evidence.md
    itself stays open until the owner's checks).
 5. **Then phase 08** (Windows pilot and release): the NSIS installer with the encoder beside the program, clean
    installs, long books, recovery on the packaged program, the accessibility pass, signing (commit and tag first).
+
+**Next unblocked task for code:** none is left in phase 07; everything there waits on the owner. Phase 08 can start
+with the NSIS installer (it needs no hardware), but the build order says a phase starts after the previous gate, so
+ask the owner first. Before any test run, the owner's PATH needs shortening (see above), or use the short PATH for
+the process.
+
 ## Open gates (need the owner, not code)
 
 Every gate from phase 04 on is open, because each needs real hardware or a person listening. All tests so far used
