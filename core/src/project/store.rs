@@ -77,10 +77,11 @@ fn take_lock(root: &Path) -> Result<File, String> {
 /// Writes `bytes` to `path` so that `path` is always complete: a temporary file, flushed, then renamed over it.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let tmp = path.with_extension(format!("{}.tmp", path.extension().and_then(|e| e.to_str()).unwrap_or("")));
-    {
-        let mut f = File::create(&tmp).map_err(|e| io("could not write", e))?;
-        f.write_all(bytes).map_err(|e| io("could not write", e))?;
-        f.sync_all().map_err(|e| io("could not store to disk", e))?;
+    let written = File::create(&tmp).and_then(|mut f| f.write_all(bytes).and_then(|_| f.sync_all()));
+    if let Err(e) = written {
+        // A full disk: take the half-written copy away again, so it holds no space; the saved file is untouched.
+        let _ = fs::remove_file(&tmp);
+        return Err(io("could not write", e));
     }
     fs::rename(&tmp, path).map_err(|e| io("could not replace the saved file", e))
 }
@@ -168,18 +169,30 @@ impl Project {
         // Check it applies before journaling, so the journal only ever holds changes that work.
         let mut trial = self.manifest.clone();
         ops::apply(&mut trial, &op)?;
-        let line = serde_json::to_string(&JournalLine { base: self.manifest.generation, op }).map_err(|e| e.to_string())?;
-        writeln!(self.journal, "{line}").map_err(|e| io("could not write the journal", e))?;
-        self.journal.sync_data().map_err(|e| io("could not store the journal to disk", e))?;
+        let mut line = serde_json::to_string(&JournalLine { base: self.manifest.generation, op }).map_err(|e| e.to_string())?;
+        line.push('\n');
+        // One write of the whole line. If it fails (a full disk), whatever part of it reached the file is cut off
+        // again, so the next change is never written after half a line, which would leave the journal unreadable.
+        let before = self.journal.metadata().map(|m| m.len()).map_err(|e| io("could not write the journal", e))?;
+        if let Err(e) = self.journal.write_all(line.as_bytes()).and_then(|_| self.journal.sync_data()) {
+            let cut = OpenOptions::new().write(true).open(self.root.join(JOURNAL)).and_then(|f| f.set_len(before).and_then(|_| f.sync_all()));
+            return Err(match cut {
+                Ok(()) => io("could not write the journal; the change was not made", e),
+                Err(c) => format!("could not write the journal ({e}), nor cut off what was written of the change ({c}); close the project and open it again"),
+            });
+        }
         self.manifest = trial;
         Ok(())
     }
 
-    /// Commits the manifest and empties the journal.
+    /// Commits the manifest and empties the journal. If the manifest cannot be written (a full disk), nothing changes:
+    /// the saved manifest and the journal stay as they were, so every change is still recovered.
     pub fn save(&mut self) -> Result<(), String> {
-        self.manifest.generation += 1;
-        self.manifest.modified = now();
-        write_atomic(&self.root.join(MANIFEST), &to_json(&self.manifest)?)?;
+        let mut next = self.manifest.clone();
+        next.generation += 1;
+        next.modified = now();
+        write_atomic(&self.root.join(MANIFEST), &to_json(&next)?)?;
+        self.manifest = next;
         // The journal's lines are for the previous generation now; empty it.
         self.journal = OpenOptions::new().write(true).truncate(true).open(self.root.join(JOURNAL)).map_err(|e| io("could not reset the journal", e))?;
         self.journal = open_journal(&self.root)?;
@@ -253,7 +266,21 @@ fn missing_files(root: &Path, m: &Manifest) -> Vec<String> {
     for t in &m.takes {
         named.push(t.playable_file());
     }
-    named.into_iter().filter(|f| !root.join(f).exists()).map(String::from).collect()
+    // Masters: a package is made from them, so one that has gone is worth knowing about before it is needed.
+    for x in &m.masters {
+        named.push(&x.file);
+    }
+    if let Some(c) = &m.cover {
+        named.push(&c.file);
+    }
+    let mut missing: Vec<String> = Vec::new();
+    for f in named {
+        // A file can be named twice (a master is also kept as media); report it once.
+        if !root.join(f).exists() && !missing.iter().any(|m| m == f) {
+            missing.push(f.to_string());
+        }
+    }
+    missing
 }
 
 #[cfg(test)]
@@ -332,6 +359,61 @@ mod tests {
         let (p, report) = Project::open(&d).unwrap();
         assert!(report.leftover_temp);
         assert_eq!(p.manifest.sections.len(), 1);
+    }
+
+    /// Checklist 8.03, a full disk while saving: the manifest cannot be written. The save fails, the saved manifest and
+    /// the journal are left as they were (no generation is skipped), changes made after it still go to the journal, and
+    /// after a crash every one of them comes back.
+    #[test]
+    fn a_save_that_fails_loses_no_change() {
+        let d = dir("save-fails");
+        let crashed = dir("save-fails-crashed");
+        {
+            let mut p = Project::create(&d, "A Book").unwrap();
+            p.apply(Op::AddSection { index: 0, role: SectionRole::Chapter, spoken_heading: "One".into() }).unwrap();
+            p.save().unwrap();
+            p.apply(Op::AddSection { index: 1, role: SectionRole::Chapter, spoken_heading: "Two".into() }).unwrap();
+            // The temporary manifest cannot be made (a folder in its place stands in for a full disk).
+            fs::create_dir(d.join(format!("{MANIFEST}.tmp"))).unwrap();
+            let saved = fs::read(d.join(MANIFEST)).unwrap();
+            assert!(p.save().is_err());
+            assert_eq!(p.manifest.generation, 1, "a failed save does not count");
+            assert_eq!(fs::read(d.join(MANIFEST)).unwrap(), saved, "the saved manifest is untouched");
+            p.apply(Op::AddSection { index: 2, role: SectionRole::Chapter, spoken_heading: "Three".into() }).unwrap();
+            fs::remove_dir(d.join(format!("{MANIFEST}.tmp"))).unwrap();
+            // The program dies here, without saving.
+            copy_dir(&d, &crashed);
+        }
+        let (p, report) = Project::open(&crashed).unwrap();
+        assert_eq!(report.replayed, 2, "both changes after the last good save come back");
+        let names: Vec<&str> = p.manifest.sections.iter().map(|s| s.spoken_heading.as_str()).collect();
+        assert_eq!(names, vec!["One", "Two", "Three"]);
+    }
+
+    /// Checklist 8.03, a full disk while a change is written to the journal: the change is refused, nothing of it is
+    /// left in the journal, and the next change (once there is room) is written and recovered as usual.
+    #[test]
+    fn a_change_the_journal_cannot_take_is_refused_whole() {
+        let d = dir("journal-fails");
+        let crashed = dir("journal-fails-crashed");
+        {
+            let mut p = Project::create(&d, "A Book").unwrap();
+            p.apply(Op::AddSection { index: 0, role: SectionRole::Chapter, spoken_heading: "One".into() }).unwrap();
+            // The write fails: a handle that cannot write stands in for the full disk.
+            let journal = fs::read(d.join(JOURNAL)).unwrap();
+            let good = std::mem::replace(&mut p.journal, File::open(d.join(JOURNAL)).unwrap());
+            let err = p.apply(Op::AddSection { index: 1, role: SectionRole::Chapter, spoken_heading: "Lost".into() }).unwrap_err();
+            assert!(err.contains("the change was not made"), "{err}");
+            assert_eq!(p.manifest.sections.len(), 1, "the refused change is not made in the program either");
+            assert_eq!(fs::read(d.join(JOURNAL)).unwrap(), journal, "the journal is as it was");
+            p.journal = good;
+            p.apply(Op::AddSection { index: 1, role: SectionRole::Chapter, spoken_heading: "Two".into() }).unwrap();
+            copy_dir(&d, &crashed);
+        }
+        let (p, report) = Project::open(&crashed).unwrap();
+        assert!(!report.discarded_partial_line);
+        let names: Vec<&str> = p.manifest.sections.iter().map(|s| s.spoken_heading.as_str()).collect();
+        assert_eq!(names, vec!["One", "Two"]);
     }
 
     #[test]

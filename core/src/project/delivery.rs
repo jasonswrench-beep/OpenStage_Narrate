@@ -287,8 +287,12 @@ pub fn deliver_from(root: &Path, m: &Manifest, profile: &Profile, lame: &Lame, s
         let master = m.masters.iter().find(|x| x.file == j.master).ok_or("a master is missing from the project")?;
         let fp = fingerprint(j, &master.sha256, settings, &lame_version);
         let target = staging.join(&j.file_name);
-        let kept = done.iter().any(|(n, f, sha)| n == &j.file_name && f == &fp && file_sha(&target).as_deref() == Some(sha));
-        let mut copied_from = None;
+        let kept_sha = done.iter().find(|(n, f, sha)| n == &j.file_name && f == &fp && file_sha(&target).as_deref() == Some(sha)).map(|(_, _, sha)| sha.clone());
+        let kept = kept_sha.is_some();
+        // A file an interrupted run copied from the latest delivery is still that delivery's file, byte for byte.
+        let mut copied_from = kept_sha.and_then(|sha| {
+            previous.as_ref().and_then(|(folder, man)| man.files.iter().any(|f| f.job == fp && f.sha256 == sha).then(|| folder.file_name().map(|n| n.to_string_lossy().into_owned())).flatten())
+        });
         if !kept {
             done.retain(|(n, _, _)| n != &j.file_name);
             let _ = std::fs::remove_file(&target);
@@ -452,7 +456,6 @@ pub fn deliver_from(root: &Path, m: &Manifest, profile: &Profile, lame: &Lame, s
         let note = format!("INCOMPLETE: not ready to upload.\r\n\r\n{}\r\n", manifest.incomplete.join("\r\n"));
         write_atomic(&staging.join("INCOMPLETE.txt"), note.as_bytes())?;
     }
-    let _ = std::fs::remove_file(staging.join(DONE));
     // Promote: one rename, so a delivery folder is never seen half made.
     let dir = folder_in(root, DELIVERIES);
     std::fs::create_dir_all(&dir).map_err(|e| format!("could not make {}: {e}", dir.display()))?;
@@ -463,7 +466,21 @@ pub fn deliver_from(root: &Path, m: &Manifest, profile: &Profile, lame: &Lame, s
         + 1;
     let name = format!("{n:03} {}{}", manifest.created.replace(':', "-"), if manifest.complete { "" } else { " incomplete" });
     let folder = dir.join(name);
-    std::fs::rename(&staging, &folder).map_err(|e| format!("the package was made but could not be moved into {}: {e}; it is still in {}", dir.display(), staging.display()))?;
+    // Windows refuses to move a folder while anything has one of its files open, and a virus scanner often opens new
+    // files for a moment; so the move is tried again for a few seconds before giving up. Until it succeeds, the record
+    // of finished files stays in staging, so a retry keeps them.
+    let mut tries = 0;
+    loop {
+        match std::fs::rename(&staging, &folder) {
+            Ok(()) => break,
+            Err(e) if tries < 40 && matches!(e.kind(), std::io::ErrorKind::PermissionDenied) => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(250));
+            }
+            Err(e) => return Err(format!("the package was made but could not be moved into {}: {e}; it is still in {}, and making the package again keeps its files", dir.display(), staging.display())),
+        }
+    }
+    let _ = std::fs::remove_file(folder.join(DONE));
     Ok(Outcome { folder, promoted: true, manifest, validation })
 }
 

@@ -63,7 +63,16 @@ fresh session can resume. Detail for each phase is in `docs/phase-NN-evidence.md
   owner's request they now run several at once (`core/src/par.rs`, at most 8 threads, `NARRATE_THREADS` overrides):
   mastering 134 → 44 s, the package 468 → 83 s, the package after one changed chapter 166 → 51 s, peak memory 101 →
   393 MB (4 threads: 52 s, 139 s, 68 s, 227 MB). Details and the change's tests: `docs/phase-08-evidence.md`. The
-  test book is on D: (`D:\Claude\narrate-long-book-8h`, 9.5 GB, remade in about a minute); delete it when done.
+  test book was deleted at the owner's word and then remade by the owner (`D:\Claude\narrate-long-book-8h`).
+- **8.03 started (2026-12-04): recovery.** Five faults found and fixed: a failed save (a full disk) lost later changes
+  after a crash; a change cut off by a full disk could make the journal unreadable; mastering recorded nothing until
+  every section was done (now each as it finishes, in order); a file kept from
+  an interrupted package lost its "copied unchanged" record; moving a finished package failed if a file was briefly held open (now tried again for ten seconds). `core/tests/recovery.rs` kills real processes while
+  saving (30 times), mastering and making the package, and copies a crashed project; `tools/dev/drive-recovery.mjs`
+  kills the release program while mastering and making the package and opens a copied project: 20 of 20. Owner's decision: half-made masters a kill leaves stay in `masters/` (never
+  written over, as phase 07 decided); clear them away automatically? Not yet: a
+  disk that really fills (needs a small virtual disk, one administrator prompt), an unplugged microphone. Its test
+  book: `D:\Claude\narrate-recovery-2h` and `... copy` (about 3 GB together; delete when done).
 - Nothing has been pushed; there is no remote. Two local test tags, `v0.0.1-test.1` (`ba2f628`) and `v0.0.1-test.2`
   (`492c385`), never pushed; no release has been tagged or signed.
 
@@ -84,19 +93,19 @@ fresh session can resume. Detail for each phase is in `docs/phase-NN-evidence.md
    itself stays open until the owner's checks).
 5. **Phase 08** (Windows pilot and release), started 2026-12-04: ~~the NSIS installer with the encoder beside the
    program~~ (built and tried on this computer); ~~an eight-hour book timed in the release program~~ (and made faster);
-   then clean installs, a version update, long real recordings and low free space (8.02), recovery on the packaged program (8.03), the accessibility pass (8.05), signing (commit and
+   then clean installs, a version update, long real recordings and low free space (8.02), ~~recovery on the release program (8.03)~~ (killed and copied; a real full disk and an unplugged microphone still to do), the accessibility pass (8.05), signing (commit and
    tag first).
 6. **The owner tries the 2026-12-03 features** in the real program on their book (pacing, the steps panel, the
    credits), and installs the program by hand with the keyboard and NVDA (`TESTING-TODO.md`, phase 08).
 
-**Last verified task (2026-12-04):** 8.02 in part, the long book timed and mastering, encoding and checking made
+**Last verified task (2026-12-04):** 8.03 in part, recovery: the engine's kill tests and the release program's 20 checks (`docs/phase-08-evidence.md`); then `RUN TESTS.bat` passed from a clean build (C: had filled; the build folders were deleted at the owner's word), and the recovery tests five times more. Before it, 8.02 in part, the long book timed and mastering, encoding and checking made
 parallel; the full run passed before that commit (`RUN TESTS.bat` from PowerShell with the short PATH: engine 110 unit
 tests and every integration file, page tests, type check, window Rust all 0). Before it, 8.06 in part, the
 installer, at `492c385`.
 
-**Next unblocked task for code:** the recovery scenarios of 8.03 that need no microphone, on the release program (a
-crash during save, a crash during mastering and during export, a copied project, a full disk), and 8.02's
-"finishing a session with limited free space" with the long book on a small drive. Possible follow-ups the owner has
+**Next unblocked task for code:** a disk that really fills (8.03) and finishing a session with little free space
+(8.02), together, on a small virtual disk (needs the owner to allow one administrator prompt); then the accessibility
+pass (8.05). Possible follow-ups the owner has
 not asked for: suggesting every level at once (95 s, one section at a time), and checking each file as soon as it is
 encoded. Ask the owner before anything that opens the booth. Builds and test runs need the short PATH for the process
 (see above). Program windows go on the owner's second screen unless it is a live demo.

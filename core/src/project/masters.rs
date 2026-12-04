@@ -170,41 +170,63 @@ pub fn render(p: &mut Project, section: &str) -> Result<String, String> {
 }
 
 /// Masters several sections, several at once (crate::par): each master's file is made and read back on a thread of
-/// its own, then they are recorded in the sections' order and the project saved once. `done` is told how many are
-/// finished and how many in all. If any fails, the ones that came out whole are still recorded and the first error is
-/// returned.
+/// its own. They are recorded in the sections' order, each as soon as it and every one before it is finished (the
+/// journal keeps it through a crash), and the project is saved at the end. `done` is told how many are finished and
+/// how many in all. If any fails, the ones that came out whole are still recorded and the first error is returned.
 pub fn render_all(p: &mut Project, sections: &[String], done: impl Fn(usize, usize) + Sync) -> Result<Vec<String>, String> {
     let mut sections = sections.to_vec();
     let mut seen = std::collections::HashSet::new();
     sections.retain(|s| seen.insert(s.clone()));
     let sections = &sections[..];
     let finished = std::sync::atomic::AtomicUsize::new(0);
-    let made = {
-        let (root, m) = (p.root().to_path_buf(), &p.manifest);
-        crate::par::map(sections, crate::par::threads(), |_, s| {
-            let r = make(&root, m, s);
-            done(finished.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1, sections.len());
-            r
-        })
-    };
+    let (root, m) = (p.root().to_path_buf(), p.manifest.clone());
+    let (tx, rx) = std::sync::mpsc::channel::<(usize, Result<Op, String>)>();
     let mut ids = Vec::new();
     let mut first_error = None;
-    for r in made {
-        match r {
-            Ok(op) => {
-                p.apply(op)?;
-                ids.push(p.manifest.masters.last().map(|x| x.id.clone()).unwrap_or_default());
+    std::thread::scope(|scope| -> Result<(), String> {
+        let (root, m, done, finished) = (&root, &m, &done, &finished);
+        scope.spawn(move || {
+            crate::par::map(sections, crate::par::threads(), |i, s| {
+                let r = make(root, m, s);
+                done(finished.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1, sections.len());
+                let _ = tx.send((i, r));
+            });
+        });
+        // Record in order: hold any that finish early until the ones before them have.
+        let mut waiting: Vec<Option<Result<Op, String>>> = (0..sections.len()).map(|_| None).collect();
+        let mut next = 0;
+        for (i, r) in rx {
+            waiting[i] = Some(r);
+            while next < waiting.len() {
+                let Some(r) = waiting[next].take() else { break };
+                match r {
+                    Ok(op) => {
+                        p.apply(op)?;
+                        ids.push(p.manifest.masters.last().map(|x| x.id.clone()).unwrap_or_default());
+                    }
+                    Err(e) => first_error = first_error.take().or(Some(e)),
+                }
+                next += 1;
             }
-            Err(e) => first_error = first_error.or(Some(e)),
         }
-    }
+        Ok(())
+    })?;
     p.save()?;
     first_error.map_or(Ok(ids), Err)
 }
 
 /// Makes a section's master file, reads it back and measures it; the operation that records it. Reads the project
-/// only, so several sections can be mastered at once.
+/// only, so several sections can be mastered at once. A file that does not come out whole is removed again.
 fn make(root: &Path, m: &Manifest, section: &str) -> Result<Op, String> {
+    let mut made = None;
+    let r = make_file(root, m, section, &mut made);
+    if let (Err(_), Some(path)) = (&r, made) {
+        let _ = std::fs::remove_file(path);
+    }
+    r
+}
+
+fn make_file(root: &Path, m: &Manifest, section: &str, made: &mut Option<std::path::PathBuf>) -> Result<Op, String> {
     let preset = m.preset_for(section).cloned();
     let sec = m.section(section).ok_or_else(|| format!("there is no section {section}"))?.clone();
     let tl = m.timeline(section).ok_or_else(|| format!("{} has no edit to master yet", sec.spoken_heading))?;
@@ -215,6 +237,7 @@ fn make(root: &Path, m: &Manifest, section: &str) -> Result<Op, String> {
     let file = free_name(&root, m, &sec, tl.revision);
     std::fs::create_dir_all(root.join("masters")).map_err(|e| format!("could not make the masters folder: {e}"))?;
     let path = root.join(&file);
+    *made = Some(path.clone());
     let trim_db = m.trim_for(section);
     let mut r = Renderer::new(&root, m, tl);
     let expected = r.length();

@@ -124,3 +124,95 @@ The raw timings: `docs/evidence/phase-08-long-book-1-thread.json`, `-4-threads.j
   `files_encoded_at_once_are_the_same_as_files_encoded_alone` (every MP3 of a package made at once is byte for byte
   the file made alone); the cancel test now cancels after two files are finished, whichever they are, and checks
   that only finished files are left and the retry keeps them unchanged. `RUN TESTS.bat` passed.
+
+## 8.03 (part): recovery when the program is killed, a disk fills, or a project is copied
+
+**State: implemented and verified in a test (the engine, real processes killed) and on the release program on this
+computer (killed while mastering and while making the package, a copied project). Not yet: an unplugged microphone
+(needs the owner's hardware), a disk that really fills (needs a small drive; see below), the installed program on a
+clean computer.**
+
+### What was found and changed (2026-12-04)
+
+Reading the save, mastering and delivery code for what a crash or a full disk would do found four faults, and a full test run a fifth; all fixed:
+
+1. **A save that failed lost later changes after a crash.** `Project::save` counted the new generation before the
+   manifest was written. If writing failed (a full disk), the changes made after it went into the journal under a
+   generation the saved manifest never reached, so opening after a crash silently dropped them. Now a failed save
+   changes nothing, and a half-written temporary manifest is removed.
+2. **A change cut off by a full disk could make the journal unreadable.** If only part of a change's line reached the
+   journal, the next change was written after it, and opening then stopped at "the journal is damaged". Now the whole
+   line is written at once, and if it fails the journal is cut back to where it was and the change is refused.
+3. **Mastering recorded nothing until every section was done** (since the change for 8.02), so a crash lost the record
+   of every finished master, and their files stayed in `masters/` unrecorded (on an eight-hour book, up to 4 GB).
+   Now each master is recorded, in the outline's order, as soon as it and the ones before it are finished, and a file
+   that fails to come out whole (an error, not a kill) is removed again. What a kill leaves half made stays in
+   `masters/`, unrecorded and never written over (the phase 07 rule; `core/tests/mastering.rs`); clearing it away
+   automatically would change that rule, so it is the owner's decision.
+4. **A file kept from an interrupted package lost its "copied unchanged" record; moving a finished package failed if a file was briefly held open (now tried again for ten seconds).** It was listed as made again,
+   though it was the earlier delivery's file byte for byte. It is now recorded as copied.
+
+5. **Moving the finished package into `exports/delivery` could fail once.** In one full run, right after a kill,
+   Windows refused the move ("Access is denied"): something had one of the new files open for a moment, most likely
+   the virus scanner. The package then stayed in staging, and its record of finished files had already been removed,
+   so making it again would have encoded every file again. Now the move is tried again for up to ten seconds, and the
+   record is removed only once the move has worked.
+
+Also: opening a project now reports a missing master or cover, once each.
+
+During this work drive C: filled up (0 MB free) and two test runs failed for that reason alone; the build folders
+were deleted at the owner's word and the tests run again from a clean build.
+
+### In the engine: real processes killed (`core/tests/recovery.rs`)
+
+Each test starts a second copy of itself to do the work, kills it without warning (TerminateProcess: no destructors,
+no save), then opens the project as the program would. Generated audio: a book of credits, eight chapters of about a
+minute and a half and a sample, mastered and delivered once.
+
+| Scenario | Result |
+|---|---|
+| Killed while changing and saving, 30 times at random moments | Opened every time, with every change reported made (and at most the one in progress); 16 kills left a temporary manifest, removed on opening |
+| Killed while mastering every section (2 threads) | Killed after 3 masters were made: all 3 recorded and whole, in order; mastering again made the other 6 under new names, the files the kill left half made kept as they were; the earlier delivery untouched |
+| Killed while making the package | Killed with 5 of 11 files finished: none promoted; all 5 kept by the retry, byte for byte and unrewritten; the earlier delivery untouched, before and after |
+| Copied after a crash with a change not saved | The copy (lock file and all, in a folder with a space) opened with the change, found its masters and deliveries, and made its package from its own earlier delivery; the original untouched; a master removed from the copy is reported when it is opened |
+
+And in `store.rs`: a save that fails (a folder in the way of the temporary manifest, standing in for a full disk)
+leaves the saved manifest as it was and loses no change after a crash; a change the journal cannot take is refused
+and leaves the journal as it was.
+
+### On the release program (`tools/dev/drive-recovery.mjs`)
+
+The release build (`openstage-narrate.exe`, no development commands), started and killed by the script, on a two-hour
+generated book (`narrate-project demo-book FOLDER --hours 2`, 7 sections), with a fresh WebView2 data folder and the
+window on the second screen; the book opened from the recent list each time (put first for the run, the owner's list
+restored afterwards). Nothing was played; the booth was not opened. **20 of 20 checks passed** (2026-12-04,
+`docs/evidence/phase-08-recovery.json`):
+
+- Killed while mastering, with 1 of 7 masters recorded: the book opened (one change recovered from the journal), the
+  recorded master whole; mastering again finished all 7 under new names, and the 6 files the kill left half made were
+  kept, not written over (13 files in `masters/`, 7 recorded).
+- Killed while making the package, with 3 of 7 files finished: nothing promoted; opened again, the package was made
+  and promoted, the 3 finished files kept as they were.
+- One chapter changed and mastered again; killed while it was being encoded (6 of 7 files done): the first delivery
+  untouched; the retry made only that chapter again and copied the other 6; the first delivery still untouched.
+- A change, then killed; the project copied to another folder as the crash left it, opened there from the recent list:
+  the change there, its package made from its own earlier deliveries (all 7 files unchanged; marked incomplete only
+  because renaming a chapter's title asks for the file-names confirmation again); the original not touched.
+
+The window saves each change at once, so a change left only in the journal could not be produced from the window;
+that case is the engine test above.
+
+The first run of the script stopped one check short: on a two-hour book, mastering finished before the script's kill.
+The script now kills as soon as the first master is recorded. A later version cleared unrecorded files from
+`masters/` when mastering started; the full run caught that this broke the phase 07 rule above, so it was taken out
+and the script now checks that those files are kept.
+
+### Not yet checked
+
+- **A disk that really fills.** The faults above were found by reading the code and tested with stand-ins (a folder in
+  the way, a handle that cannot write). A real full disk needs a small drive: a virtual disk of a few hundred
+  megabytes (made with one command that asks for administrator rights) would let the program fill it while recording,
+  mastering and making the package.
+- **An unplugged microphone** (also 4.05): needs the owner's interface and microphone.
+- Copying a project **while it is open** (not tried): the `.lock` file is held without sharing, so Windows is expected
+  to refuse to copy it and a copy in Explorer to stop there. Close the project first.

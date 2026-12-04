@@ -1,0 +1,106 @@
+{
+  "project": "D:\\Claude\\narrate-recovery-2h",
+  "when": "2026-12-04T18:45:42.158Z",
+  "results": [
+    {
+      "name": "killed while mastering",
+      "ok": true,
+      "detail": "1 of 7 masters recorded when it was killed"
+    },
+    {
+      "name": "the book opens after the kill",
+      "ok": true,
+      "detail": "report: {\"replayed\":1,\"discarded_partial_line\":false,\"missing\":[],\"leftover_temp\":false,\"recovered_takes\":[]}"
+    },
+    {
+      "name": "masters finished before the kill are recorded",
+      "ok": true,
+      "detail": "1 recorded, 7 file(s) were in masters/"
+    },
+    {
+      "name": "every recorded master is whole",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "mastering again finishes every section",
+      "ok": true,
+      "detail": "7 of 7"
+    },
+    {
+      "name": "files the kill left in masters/ are kept, not written over",
+      "ok": true,
+      "detail": "6 left over; 13 files, 7 recorded"
+    },
+    {
+      "name": "every master recorded now is whole",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the package is ready to make",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "killed while making the package",
+      "ok": true,
+      "detail": "3 of 7 files finished"
+    },
+    {
+      "name": "nothing half made was promoted",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the package is made after the kill",
+      "ok": true,
+      "detail": "Ready to upload. In D:\\Claude\\narrate-recovery-2h\\exports\\delivery\\001 2026-12-04T18-44-17Z.; 001 2026-12-04T18-44-17Z"
+    },
+    {
+      "name": "files finished before the kill are kept",
+      "ok": true,
+      "detail": "01 Opening Credits.mp3, 06 Closing Credits.mp3, 07 Retail Sample.mp3"
+    },
+    {
+      "name": "killed while making the second package",
+      "ok": true,
+      "detail": "6 of 7 files finished"
+    },
+    {
+      "name": "the first delivery is untouched by the kill",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the second package is made after the kill",
+      "ok": true,
+      "detail": "Ready to upload. In D:\\Claude\\narrate-recovery-2h\\exports\\delivery\\002 2026-12-04T18-45-07Z.; made again: 02 Chapter 1.mp3; unchanged: 6"
+    },
+    {
+      "name": "only the changed chapter was made again",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the first delivery is untouched after the retry",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the copy opens with the last change before the kill",
+      "ok": true,
+      "detail": "report: {\"replayed\":0,\"discarded_partial_line\":false,\"missing\":[],\"leftover_temp\":false,\"recovered_takes\":[]}"
+    },
+    {
+      "name": "the copy makes its package from its own earlier delivery",
+      "ok": true,
+      "detail": "Made, but incomplete: something still needs you. In D:\\Claude\\narrate-recovery-2h copy\\exports\\delivery\\003 2026-12-04T18-45-37Z incomplete.; unchanged: 7"
+    },
+    {
+      "name": "the original project is not touched by the copy",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}
