@@ -1,4 +1,4 @@
-# Handoff: what still needs to be built (updated 2026-12-03)
+# Handoff: what still needs to be built (updated 2026-12-04)
 
 OpenStage Narrate follows `ROADMAP.md` (phases 00 to 11). This memo says where the work stands and what is left, so a
 fresh session can resume. Detail for each phase is in `docs/phase-NN-evidence.md`; checks only a person can do are in
@@ -41,7 +41,22 @@ fresh session can resume. Detail for each phase is in `docs/phase-NN-evidence.md
   with a short PATH for the process: `$env:PATH = "C:\Program Files\nodejs;$env:USERPROFILE\.cargo\bin;" +
   [Environment]::GetEnvironmentVariable("PATH","Machine")`. The owner's PATH was not changed; `RUN TESTS.bat` and
   `OPEN NARRATE.bat` are likely to fail the same way until it is shortened (not tried).
-- Nothing has been pushed; there is no remote. No release has been tagged or signed.
+- **The owner's first recording session (2026-12-03)** on their own book, `fixtures/private/lamplighter-book` (never
+  committed): three sections, takes t-32 to t-35. What they asked for, built and committed: the take's waveform drawn
+  while it records (`de92213`); the booth pinned at the top while the text scrolls, even with the editor open
+  (`2d07f9f`); the text scrolling at a reading pace (key T, Slower and Faster, Escape stops it) and the steps to get a
+  book ready to record, with credits added in one click and guides on the start and import screens (`2b21eed`).
+  Tested in Node and on copies of the page in a browser with the real project's outline; **not yet used in the real
+  program with the booth open** (that lists the microphone). Their book still needs: take t-33 discarded, room tone,
+  author and narrator, the credits added and recorded, the revision locked.
+- **Phase 08 started (2026-12-04), at the owner's request before the phase 07 gate:** the per-user NSIS installer
+  (`ba2f628`: the bundle category Tauri refused; `492c385`: `tools/build-installer.ps1`, which builds only from a
+  clean, tagged commit). Installed silently, started, found the encoder beside itself (LAME 3.100), reinstalled over
+  the top and uninstalled on this computer; the program's folder, shortcuts and Settings entry went, the saved
+  settings stayed. Not yet: a clean computer, a standard account, Windows 10, a version update, signing. Details:
+  `docs/phase-08-evidence.md`.
+- Nothing has been pushed; there is no remote. Two local test tags, `v0.0.1-test.1` (`ba2f628`) and `v0.0.1-test.2`
+  (`492c385`), never pushed; no release has been tagged or signed.
 
 ## Next steps, in order
 
@@ -58,13 +73,22 @@ fresh session can resume. Detail for each phase is in `docs/phase-NN-evidence.md
    two-chapter package; ACX's own upload checks).
 4. **Tick 7.01 to 7.10 in `ROADMAP.md`** once the full run passes and the owner has looked at the panel (the gate
    itself stays open until the owner's checks).
-5. **Then phase 08** (Windows pilot and release): the NSIS installer with the encoder beside the program, clean
-   installs, long books, recovery on the packaged program, the accessibility pass, signing (commit and tag first).
+5. **Phase 08** (Windows pilot and release), started 2026-12-04: ~~the NSIS installer with the encoder beside the
+   program~~ (built and tried on this computer); then clean installs, a version update, long books (8.02, measured on
+   the release program), recovery on the packaged program (8.03), the accessibility pass (8.05), signing (commit and
+   tag first).
+6. **The owner tries the 2026-12-03 features** in the real program on their book (pacing, the steps panel, the
+   credits), and installs the program by hand with the keyboard and NVDA (`TESTING-TODO.md`, phase 08).
 
-**Next unblocked task for code:** none is left in phase 07; everything there waits on the owner. Phase 08 can start
-with the NSIS installer (it needs no hardware), but the build order says a phase starts after the previous gate, so
-ask the owner first. Before any test run, the owner's PATH needs shortening (see above), or use the short PATH for
-the process.
+**Last verified task (2026-12-04):** 8.06 in part, the installer, at `492c385`; the full run passed before that commit
+(`RUN TESTS.bat` from PowerShell with the short PATH: engine 107 unit tests and every integration file, page tests,
+type check, window Rust all 0).
+
+**Next unblocked task for code:** 8.02 on generated audio: time opening, scrubbing, rendering and re-exporting an
+eight-hour book in the release program (`narrate-project demo-book` made longer), watching memory and disk. Then the
+recovery scenarios of 8.03 that need no microphone (a crash during save and during export, a copied project, a full
+disk). Ask the owner before anything that opens the booth. Builds and test runs need the short PATH for the process
+(see above).
 
 ## Open gates (need the owner, not code)
 

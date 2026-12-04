@@ -123,3 +123,12 @@ ears.
       raise the profile's version).
 - [ ] **The phase 07 gate**: a two-chapter package with separate credits and a retail sample; a proof-listener
       approves it; one chapter replaced without disturbing the rest; the package through ACX's own upload checks.
+
+## Phase 08 (the installer)
+
+- [ ] **Install it yourself, by hand.** Run `app\src-tauri\target\release\bundle\nsis\OpenStage Narrate_0.0.1_x64-setup.exe`
+      (or build it with `tools\build-installer.ps1`). Go through every page with the keyboard and NVDA, then open
+      Narrate from the Start menu and open your book. Windows may warn that the program is unsigned.
+- [ ] **A clean computer** (Windows Sandbox will do), a standard account, offline: `docs/clean-install-test.md`.
+- [ ] **Windows 10**, if one is available: does the installer bring WebView2 when it is missing?
+- [ ] **Signing**: decide whether to buy a code-signing certificate, and which kind, before a public release.
