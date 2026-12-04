@@ -16,6 +16,10 @@ narrate-project: OpenStage Narrate book projects
                                             trying mastering and delivery: credits, two chapters and a sample
   narrate-project demo-book FOLDER --long   The same with Chapter Two over two hours (one ten-minute take used
                                             12 times), for splitting a long section and cancelling a package
+  narrate-project demo-book FOLDER --hours N
+                                            A long book (checklist 8.02): credits, 2N chapters of 30 minutes, each
+                                            its own take on disk, and a manuscript of about 300 pages. Generated
+                                            audio, written as it is made; about 0.5 GB of takes for each hour
 
 Manuscripts: plain text (.txt), Markdown (.md), Word (.docx) or EPUB (.epub). They are only read.
 ";
@@ -30,6 +34,10 @@ fn main() {
         Some("lock") if args.len() == 2 => lock(&args[1]),
         Some("demo-book") if args.len() == 2 => demo_book(&args[1], false),
         Some("demo-book") if args.len() == 3 && args[2] == "--long" => demo_book(&args[1], true),
+        Some("demo-book") if args.len() == 4 && args[2] == "--hours" => match args[3].parse::<u32>() {
+            Ok(h) if (1..=24).contains(&h) => long_book(&args[1], h),
+            _ => Err("--hours takes a whole number from 1 to 24".into()),
+        },
         _ => {
             print!("{HELP}");
             Ok(())
@@ -195,12 +203,25 @@ fn demo_book(folder: &str, long: bool) -> Result<(), String> {
 }
 
 fn demo_reading(rate: u32, phrases: usize, seed: u32) -> Vec<f32> {
+    let mut x = Vec::new();
+    demo_reading_into(rate, phrases, seed, |chunk| {
+        x.extend_from_slice(chunk);
+        Ok(())
+    })
+    .expect("collecting in memory cannot fail");
+    x
+}
+
+/// The generated reading, handed over a phrase at a time (a second of room tone first, three at the end), so a long
+/// take can be written as it is made.
+fn demo_reading_into(rate: u32, phrases: usize, seed: u32, mut out: impl FnMut(&[f32]) -> Result<(), String>) -> Result<u64, String> {
     let mut s = seed.wrapping_mul(2654435761) | 1;
     let mut noise = move || {
         s = s.wrapping_mul(1664525).wrapping_add(1013904223);
         ((s >> 8) as f32 / (1u32 << 24) as f32 * 2.0 - 1.0) * 0.0001
     };
     let r = rate as usize;
+    let mut frames = 0u64;
     let mut x: Vec<f32> = (0..r).map(|_| noise()).collect();
     for k in 0..phrases {
         for i in 0..2 * r {
@@ -212,6 +233,126 @@ fn demo_reading(rate: u32, phrases: usize, seed: u32) -> Vec<f32> {
         }
         let pause = if k + 1 == phrases { 3 * r } else { 6 * r / 10 };
         x.extend((0..pause).map(|_| noise()));
+        out(&x)?;
+        frames += x.len() as u64;
+        x.clear();
     }
-    x
+    if phrases == 0 {
+        out(&x)?;
+        frames += x.len() as u64;
+    }
+    Ok(frames)
+}
+
+/// A long book for checklist 8.02: opening and closing credits, `2 × hours` chapters of 30 minutes (each its own take,
+/// so the takes on disk are as long as the book), a retail sample, and a manuscript of about 300 pages (about 4,700
+/// words a chapter at 16 chapters). Generated audio and generated text; nobody is recorded.
+fn long_book(folder: &str, hours: u32) -> Result<(), String> {
+    use narrate_core::project::model::*;
+    use narrate_core::project::takes::{self, NewTake};
+    use narrate_core::record::Finished;
+    use narrate_core::wav::{SafeWavWriter, WavFormat};
+    const RATE: u32 = 48000;
+    const TITLE: &str = "The Long Ledger";
+    let started = std::time::Instant::now();
+    let chapters = 2 * hours as usize;
+    let mut p = Project::create(&PathBuf::from(folder), TITLE)?;
+    p.apply(Op::SetDetails { title: TITLE.into(), author: "A. Writer".into(), narrator: "N. Reader".into() })?;
+    p.save()?;
+    // The manuscript: 75,000 words over the chapters, in passages of about 50 words.
+    let words_per_chapter = 75_000 / chapters;
+    let mut text = format!("# Opening Credits\n\n{TITLE}. Written by A. Writer. Narrated by N. Reader.\n\n");
+    let mut g = Words::new(7);
+    for c in 1..=chapters {
+        text.push_str(&format!("# Chapter {c}\n\n"));
+        let mut written = 0;
+        while written < words_per_chapter {
+            let (passage, n) = g.passage(50);
+            text.push_str(&passage);
+            text.push_str("\n\n");
+            written += n;
+        }
+    }
+    text.push_str(&format!("# Closing Credits\n\nThis has been {TITLE}. The end.\n\n# Retail Sample\n\nThe lamps along the harbour were lit one by one.\n"));
+    let manuscript = std::env::temp_dir().join(format!("narrate-long-{}.md", std::process::id()));
+    std::fs::write(&manuscript, &text).map_err(|e| e.to_string())?;
+    let pv = import::preview(&manuscript)?;
+    let imported = import::commit(&mut p, &manuscript, &pv);
+    let _ = std::fs::remove_file(&manuscript);
+    let rev = imported?.revision;
+    p.apply(Op::LockRevision { revision: rev })?;
+    p.save()?;
+    // A phrase and its pause last 2.6 s: 692 of them make a 30-minute chapter.
+    let mut plan: Vec<(String, SectionRole, usize)> = vec![("Opening Credits".into(), SectionRole::OpeningCredits, 2)];
+    plan.extend((1..=chapters).map(|c| (format!("Chapter {c}"), SectionRole::Chapter, 692)));
+    plan.push(("Closing Credits".into(), SectionRole::ClosingCredits, 2));
+    plan.push(("Retail Sample".into(), SectionRole::RetailSample, 3));
+    let device = DeviceInfo { host: "generated".into(), name: "Generated audio (long book)".into(), device_rate: RATE, device_channels: 1, sample_format: "F32".into(), channel: 0 };
+    let mut total = 0u64;
+    for (n, (heading, role, phrases)) in plan.iter().enumerate() {
+        let id = p.manifest.sections.iter().find(|s| &s.spoken_heading == heading).map(|s| s.id.clone()).ok_or_else(|| format!("the manuscript has no section {heading}"))?;
+        p.apply(Op::SetRole { section: id.clone(), role: *role })?;
+        let (take, path) = takes::begin(&mut p, NewTake { kind: TakeKind::Reading, section: Some(&id), device: device.clone(), sample_rate: RATE, bits: 24 })?;
+        let mut w = SafeWavWriter::create(&path, WavFormat::pcm(RATE, 1, 24)).map_err(|e| e.to_string())?;
+        let frames = demo_reading_into(RATE, *phrases, n as u32 + 1, |chunk| w.write(chunk).map_err(|e| e.to_string()))?;
+        w.finish().map_err(|e| e.to_string())?;
+        takes::finish(&mut p, &take, &Finished { frames, interrupted: None, overruns_at: vec![], overrun_frames: 0 })?;
+        p.apply(Op::CreateTimeline { section: id, takes: vec![take] })?;
+        p.save()?;
+        total += frames;
+        println!("  {heading}: {:.1} minutes", frames as f64 / RATE as f64 / 60.0);
+    }
+    println!(
+        "Made the long book in {} ({} sections, {:.2} hours of generated audio, {} passages) in {:.0} s.",
+        p.root().display(),
+        plan.len(),
+        total as f64 / RATE as f64 / 3600.0,
+        p.manifest.sections.iter().map(|s| s.blocks.len()).sum::<usize>(),
+        started.elapsed().as_secs_f64()
+    );
+    Ok(())
+}
+
+/// Plain generated prose for the long book's manuscript: sentences of common words, the same for the same seed.
+struct Words(u32);
+
+impl Words {
+    const LIST: [&'static str; 48] = [
+        "the", "lamp", "harbour", "ledger", "was", "and", "of", "a", "light", "by", "morning", "tide", "she", "he",
+        "turned", "slowly", "along", "quiet", "street", "counter", "house", "wind", "over", "water", "they", "found",
+        "old", "letter", "under", "door", "night", "kept", "every", "name", "small", "boat", "into", "rain", "glass",
+        "before", "page", "his", "her", "long", "road", "said", "nothing", "again",
+    ];
+
+    fn new(seed: u32) -> Self {
+        Words(seed | 1)
+    }
+
+    fn next(&mut self, n: usize) -> usize {
+        self.0 = self.0.wrapping_mul(1664525).wrapping_add(1013904223);
+        (self.0 >> 8) as usize % n
+    }
+
+    /// About `target` words in sentences of 6 to 17 words; the text and its word count.
+    fn passage(&mut self, target: usize) -> (String, usize) {
+        let mut out = String::new();
+        let mut count = 0;
+        while count < target {
+            let len = 6 + self.next(12);
+            for i in 0..len {
+                let w = Self::LIST[self.next(Self::LIST.len())];
+                if i == 0 {
+                    let mut c = w.chars();
+                    out.extend(c.next().map(|f| f.to_ascii_uppercase()));
+                    out.push_str(c.as_str());
+                } else {
+                    out.push(' ');
+                    out.push_str(w);
+                }
+            }
+            out.push_str(". ");
+            count += len;
+        }
+        (out.trim_end().to_string(), count)
+    }
 }

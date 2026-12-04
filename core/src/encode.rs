@@ -121,6 +121,10 @@ impl Drop for Session<'_> {
 
 impl<'a> Session<'a> {
     fn new(lame: &'a Lame, s: &Mp3Settings) -> Result<Self, String> {
+        // Sessions start one at a time: LAME fills shared tables the first time it starts, and several files are
+        // encoded at once (crate::par). Once started, each session has state of its own.
+        static STARTING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _one = STARTING.lock().unwrap_or_else(|e| e.into_inner());
         // SAFETY: LAME's documented call sequence: init, set parameters, init_params.
         unsafe {
             let gfp = (lame.init)();

@@ -11,6 +11,7 @@ pub mod intake;
 pub mod mastering;
 pub mod measure;
 pub mod mp3;
+pub mod par;
 pub mod pdf;
 pub mod profile;
 pub mod project;

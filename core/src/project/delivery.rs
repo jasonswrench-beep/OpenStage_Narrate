@@ -257,13 +257,13 @@ pub fn read_manifest(folder: &Path) -> Result<DeliveryManifest, String> {
 
 /// Encodes, checks and (if nothing fails) promotes the package (checklist 7.08). `progress` is told the file's index
 /// and the frames done and in all, and returns false to cancel; staging is then kept for a retry.
-pub fn deliver(p: &Project, profile: &Profile, lame: &Lame, settings: &Mp3Settings, progress: impl FnMut(usize, u64, u64) -> bool) -> Result<Outcome, String> {
+pub fn deliver(p: &Project, profile: &Profile, lame: &Lame, settings: &Mp3Settings, progress: impl FnMut(usize, u64, u64) -> bool + Send) -> Result<Outcome, String> {
     deliver_from(p.root(), &p.manifest, profile, lame, settings, progress)
 }
 
 /// As `deliver`, from the project's folder and a copy of its manifest, so it can run on a thread of its own while the
 /// project stays open. It writes only under `exports/`; the manifest is never changed.
-pub fn deliver_from(root: &Path, m: &Manifest, profile: &Profile, lame: &Lame, settings: &Mp3Settings, mut progress: impl FnMut(usize, u64, u64) -> bool) -> Result<Outcome, String> {
+pub fn deliver_from(root: &Path, m: &Manifest, profile: &Profile, lame: &Lame, settings: &Mp3Settings, mut progress: impl FnMut(usize, u64, u64) -> bool + Send) -> Result<Outcome, String> {
     let list = assets::build(m, profile)?;
     if !list.problems.is_empty() {
         return Err(format!("the package cannot be made yet: {}", list.problems.join("; ")));
@@ -276,8 +276,12 @@ pub fn deliver_from(root: &Path, m: &Manifest, profile: &Profile, lame: &Lame, s
     // What an interrupted run finished: file name → (job fingerprint, checksum). Anything else in staging goes.
     let mut done: Vec<(String, String, String)> = std::fs::read_to_string(staging.join(DONE)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
     let previous = latest(root).and_then(|f| read_manifest(&f).ok().map(|x| (f, x)));
-    let mut files = Vec::new();
+    const CANCELLED: &str = "cancelled; the files finished so far are kept for the next try";
     let total: u64 = jobs.iter().map(|j| j.to - j.from).sum();
+    // First, one at a time: what each file is made from, and the files that need no encoding (finished by an
+    // interrupted run, or unchanged since the last delivery and copied from it).
+    let mut plan = Vec::with_capacity(jobs.len());
+    let mut to_encode = Vec::new();
     let mut before = 0u64;
     for (i, j) in jobs.iter().enumerate() {
         let master = m.masters.iter().find(|x| x.file == j.master).ok_or("a master is missing from the project")?;
@@ -293,22 +297,68 @@ pub fn deliver_from(root: &Path, m: &Manifest, profile: &Profile, lame: &Lame, s
                 Some((src, sha, folder)) if file_sha(&src).as_deref() == Some(&sha) => {
                     std::fs::copy(&src, &target).map_err(|e| format!("could not copy {}: {e}", src.display()))?;
                     copied_from = folder.file_name().map(|n| n.to_string_lossy().into_owned());
+                    let sha = file_sha(&target).ok_or("a file just copied cannot be read")?;
+                    done.push((j.file_name.clone(), fp.clone(), sha));
+                    write_atomic(&staging.join(DONE), serde_json::to_string(&done).map_err(|e| e.to_string())?.as_bytes())?;
                 }
-                _ => {
-                    let e = encode::encode_wav(lame, settings, &root.join(&j.master), j.from, j.to, &target, |d, _| progress(i, before + d, total))?;
-                    if !e.problems.is_empty() {
-                        return Err(format!("{} did not come out as asked: {}", j.file_name, e.problems.join("; ")));
-                    }
-                }
+                _ => to_encode.push(i),
             }
-            let sha = file_sha(&target).ok_or("a file just made cannot be read")?;
-            done.push((j.file_name.clone(), fp.clone(), sha));
-            write_atomic(&staging.join(DONE), serde_json::to_string(&done).map_err(|e| e.to_string())?.as_bytes())?;
         }
-        before += j.to - j.from;
-        if !progress(i, before, total) {
-            return Err("cancelled; the files finished so far are kept for the next try".into());
+        if kept || copied_from.is_some() {
+            before += j.to - j.from;
+            if !progress(i, before, total) {
+                return Err(CANCELLED.into());
+            }
         }
+        plan.push((master, fp, target, copied_from));
+    }
+    // Then the files to encode, several at once (crate::par). Progress is the frames done across all of them; a
+    // cancel stops every file being made, and the files finished before it are recorded for the next try.
+    struct Shared<'a, F> {
+        progress: F,
+        each: Vec<u64>,
+        done: &'a mut Vec<(String, String, String)>,
+    }
+    let shared = std::sync::Mutex::new(Shared { progress, each: vec![0; jobs.len()], done: &mut done });
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let results = crate::par::map(&to_encode, crate::par::threads(), |_, &i| -> Result<(), String> {
+        use std::sync::atomic::Ordering::Relaxed;
+        if cancel.load(Relaxed) {
+            return Err(CANCELLED.into());
+        }
+        let (j, (_, fp, target, _)) = (&jobs[i], &plan[i]);
+        let tell = |d: u64| {
+            let mut s = shared.lock().unwrap();
+            s.each[i] = d;
+            let now = before + s.each.iter().sum::<u64>();
+            if !(s.progress)(i, now, total) {
+                cancel.store(true, Relaxed);
+            }
+            !cancel.load(Relaxed)
+        };
+        let e = encode::encode_wav(lame, settings, &root.join(&j.master), j.from, j.to, target, |d, _| tell(d))?;
+        if !e.problems.is_empty() {
+            return Err(format!("{} did not come out as asked: {}", j.file_name, e.problems.join("; ")));
+        }
+        let sha = file_sha(target).ok_or("a file just made cannot be read")?;
+        let mut s = shared.lock().unwrap();
+        s.done.push((j.file_name.clone(), fp.clone(), sha));
+        write_atomic(&staging.join(DONE), serde_json::to_string(&*s.done).map_err(|e| e.to_string())?.as_bytes())?;
+        drop(s);
+        if !tell(j.to - j.from) {
+            return Err(CANCELLED.into());
+        }
+        Ok(())
+    });
+    if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+        return Err(CANCELLED.into());
+    }
+    if let Some(e) = results.into_iter().find_map(|r| r.err()) {
+        return Err(e);
+    }
+    let mut files = Vec::new();
+    for (j, (master, fp, target, copied_from)) in jobs.iter().zip(plan) {
+        let target = &target;
         let sec = m.section(&j.section).ok_or("a section is missing")?;
         let part = list.listening.iter().chain(&list.samples).find(|a| a.section == j.section).and_then(|a| a.parts.iter().find(|x| format!("{}.mp3", x.file_name) == j.file_name));
         let bytes = std::fs::metadata(&target).map(|x| x.len()).unwrap_or(0);

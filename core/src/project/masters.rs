@@ -163,14 +163,55 @@ fn file_sha256(path: &Path) -> Result<String, String> {
 /// Renders a section's edit, as it is now, through the preset chosen for it (none: unprocessed) to a new master and
 /// records it (saved at once). Returns the master's id.
 pub fn render(p: &mut Project, section: &str) -> Result<String, String> {
-    let m = &p.manifest;
+    let op = make(p.root(), &p.manifest, section)?;
+    p.apply(op)?;
+    p.save()?;
+    Ok(p.manifest.masters.last().map(|x| x.id.clone()).unwrap_or_default())
+}
+
+/// Masters several sections, several at once (crate::par): each master's file is made and read back on a thread of
+/// its own, then they are recorded in the sections' order and the project saved once. `done` is told how many are
+/// finished and how many in all. If any fails, the ones that came out whole are still recorded and the first error is
+/// returned.
+pub fn render_all(p: &mut Project, sections: &[String], done: impl Fn(usize, usize) + Sync) -> Result<Vec<String>, String> {
+    let mut sections = sections.to_vec();
+    let mut seen = std::collections::HashSet::new();
+    sections.retain(|s| seen.insert(s.clone()));
+    let sections = &sections[..];
+    let finished = std::sync::atomic::AtomicUsize::new(0);
+    let made = {
+        let (root, m) = (p.root().to_path_buf(), &p.manifest);
+        crate::par::map(sections, crate::par::threads(), |_, s| {
+            let r = make(&root, m, s);
+            done(finished.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1, sections.len());
+            r
+        })
+    };
+    let mut ids = Vec::new();
+    let mut first_error = None;
+    for r in made {
+        match r {
+            Ok(op) => {
+                p.apply(op)?;
+                ids.push(p.manifest.masters.last().map(|x| x.id.clone()).unwrap_or_default());
+            }
+            Err(e) => first_error = first_error.or(Some(e)),
+        }
+    }
+    p.save()?;
+    first_error.map_or(Ok(ids), Err)
+}
+
+/// Makes a section's master file, reads it back and measures it; the operation that records it. Reads the project
+/// only, so several sections can be mastered at once.
+fn make(root: &Path, m: &Manifest, section: &str) -> Result<Op, String> {
     let preset = m.preset_for(section).cloned();
     let sec = m.section(section).ok_or_else(|| format!("there is no section {section}"))?.clone();
     let tl = m.timeline(section).ok_or_else(|| format!("{} has no edit to master yet", sec.spoken_heading))?;
     if tl.segments.is_empty() {
         return Err(format!("{} has no audio to master", sec.spoken_heading));
     }
-    let root = p.root().to_path_buf();
+    let root = root.to_path_buf();
     let file = free_name(&root, m, &sec, tl.revision);
     std::fs::create_dir_all(root.join("masters")).map_err(|e| format!("could not make the masters folder: {e}"))?;
     let path = root.join(&file);
@@ -183,7 +224,7 @@ pub fn render(p: &mut Project, section: &str) -> Result<String, String> {
     if frames != expected || back != expected || channels != 1 || rate != tl.sample_rate {
         return Err(format!("the master {file} did not come out whole ({back} of {expected} frames)"));
     }
-    let op = Op::AddMaster {
+    Ok(Op::AddMaster {
         section: section.into(),
         file,
         edit_revision: tl.revision,
@@ -195,8 +236,5 @@ pub fn render(p: &mut Project, section: &str) -> Result<String, String> {
         frames,
         sha256: file_sha256(&path)?,
         at: crate::report::utc_now(),
-    };
-    p.apply(op)?;
-    p.save()?;
-    Ok(p.manifest.masters.last().map(|x| x.id.clone()).unwrap_or_default())
+    })
 }

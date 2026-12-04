@@ -189,10 +189,10 @@ pub async fn deliver_master(section: Option<String>, app: AppHandle, book: State
         Some(s) => vec![s],
         None => p.manifest.sections.iter().filter(|s| p.manifest.timeline(&s.id).is_some() && !matches!(masters::state(&p.manifest, &s.id), MasterState::Current(_))).map(|s| s.id.clone()).collect(),
     };
-    for (i, s) in todo.iter().enumerate() {
-        let _ = app.emit("deliver-mastering", (i, todo.len()));
-        masters::render(p, s)?;
-    }
+    // Several sections are mastered at once; the page is told as each one finishes.
+    masters::render_all(p, &todo, |done, all| {
+        let _ = app.emit("deliver-mastering", (done, all));
+    })?;
     let _ = app.emit("book-changed", ());
     view(p, false)
 }

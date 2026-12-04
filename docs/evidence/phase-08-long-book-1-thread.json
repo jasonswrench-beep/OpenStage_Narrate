@@ -1,0 +1,185 @@
+{
+  "project": "D:\\Claude\\narrate-long-book-8h",
+  "when": "2026-12-04T15:14:22.088Z",
+  "steps": [
+    {
+      "name": "open the book from the recent list",
+      "seconds": 0.111,
+      "program_memory": 33718272,
+      "page_heap": 1742676,
+      "detail": "19 sections"
+    },
+    {
+      "name": "show Chapter 8 in the reader",
+      "seconds": 0.034,
+      "program_memory": 34013184,
+      "page_heap": 2874196,
+      "detail": "86 passages"
+    },
+    {
+      "name": "show Chapter 16 in the reader",
+      "seconds": 0.029,
+      "program_memory": 34004992,
+      "page_heap": 2974176,
+      "detail": "85 passages"
+    },
+    {
+      "name": "show Chapter 1 in the reader",
+      "seconds": 0.046,
+      "program_memory": 34000896,
+      "page_heap": 1756276,
+      "detail": "86 passages"
+    },
+    {
+      "name": "scroll the reader to the end of the chapter and back",
+      "seconds": 0.02,
+      "program_memory": 34000896,
+      "page_heap": 2369132,
+      "detail": ""
+    },
+    {
+      "name": "open the editor on Chapter 8",
+      "seconds": 0.133,
+      "program_memory": 34213888,
+      "page_heap": 1816284,
+      "detail": ""
+    },
+    {
+      "name": "the editor's view of Chapter 8 (edit_view)",
+      "seconds": 0.006,
+      "program_memory": 34258944,
+      "page_heap": 2521668,
+      "detail": "30.0 minutes"
+    },
+    {
+      "name": "Chapter 8's whole waveform, 1,600 columns",
+      "seconds": 0.01,
+      "program_memory": 34476032,
+      "page_heap": 2676280,
+      "detail": ""
+    },
+    {
+      "name": "the same again (cached)",
+      "seconds": 0.011,
+      "program_memory": 34471936,
+      "page_heap": 2792884,
+      "detail": ""
+    },
+    {
+      "name": "scrubbing: 10-second windows at 20 places, 1,600 columns each",
+      "seconds": 0.306,
+      "program_memory": 34549760,
+      "page_heap": 5461520,
+      "detail": "slowest 48 ms, median 13 ms"
+    },
+    {
+      "name": "open the delivery panel",
+      "seconds": 0.13,
+      "program_memory": 34738176,
+      "page_heap": 2094664,
+      "detail": ""
+    },
+    {
+      "name": "suggest and use the level for all 19 sections",
+      "seconds": 118.32,
+      "program_memory": 35090432,
+      "page_heap": 3351164,
+      "detail": "19 of 19 used; slowest 10.5 s"
+    },
+    {
+      "name": "master every section",
+      "seconds": 134.372,
+      "program_memory": 35389440,
+      "page_heap": 3506532,
+      "detail": ""
+    },
+    {
+      "name": "make the package (encode and check every MP3)",
+      "seconds": 467.946,
+      "program_memory": 36982784,
+      "page_heap": 11623840,
+      "detail": "Ready to upload. In D:\\Claude\\narrate-long-book-8h\\exports\\delivery\\001 2026-12-04T15-10-44Z."
+    },
+    {
+      "name": "change Chapter 8 (1 dB down for a second)",
+      "seconds": 0.122,
+      "program_memory": 36528128,
+      "page_heap": 12688744,
+      "detail": ""
+    },
+    {
+      "name": "master the changed chapter again",
+      "seconds": 7.954,
+      "program_memory": 37060608,
+      "page_heap": 9504564,
+      "detail": ""
+    },
+    {
+      "name": "make the package again",
+      "seconds": 165.823,
+      "program_memory": 36868096,
+      "page_heap": 4586912,
+      "detail": "Ready to upload. In D:\\Claude\\narrate-long-book-8h\\exports\\delivery\\002 2026-12-04T15-13-42Z.; made again: 09 Chapter 8.mp3; unchanged: 18"
+    },
+    {
+      "name": "close the book",
+      "seconds": 33.593,
+      "program_memory": 36999168,
+      "page_heap": 4944000,
+      "detail": ""
+    },
+    {
+      "name": "open it again",
+      "seconds": 0.063,
+      "program_memory": 36999168,
+      "page_heap": 4946704,
+      "detail": ""
+    }
+  ],
+  "memory": {
+    "highest_sampled": 105246720,
+    "windows_peak": 106102784
+  },
+  "disk": {
+    "before": {
+      "edits": 0,
+      "exports": 0,
+      "manuscript": 962790,
+      "masters": 0,
+      "references": 0,
+      "reports": 0,
+      "roomtone": 0,
+      "takes": 4157280836
+    },
+    "after_mastering": {
+      "edits": 1351984,
+      "exports": 0,
+      "manuscript": 962790,
+      "masters": 4157280836,
+      "references": 0,
+      "reports": 0,
+      "roomtone": 0,
+      "takes": 4157280836
+    },
+    "after_package": {
+      "edits": 1351984,
+      "exports": 693047495,
+      "manuscript": 962790,
+      "masters": 4157280836,
+      "references": 0,
+      "reports": 0,
+      "roomtone": 0,
+      "takes": 4157280836
+    },
+    "at_end": {
+      "edits": 1351984,
+      "exports": 1386096541,
+      "manuscript": 962790,
+      "masters": 4416855280,
+      "references": 0,
+      "reports": 0,
+      "roomtone": 0,
+      "takes": 4157280836
+    }
+  }
+}

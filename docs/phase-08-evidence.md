@@ -1,7 +1,8 @@
 # Phase 08 evidence: Windows pilot and release
 
 Phase 08 was started on 2026-12-04 at the owner's request, before the phase 07 gate closed (the gate still waits on
-the owner's listening and a proof-listener). The first piece is the installer (part of 8.06).
+the owner's listening and a proof-listener). The first pieces: the installer (part of 8.06), and timing a long book
+in the release program, which led to mastering, encoding and checking running several at once (part of 8.02).
 
 ## 8.06 (part): the Windows installer
 
@@ -50,3 +51,76 @@ same as a standard account.
 - Signing: needs a certificate and the owner's decision; only from a release tag.
 
 The two test tags are local and were never pushed. A real release takes a new version and its own tag.
+
+## 8.02 (part): a long book, timed in the release program
+
+**State: an eight-hour book of generated audio timed in the release program; verified in a test that files made
+several at once match files made alone. Not yet: a real eight-hour recording, sustained capture, a 300-page real
+manuscript, finishing with little free disk, a typical narrator's computer.**
+
+### The book and how it was timed (2026-12-04)
+
+- `narrate-project demo-book FOLDER --hours 8`: opening and closing credits, 16 chapters of 30 minutes (each its own
+  take on disk, 48 kHz 24-bit mono), a retail sample, and a manuscript of about 75,000 words (about 300 pages, about
+  86 passages a chapter). 8.02 hours, 3.87 GB of takes; made in 50 to 106 s. Generated audio and text; nobody is
+  recorded.
+- It was kept on drive D: (`D:\Claude\narrate-long-book-8h`), because C: had 38 GB free.
+- `tools/dev/time-long-book.mjs` drives the release program (`openstage-narrate.exe`, no development commands) over
+  WebView2's DevTools port: the book is opened from the recent list, so it was put first in that list for the runs
+  and the owner's list restored afterwards. The program ran with a fresh WebView2 data folder (the page could not
+  remember an open booth; no input device was listed), on the second screen. Nothing was played.
+- Computer: Intel Core i9-13900K (24 cores, 32 threads), Windows 11 Home 26200, the book on drive D: (an 18 TB drive; its type was not checked). A
+  narrator's laptop has far fewer cores: the 4-thread run stands in for one, but was still on this processor.
+
+### What it found
+
+Everything a narrator does while reading and editing is quick on an eight-hour book, and the program's memory stays
+small. The slow steps were mastering and making the package, which ran one section and one file at a time. They now
+run several at once (`core/src/par.rs`: one thread fewer than the cores, at most 8; `NARRATE_THREADS` sets it).
+
+| Step (eight-hour book) | One at a time | 4 threads | 8 threads |
+|---|---|---|---|
+| Open the book from the recent list | 0.11 s | | 0.12 s |
+| Show a chapter in the reader (about 86 passages) | 0.03 to 0.05 s | | 0.02 to 0.04 s |
+| Open the editor on a 30-minute chapter | 0.13 s | | 0.12 s |
+| Its whole waveform (1,600 columns), then from the cache | 0.01 s, 0.01 s | | 0.01 s, 0.01 s |
+| Scrubbing: 10-second windows at 20 places | median 13 ms, slowest 48 ms | | median 8 ms, slowest 51 ms |
+| Open the delivery panel | 0.13 s | | 0.14 s |
+| Suggest and use the level, all 19 sections (one at a time by design) | 118 s | 95 s | 94 s |
+| **Master every section** | **134 s** | **52 s** | **44 s** |
+| **Make the package (encode and check 19 MP3s)** | **468 s** | **139 s** | **83 s** |
+| Change one chapter and master it again | 8 s | 8 s | 8 s |
+| **Make the package again (one file re-encoded, 18 reused)** | **166 s** | **68 s** | **51 s** |
+| Close the book; open it again | not measured (see below) | | 0.11 s; 0.11 s |
+| The program's peak memory (Windows' own figure) | 101 MB | 227 MB | 393 MB |
+
+- The level suggestions read each chapter once; the differences between runs come from Windows' file cache (each
+  run's book had just been written).
+- Making the package again is now mostly the one changed chapter's encoding, which a single thread still does alone,
+  and the check of all 19 files, which now runs several at once.
+- On disk: takes 3.97 GB, masters 3.97 GB (4.21 GB after the changed chapter's second master), each delivery 0.66 GB
+  (every delivery holds every file, so the second added another 0.66 GB): 9.5 GB in all, the same in every run.
+- The one-at-a-time run's "close the book" (33.6 s) and "open it again" were not real: the script closed the book
+  behind the page, which never redrew, so it waited out its 30 s and then found the old page. The script now uses
+  the page's **Close project** button.
+- The window stayed responsive to the script throughout, but mastering holds the book while it runs (as before): the
+  page cannot change the book until it finishes.
+
+The raw timings: `docs/evidence/phase-08-long-book-1-thread.json`, `-4-threads.json`, `-8-threads.json`.
+
+### The change, and how it was checked
+
+- **Mastering** (`masters::render_all`): each section's master is made and read back on a thread of its own, then
+  they are recorded in the outline's order and the project saved once. A failure still records the masters that came
+  out whole. A crash during mastering now loses the record of that run's masters (their files stay and are made
+  again next time); before, each was recorded as it finished.
+- **Encoding** (`delivery::deliver_from`): kept and unchanged files are decided first, one at a time; the rest are
+  encoded several at once. Progress is the frames done across all of them; a cancel stops every file being made and
+  keeps every file finished before it. LAME sessions start one at a time (it fills shared tables the first time).
+- **The check** (`check::check`): each file is measured on a thread of its own; the report keeps the files' order.
+- **The page**: progress from several files no longer redraws the panel each time; "Mastered N of M" as each
+  finishes.
+- **Tests**: `par.rs` (results in the jobs' order even when later jobs finish first); `core/tests/delivery.rs`
+  `files_encoded_at_once_are_the_same_as_files_encoded_alone` (every MP3 of a package made at once is byte for byte
+  the file made alone); the cancel test now cancels after two files are finished, whichever they are, and checks
+  that only finished files are left and the retry keeps them unchanged. `RUN TESTS.bat` passed.

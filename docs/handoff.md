@@ -55,6 +55,15 @@ fresh session can resume. Detail for each phase is in `docs/phase-NN-evidence.md
   the top and uninstalled on this computer; the program's folder, shortcuts and Settings entry went, the saved
   settings stayed. Not yet: a clean computer, a standard account, Windows 10, a version update, signing. Details:
   `docs/phase-08-evidence.md`.
+- **8.02 started (2026-12-04): a long book timed in the release program.** `narrate-project demo-book FOLDER --hours
+  8` makes an eight-hour book of generated audio (16 chapters of 30 minutes, 3.9 GB of takes) with a 300-page
+  manuscript; `tools/dev/time-long-book.mjs` times the release program on it through the recent list (put first for
+  the run, then restored), with a fresh WebView2 data folder and the window on the second screen. Reading, the editor,
+  scrubbing and the panels all take well under a second. Mastering, encoding and checking ran one at a time; at the
+  owner's request they now run several at once (`core/src/par.rs`, at most 8 threads, `NARRATE_THREADS` overrides):
+  mastering 134 → 44 s, the package 468 → 83 s, the package after one changed chapter 166 → 51 s, peak memory 101 →
+  393 MB (4 threads: 52 s, 139 s, 68 s, 227 MB). Details and the change's tests: `docs/phase-08-evidence.md`. The
+  test book is on D: (`D:\Claude\narrate-long-book-8h`, 9.5 GB, remade in about a minute); delete it when done.
 - Nothing has been pushed; there is no remote. Two local test tags, `v0.0.1-test.1` (`ba2f628`) and `v0.0.1-test.2`
   (`492c385`), never pushed; no release has been tagged or signed.
 
@@ -74,21 +83,23 @@ fresh session can resume. Detail for each phase is in `docs/phase-NN-evidence.md
 4. **Tick 7.01 to 7.10 in `ROADMAP.md`** once the full run passes and the owner has looked at the panel (the gate
    itself stays open until the owner's checks).
 5. **Phase 08** (Windows pilot and release), started 2026-12-04: ~~the NSIS installer with the encoder beside the
-   program~~ (built and tried on this computer); then clean installs, a version update, long books (8.02, measured on
-   the release program), recovery on the packaged program (8.03), the accessibility pass (8.05), signing (commit and
+   program~~ (built and tried on this computer); ~~an eight-hour book timed in the release program~~ (and made faster);
+   then clean installs, a version update, long real recordings and low free space (8.02), recovery on the packaged program (8.03), the accessibility pass (8.05), signing (commit and
    tag first).
 6. **The owner tries the 2026-12-03 features** in the real program on their book (pacing, the steps panel, the
    credits), and installs the program by hand with the keyboard and NVDA (`TESTING-TODO.md`, phase 08).
 
-**Last verified task (2026-12-04):** 8.06 in part, the installer, at `492c385`; the full run passed before that commit
-(`RUN TESTS.bat` from PowerShell with the short PATH: engine 107 unit tests and every integration file, page tests,
-type check, window Rust all 0).
+**Last verified task (2026-12-04):** 8.02 in part, the long book timed and mastering, encoding and checking made
+parallel; the full run passed before that commit (`RUN TESTS.bat` from PowerShell with the short PATH: engine 110 unit
+tests and every integration file, page tests, type check, window Rust all 0). Before it, 8.06 in part, the
+installer, at `492c385`.
 
-**Next unblocked task for code:** 8.02 on generated audio: time opening, scrubbing, rendering and re-exporting an
-eight-hour book in the release program (`narrate-project demo-book` made longer), watching memory and disk. Then the
-recovery scenarios of 8.03 that need no microphone (a crash during save and during export, a copied project, a full
-disk). Ask the owner before anything that opens the booth. Builds and test runs need the short PATH for the process
-(see above).
+**Next unblocked task for code:** the recovery scenarios of 8.03 that need no microphone, on the release program (a
+crash during save, a crash during mastering and during export, a copied project, a full disk), and 8.02's
+"finishing a session with limited free space" with the long book on a small drive. Possible follow-ups the owner has
+not asked for: suggesting every level at once (95 s, one section at a time), and checking each file as soon as it is
+encoded. Ask the owner before anything that opens the booth. Builds and test runs need the short PATH for the process
+(see above). Program windows go on the owner's second screen unless it is a live demo.
 
 ## Open gates (need the owner, not code)
 

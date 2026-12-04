@@ -415,7 +415,9 @@ export function deliverPanel(_project: ProjectView): Child {
 export async function initDeliver(h: DeliverHooks): Promise<void> {
   hooks = h;
   await listen<{ file: number; done: number; total: number }>("deliver-progress", (e) => {
-    const first = progress === null || progress.file !== e.payload.file;
+    // Several files are encoded at once, so progress comes from different files in turn: the panel is drawn again
+    // only when the package starts; after that only the bar moves.
+    const first = progress === null;
     progress = e.payload;
     if (hooks.showing() && open) {
       const bar = document.querySelector<HTMLProgressElement>(".deliver progress");
@@ -432,5 +434,5 @@ export async function initDeliver(h: DeliverHooks): Promise<void> {
     say(e.payload.error ? `The package was not made: ${e.payload.error}` : e.payload.promoted ? (e.payload.complete ? "The package is ready to upload." : "The package was made, but it is incomplete.") : "A file fails a check; the package was not delivered.");
     if (hooks.showing()) hooks.render();
   });
-  await listen<[number, number]>("deliver-mastering", (e) => say(`Mastering ${e.payload[0] + 1} of ${e.payload[1]}...`));
+  await listen<[number, number]>("deliver-mastering", (e) => say(`Mastered ${e.payload[0]} of ${e.payload[1]}...`));
 }

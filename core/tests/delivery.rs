@@ -202,20 +202,31 @@ fn an_interrupted_run_keeps_what_it_finished_and_a_failing_one_is_not_promoted()
     let lame = lame();
     let set = Mp3Settings::default();
 
-    // Cancelled during the third file: two are kept in staging with their record, nothing is promoted.
-    let err = delivery::deliver(&p, &acx, &lame, &set, |i, _, _| i < 2).unwrap_err();
+    // Cancelled once two files are finished. Several files are encoded at once, so which two finish first is not
+    // fixed: whatever was finished is kept in staging with its record, and nothing is promoted.
+    let err = delivery::deliver(&p, &acx, &lame, &set, |_, _, _| {
+        let record = root.join(STAGING).join("done.json");
+        std::fs::read_to_string(record).map(|t| t.matches(".mp3").count()).unwrap_or(0) < 2
+    })
+    .unwrap_err();
     assert!(err.contains("cancelled"), "{err}");
     assert_eq!(deliveries(&root), 0);
     let staged = root.join(STAGING);
-    let kept: Vec<_> = ["01 Opening Credits.mp3", "02 Chapter One.mp3"].iter().map(|n| std::fs::read(staged.join(n)).unwrap()).collect();
-    let when = std::fs::metadata(staged.join("01 Opening Credits.mp3")).unwrap().modified().unwrap();
+    let record: Vec<(String, String, String)> = serde_json::from_str(&std::fs::read_to_string(staged.join("done.json")).unwrap()).unwrap();
+    assert!(record.len() >= 2, "{record:?}");
+    let kept: Vec<(String, Vec<u8>, std::time::SystemTime)> =
+        record.iter().map(|(n, _, _)| (n.clone(), std::fs::read(staged.join(n)).unwrap(), std::fs::metadata(staged.join(n)).unwrap().modified().unwrap())).collect();
+    // Nothing is left half made beside them.
+    let mp3s = std::fs::read_dir(&staged).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().ends_with(".mp3")).count();
+    assert_eq!(mp3s, kept.len(), "only finished files are left in staging");
 
     // The retry keeps the finished files as they were and makes the rest.
     let out = delivery::deliver(&p, &acx, &lame, &set, |_, _, _| true).unwrap();
     assert!(out.promoted);
-    assert_eq!(std::fs::read(out.folder.join("01 Opening Credits.mp3")).unwrap(), kept[0]);
-    assert_eq!(std::fs::read(out.folder.join("02 Chapter One.mp3")).unwrap(), kept[1]);
-    assert_eq!(std::fs::metadata(out.folder.join("01 Opening Credits.mp3")).unwrap().modified().unwrap(), when);
+    for (name, bytes, when) in &kept {
+        assert_eq!(&std::fs::read(out.folder.join(name)).unwrap(), bytes, "{name}");
+        assert_eq!(&std::fs::metadata(out.folder.join(name)).unwrap().modified().unwrap(), when, "{name} was not made again");
+    }
 
     // A chapter turned down too far fails the loudness check on its MP3: the package stays in staging, unpromoted,
     // with the failure placed in its file.
@@ -236,4 +247,22 @@ fn an_interrupted_run_keeps_what_it_finished_and_a_failing_one_is_not_promoted()
     p.apply(Op::SetRole { section: "s-4".into(), role: SectionRole::BackMatter }).unwrap();
     p.save().unwrap();
     assert!(delivery::deliver(&p, &acx, &lame, &set, |_, _, _| true).unwrap_err().contains("no closing credits"));
+}
+
+#[test]
+fn files_encoded_at_once_are_the_same_as_files_encoded_alone() {
+    // Several MP3s are made at once (each its own LAME session); each must come out byte for byte as it does alone.
+    let root = dir("parallel");
+    let p = book(&root);
+    let (acx, lame, set) = (Profile::acx(), lame(), Mp3Settings::default());
+    let out = delivery::deliver(&p, &acx, &lame, &set, |_, _, _| true).unwrap();
+    assert!(out.promoted);
+    assert!(out.manifest.files.len() >= 3);
+    let alone = root.join("alone");
+    std::fs::create_dir_all(&alone).unwrap();
+    for f in &out.manifest.files {
+        let one = alone.join(&f.file);
+        narrate_core::encode::encode_wav(&lame, &set, &root.join(&f.master_file), f.from, f.to, &one, |_, _| true).unwrap();
+        assert_eq!(std::fs::read(&one).unwrap(), std::fs::read(out.folder.join(&f.file)).unwrap(), "{}", f.file);
+    }
 }

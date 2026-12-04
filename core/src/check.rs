@@ -717,13 +717,11 @@ pub fn collect_paths(inputs: &[PathBuf]) -> Vec<PathBuf> {
 
 pub fn check(paths: &[PathBuf], profile: &Profile, opts: &CheckOptions) -> Report {
     let none = FileOverride::default();
-    let measured: Vec<Measured> = paths
-        .iter()
-        .map(|p| {
-            let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            measure_file(p, opts.overrides.get(&name).unwrap_or(&none))
-        })
-        .collect();
+    // Each file is measured on its own, so several are measured at once; the report keeps the files' order.
+    let measured: Vec<Measured> = crate::par::map(paths, crate::par::threads(), |_, p| {
+        let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        measure_file(p, opts.overrides.get(&name).unwrap_or(&none))
+    });
     report_from(measured, profile, opts)
 }
 
