@@ -375,7 +375,11 @@ fn writer_loop(mut consumer: rtrb::Consumer<f32>, commands: mpsc::Receiver<Comma
     };
     let finish = |file: &mut Option<SafeWavWriter>, overruns_at: &mut Vec<u64>, interrupted: Option<String>| -> Finished {
         let frames = match file.take() {
-            Some(w) => w.finish().unwrap_or(0),
+            // If the file cannot be finished cleanly, the audio written is still there: report it, never nothing.
+            Some(w) => {
+                let written = w.frames();
+                w.finish().unwrap_or(written)
+            }
             None => 0,
         };
         Finished { frames, interrupted, overruns_at: std::mem::take(overruns_at), overrun_frames: shared.overrun_frames.load(Ordering::Relaxed) }

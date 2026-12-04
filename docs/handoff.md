@@ -70,8 +70,14 @@ fresh session can resume. Detail for each phase is in `docs/phase-NN-evidence.md
   an interrupted package lost its "copied unchanged" record; moving a finished package failed if a file was briefly held open (now tried again for ten seconds). `core/tests/recovery.rs` kills real processes while
   saving (30 times), mastering and making the package, and copies a crashed project; `tools/dev/drive-recovery.mjs`
   kills the release program while mastering and making the package and opens a copied project: 20 of 20. Owner's decision: half-made masters a kill leaves stay in `masters/` (never
-  written over, as phase 07 decided); clear them away automatically? Not yet: a
-  disk that really fills (needs a small virtual disk, one administrator prompt), an unplugged microphone. Its test
+  written over, as phase 07 decided); clear them away automatically? Then a disk that
+  really fills, on a 1.5 GB virtual drive (`tools/dev/small-disk.ps1`, one administrator prompt the owner approved;
+  the drive is gone again): five more faults fixed (a project with unsaved changes would not open on a full disk; a
+  take whose recovered copy could not be written was marked lost; opening failed if recovered takes could not be
+  recorded; a change saved straight to the manifest stayed made in memory after a failed save; a take ended by a full
+  disk could be reported empty). Changes, recording, mastering and the package each filled the drive part of the way
+  through and lost nothing finished (`a_disk_that_really_fills_loses_nothing_finished`, runs only with
+  `NARRATE_SMALL_DISK`). Not yet: a full disk through the window, an unplugged microphone. Its test
   book: `D:\Claude\narrate-recovery-2h` and `... copy` (about 3 GB together; delete when done).
 - Nothing has been pushed; there is no remote. Two local test tags, `v0.0.1-test.1` (`ba2f628`) and `v0.0.1-test.2`
   (`492c385`), never pushed; no release has been tagged or signed.
@@ -93,19 +99,20 @@ fresh session can resume. Detail for each phase is in `docs/phase-NN-evidence.md
    itself stays open until the owner's checks).
 5. **Phase 08** (Windows pilot and release), started 2026-12-04: ~~the NSIS installer with the encoder beside the
    program~~ (built and tried on this computer); ~~an eight-hour book timed in the release program~~ (and made faster);
-   then clean installs, a version update, long real recordings and low free space (8.02), ~~recovery on the release program (8.03)~~ (killed and copied; a real full disk and an unplugged microphone still to do), the accessibility pass (8.05), signing (commit and
+   then clean installs, a version update, long real recordings and low free space (8.02), ~~recovery on the release program (8.03)~~ (killed and copied; a real full disk in the engine; an unplugged microphone still to do), the accessibility pass (8.05), signing (commit and
    tag first).
 6. **The owner tries the 2026-12-03 features** in the real program on their book (pacing, the steps panel, the
    credits), and installs the program by hand with the keyboard and NVDA (`TESTING-TODO.md`, phase 08).
 
-**Last verified task (2026-12-04):** 8.03 in part, recovery: the engine's kill tests and the release program's 20 checks (`docs/phase-08-evidence.md`); then `RUN TESTS.bat` passed from a clean build (C: had filled; the build folders were deleted at the owner's word), and the recovery tests five times more. Before it, 8.02 in part, the long book timed and mastering, encoding and checking made
+**Last verified task (2026-12-04):** 8.03 in part, a disk that really fills: the engine on a 1.5 GB virtual drive,
+three runs alike (`docs/phase-08-evidence.md`), then `RUN TESTS.bat`. Before it, 8.03's kill tests and the release program's 20 checks (`docs/phase-08-evidence.md`); then `RUN TESTS.bat` passed from a clean build (C: had filled; the build folders were deleted at the owner's word), and the recovery tests five times more. Before it, 8.02 in part, the long book timed and mastering, encoding and checking made
 parallel; the full run passed before that commit (`RUN TESTS.bat` from PowerShell with the short PATH: engine 110 unit
 tests and every integration file, page tests, type check, window Rust all 0). Before it, 8.06 in part, the
 installer, at `492c385`.
 
-**Next unblocked task for code:** a disk that really fills (8.03) and finishing a session with little free space
-(8.02), together, on a small virtual disk (needs the owner to allow one administrator prompt); then the accessibility
-pass (8.05). Possible follow-ups the owner has
+**Next unblocked task for code:** finishing a session with little free space (8.02: the program does not yet warn
+when the disk is nearly full) and a full disk through the window (8.03), on the small virtual disk again
+(`tools/dev/small-disk.ps1`, one administrator prompt the owner approves); then the accessibility pass (8.05). Possible follow-ups the owner has
 not asked for: suggesting every level at once (95 s, one section at a time), and checking each file as soon as it is
 encoded. Ask the owner before anything that opens the booth. Builds and test runs need the short PATH for the process
 (see above). Program windows go on the owner's second screen unless it is a live demo.

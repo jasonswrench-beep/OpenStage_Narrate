@@ -75,7 +75,8 @@ on `ROADMAP.md` is agreed with the owner first. The product proposal is `docs/so
 - `tools/dev/`: drive and inspect the running program through WebView2's DevTools port (start it with
   `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=PORT`): `drive-checker.mjs` (add files with the
   development command, check, read, screenshot), `drive-scenarios.mjs` (cancel, a changed file, playback; PASS or
-  FAIL), `snapshot-page.mjs` (a standalone HTML copy for `openstage-a11y check`), `read-window.mjs`, `shot-window.mjs`.
+  FAIL), `snapshot-page.mjs` (a standalone HTML copy for `openstage-a11y check`), `read-window.mjs`, `shot-window.mjs`,
+  `small-disk.ps1` (a small virtual drive for the full-disk test; needs one administrator prompt the owner approves).
 - `docs/`: `release-boundaries.md` (0.01), `decisions.md`, `setup.md`, `fixtures.md`, `benchmark.md`, and
   `phase-00-evidence.md`.
 

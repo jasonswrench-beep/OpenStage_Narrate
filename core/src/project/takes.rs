@@ -110,13 +110,25 @@ pub fn recover_open_takes(p: &mut Project) -> Result<Vec<Recovered>, String> {
                 out.push(Recovered { take: t.id.clone(), seconds: r.recovered_seconds, failed: None });
                 updates.push((t.id.clone(), r.recovered_frames, TakeStatus::Recovered { recovered_file, header_frames: r.header_data_bytes / r.format.block_align() as u64 }));
             }
+            // The take's file is there but the copy could not be written (a full disk): leave the take as it is, to
+            // be recovered the next time the project is opened. Nothing is lost.
+            Err(wav::WavError::Io(e)) if source.exists() => {
+                out.push(Recovered { take: t.id.clone(), seconds: 0.0, failed: Some(format!("the recovered copy could not be written now ({e}); the recording is kept, and recovering it is tried again the next time the project is opened")) });
+            }
             Err(e) => {
                 out.push(Recovered { take: t.id.clone(), seconds: 0.0, failed: Some(e.to_string()) });
                 updates.push((t.id.clone(), 0, TakeStatus::Interrupted { reason: format!("the program stopped while recording, and nothing could be recovered ({e})") }));
             }
         }
     }
-    p.commit_direct(move |m| {
+    if updates.is_empty() {
+        return Ok(out);
+    }
+    let made: Vec<std::path::PathBuf> = updates.iter().filter_map(|(_, _, s)| match s {
+        TakeStatus::Recovered { recovered_file, .. } => Some(p.root().join(recovered_file)),
+        _ => None,
+    }).collect();
+    let committed = p.commit_direct(move |m| {
         for (id, frames, status) in updates {
             if let Some(t) = m.takes.iter_mut().find(|t| t.id == id) {
                 t.frames = frames;
@@ -128,7 +140,17 @@ pub fn recover_open_takes(p: &mut Project) -> Result<Vec<Recovered>, String> {
             }
         }
         Ok(())
-    })?;
+    });
+    if let Err(e) = committed {
+        // Not recorded in the project (a full disk): take the copies away again; the takes stay open and are
+        // recovered the next time the project is opened.
+        for f in made {
+            let _ = std::fs::remove_file(f);
+        }
+        for r in out.iter_mut().filter(|r| r.failed.is_none()) {
+            r.failed = Some(format!("it was found, but the project could not be saved now ({e}); the recording is kept, and recovering it is tried again the next time the project is opened"));
+        }
+    }
     Ok(out)
 }
 

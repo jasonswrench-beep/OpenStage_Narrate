@@ -5,6 +5,9 @@
 //!
 //! Each test runs its own work in a second copy of this test program (the same test, started again with
 //! `RECOVERY_CHILD` set), so the process that is killed runs the engine exactly as the program does.
+//!
+//! `a_disk_that_really_fills_loses_nothing_finished` runs only when `NARRATE_SMALL_DISK` names a folder on a small
+//! drive of its own (`tools/dev/small-disk.ps1` makes one); without it, it says so and checks nothing.
 
 use narrate_core::encode::{Lame, Mp3Settings};
 use narrate_core::profile::Profile;
@@ -13,7 +16,7 @@ use narrate_core::project::masters::{self, MasterState};
 use narrate_core::project::model::*;
 use narrate_core::project::takes::{self, NewTake};
 use narrate_core::project::{Op, Project};
-use narrate_core::record::Finished;
+use narrate_core::record::{Finished, Recorder, TestSignal};
 use narrate_core::targets::Targets;
 use narrate_core::wav::{self, WavFormat};
 use sha2::{Digest, Sha256};
@@ -421,6 +424,232 @@ fn a_project_copied_after_a_crash_opens_and_delivers_elsewhere() {
     std::fs::remove_file(copy.join(&lost)).unwrap();
     let (_, report) = Project::open(&copy).unwrap();
     assert_eq!(report.missing, vec![lost]);
+}
+
+// ---- A disk that really fills ------------------------------------------------------------------------------------
+
+/// One file of zeros that takes up the small drive's space, so each step can be given exactly as much room as it needs
+/// to run out part of the way through.
+struct Filler {
+    file: Option<std::fs::File>,
+    folder: PathBuf,
+}
+
+impl Filler {
+    fn new(folder: &Path) -> Filler {
+        Filler { file: Some(std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(true).open(folder.join("filler.bin")).unwrap()), folder: folder.to_path_buf() }
+    }
+
+    /// Fills the drive until `bytes` are left free (none: until it will take no more).
+    fn leave(&mut self, bytes: u64) {
+        self.empty();
+        let file = self.file.as_mut().unwrap();
+        let zeros = vec![0u8; 8 << 20];
+        let mut todo = free_bytes(&self.folder).saturating_sub(bytes);
+        while todo > 0 {
+            let n = todo.min(zeros.len() as u64) as usize;
+            if file.write_all(&zeros[..n]).is_err() {
+                break;
+            }
+            todo -= n as u64;
+        }
+        if bytes == 0 {
+            while matches!(file.write(&zeros[..512]), Ok(n) if n > 0) {}
+        }
+        let _ = file.sync_all();
+        let free = free_bytes(&self.folder);
+        assert!(free <= bytes + (1 << 20) && free + (256 << 10) >= bytes, "{free} free, {bytes} asked for");
+    }
+
+    /// Gives all its space back. (Deleted and made again: on a drive with no space at all, cutting a file shorter
+    /// does not always free its space at once.)
+    fn empty(&mut self) {
+        let path = self.folder.join("filler.bin");
+        drop(self.file.take());
+        std::fs::remove_file(&path).unwrap();
+        self.file = Some(std::fs::OpenOptions::new().read(true).write(true).create_new(true).open(&path).unwrap());
+    }
+}
+
+/// The bytes free on the drive that holds `folder`, as Windows reports them to this user.
+fn free_bytes(folder: &Path) -> u64 {
+    use std::os::windows::ffi::OsStrExt;
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetDiskFreeSpaceExW(dir: *const u16, available: *mut u64, total: *mut u64, free: *mut u64) -> i32;
+    }
+    let wide: Vec<u16> = folder.as_os_str().encode_wide().chain([0]).collect();
+    let (mut available, mut total, mut free) = (0u64, 0u64, 0u64);
+    assert!(unsafe { GetDiskFreeSpaceExW(wide.as_ptr(), &mut available, &mut total, &mut free) } != 0);
+    available
+}
+
+fn size_of(path: &Path) -> u64 {
+    std::fs::metadata(path).unwrap().len()
+}
+
+/// Checklist 8.03 on a real drive that fills (a virtual disk of its own): changing the project, saving, recording,
+/// mastering and making the package each run out of room part of the way through. Every change the program reported
+/// is kept, the project opens while the disk is still full, the recording keeps every frame it reported, nothing
+/// half made is recorded, the earlier delivery is untouched, and once there is room everything carries on.
+#[test]
+fn a_disk_that_really_fills_loses_nothing_finished() {
+    let Some(drive) = std::env::var_os("NARRATE_SMALL_DISK").map(PathBuf::from) else {
+        eprintln!("not run: NARRATE_SMALL_DISK names no small drive (tools/dev/small-disk.ps1 makes one)");
+        return;
+    };
+    let root = drive.join("The Book");
+    let _ = std::fs::remove_dir_all(&root);
+    let mut fill = Filler::new(&drive);
+    let mut p = book(&root);
+    let delivered = delivery::latest(&root).unwrap();
+    let first = snapshot(&delivered);
+    let chapter1 = p.manifest.sections.iter().find(|s| s.role == SectionRole::Chapter).unwrap().id.clone();
+    let title = |n: u64| Op::SetDetails { title: format!("Title {n}"), author: "A. Writer".into(), narrator: "N. Reader".into() };
+
+    // 1. Changes until the disk is full, then a save, then the program stops.
+    fill.leave(16 << 10);
+    let mut last = 0;
+    let refusal = loop {
+        match p.apply(title(last + 1)) {
+            Ok(()) => last += 1,
+            Err(e) => break e,
+        }
+        assert!(last < 1_000_000, "the journal never filled");
+    };
+    assert!(last >= 1 && refusal.contains("the change was not made"), "after {last}: {refusal}");
+    assert_eq!(p.manifest.title, format!("Title {last}"), "the refused change is not made");
+    let save = p.save();
+    assert!(save.is_err(), "a save on a full disk");
+    drop(p);
+    let (mut p, report) = Project::open(&root).expect("the project opens while the disk is still full");
+    assert_eq!(p.manifest.title, format!("Title {last}"), "every change reported is there");
+    assert_eq!(report.replayed as u64, last);
+    let not_saved = report.not_saved.clone().expect("the replayed changes could not be saved");
+    assert!(p.apply(title(last + 1)).is_err(), "still full: refused");
+    fill.leave(64 << 20);
+    p.apply(title(last + 1)).unwrap();
+    p.save().unwrap();
+    drop(p);
+    let (mut p, report) = Project::open(&root).unwrap();
+    assert_eq!((p.manifest.title.clone(), report.replayed), (format!("Title {}", last + 1), 0));
+    eprintln!("1. {last} changes went in before the journal filled; then: {refusal}. Opened on the full disk: {not_saved}");
+
+    // 2. Recording (the generated test signal) until the disk fills.
+    fill.leave(3 << 20);
+    let device = DeviceInfo { host: "test".into(), name: "Test signal".into(), device_rate: RATE, device_channels: 1, sample_format: "F32".into(), channel: 0 };
+    let (take, path) = takes::begin(&mut p, NewTake { kind: TakeKind::Reading, section: Some(&chapter1), device, sample_rate: RATE, bits: 24 }).unwrap();
+    let (rec, input) = Recorder::new(RATE, 1, 0);
+    let signal = TestSignal::start(input, RATE);
+    rec.start(path.clone(), 24).unwrap();
+    let t0 = Instant::now();
+    let ended = loop {
+        if let Some(f) = rec.take_ended() {
+            break f;
+        }
+        assert!(t0.elapsed() < Duration::from_secs(120), "the disk never filled while recording");
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    drop(signal);
+    drop(rec);
+    let reason = ended.interrupted.clone().unwrap();
+    assert!(reason.starts_with("the disk is full"), "{reason}");
+    assert!(ended.frames > 5 * RATE as u64, "{} frames", ended.frames);
+    let w = wav::read(&path).unwrap();
+    assert_eq!(w.samples.len() as u64, ended.frames, "the file holds every frame reported");
+    // The test signal is a 440 Hz tone at half scale: no sample out of place, no jump anywhere in it.
+    let step = 0.5 * std::f32::consts::TAU * 440.0 / RATE as f32 + 1e-4;
+    assert!(w.samples.iter().all(|x| x.abs() <= 0.5001), "the tone's level");
+    assert!(w.samples.windows(2).all(|x| (x[1] - x[0]).abs() <= step), "the tone is unbroken");
+    let finished = takes::finish(&mut p, &take, &ended);
+    let status = |p: &Project| p.manifest.takes.iter().find(|t| t.id == take).unwrap().status.clone();
+    let path_taken = match finished {
+        Ok(()) => {
+            assert!(matches!(status(&p), TakeStatus::Interrupted { .. }));
+            drop(p);
+            "recorded as interrupted"
+        }
+        Err(e) => {
+            assert_eq!(status(&p), TakeStatus::Recording, "not finished in memory either: {e}");
+            drop(p);
+            // Opened while still full: the take cannot be recovered yet, and is left for later, not marked lost.
+            let (p, report) = Project::open(&root).expect("opens with the take still open, on a full disk");
+            assert_eq!(status(&p), TakeStatus::Recording);
+            assert!(report.recovered_takes.iter().any(|r| r.take == take && r.failed.as_deref().is_some_and(|f| f.contains("tried again"))), "{:?}", report.recovered_takes);
+            drop(p);
+            "recovered when there was room"
+        }
+    };
+    fill.leave(64 << 20);
+    let (mut p, report) = Project::open(&root).unwrap();
+    let t = p.manifest.takes.iter().find(|t| t.id == take).unwrap();
+    assert!(t.frames >= ended.frames, "{} of {} frames", t.frames, ended.frames);
+    assert!(report.recovered_takes.iter().all(|r| r.failed.is_none()), "{:?}", report.recovered_takes);
+    eprintln!("2. recording stopped after {:.1} s: {reason}; the take was {path_taken}", ended.frames as f64 / RATE as f64);
+
+    // 3. Mastering until the disk fills.
+    let chapters = change_every_chapter(&mut p);
+    let master = p.manifest.masters.iter().map(|m| size_of(&root.join(&m.file))).max().unwrap();
+    fill.leave(master * 5 / 2);
+    // Two at a time, so some finish before the disk is full. (With every core at once, they all run out together.)
+    std::env::set_var("NARRATE_THREADS", "2");
+    let failed = masters::render_all(&mut p, &chapters, |_, _| {}).expect_err("the disk filled while mastering");
+    std::env::remove_var("NARRATE_THREADS");
+    drop(p);
+    fill.leave(64 << 20);
+    let (mut p, _) = Project::open(&root).unwrap();
+    for m in &p.manifest.masters {
+        assert_eq!(sha_file(&root.join(&m.file)), m.sha256, "{} is whole", m.file);
+    }
+    let unrecorded: Vec<PathBuf> = snapshot(&root.join("masters")).into_keys().filter(|f| !p.manifest.masters.iter().any(|m| Path::new(&m.file).file_name() == f.file_name())).collect();
+    assert!(unrecorded.is_empty(), "nothing half made is left in masters/: {unrecorded:?}");
+    let current = |p: &Project| chapters.iter().filter(|id| matches!(masters::state(&p.manifest, id), MasterState::Current(_))).count();
+    let made = current(&p);
+    assert!(made >= 1 && made < CHAPTERS, "{made} of {CHAPTERS} made");
+    fill.empty();
+    let todo: Vec<String> = chapters.iter().filter(|id| !matches!(masters::state(&p.manifest, id), MasterState::Current(_))).cloned().collect();
+    masters::render_all(&mut p, &todo, |_, _| {}).unwrap();
+    assert_eq!(current(&p), CHAPTERS);
+    assert_eq!(snapshot(&delivered), first, "the earlier delivery is untouched");
+    eprintln!("3. mastering stopped with {made} of {CHAPTERS} chapters made: {failed}");
+
+    // 4. Making the package until the disk fills. (The new title in step 1 asks for the credits and cover to be
+    // confirmed again.)
+    for item in [AssetCheck::Credits, AssetCheck::Cover, AssetCheck::FileNames, AssetCheck::SampleContent] {
+        p.apply(Op::ConfirmAsset { item, by: "Proof listener".into(), at: "2026-12-04T13:00:00Z".into() }).unwrap();
+    }
+    p.apply(Op::SignOff { section: None, by: "Proof listener".into(), role: "proof-listener".into(), approved: true, notes: String::new(), at: "2026-12-04T13:00:00Z".into() }).unwrap();
+    p.save().unwrap();
+    let mp3 = std::fs::read_dir(&delivered).unwrap().flatten().map(|e| e.path()).filter(|f| f.extension().is_some_and(|x| x == "mp3")).map(|f| size_of(&f)).max().unwrap();
+    let others: u64 = std::fs::read_dir(&delivered).unwrap().flatten().map(|e| e.path()).filter(|f| f.is_file() && !f.extension().is_some_and(|x| x == "mp3")).map(|f| size_of(&f)).sum();
+    fill.leave(others + 3 * mp3 + mp3 / 2 + (4 << 20));
+    let outcome = delivery::deliver(&p, &Profile::acx(), &lame(), &Mp3Settings::default(), |_, _, _| true);
+    let said = match &outcome {
+        Err(e) => e.clone(),
+        Ok(o) => {
+            assert!(!o.promoted, "a package the disk could not hold is not promoted");
+            format!("not promoted: {:?}", o.manifest.incomplete)
+        }
+    };
+    assert_eq!(snapshot(&delivered), first, "the earlier delivery is untouched");
+    assert_eq!(std::fs::read_dir(root.join(DELIVERIES)).unwrap().count(), 1, "nothing half made was promoted");
+    let staging = root.join(STAGING);
+    let kept: Vec<(String, String, String)> = serde_json::from_str(&std::fs::read_to_string(staging.join("done.json")).unwrap_or_else(|_| "[]".into())).unwrap();
+    for (name, _, sha) in &kept {
+        assert_eq!(&sha_file(&staging.join(name)), sha, "{name} kept whole");
+    }
+    fill.empty();
+    let again = delivery::deliver(&p, &Profile::acx(), &lame(), &Mp3Settings::default(), |_, _, _| true).unwrap();
+    assert!(again.promoted && again.manifest.complete, "{:?}", again.manifest.incomplete);
+    assert_eq!(again.manifest.changes.as_ref().unwrap().made_again.len(), CHAPTERS);
+    assert_eq!(snapshot(&delivered), first, "the earlier delivery is untouched by the retry");
+    assert!(!staging.exists());
+    eprintln!("4. the package stopped with {} files finished and kept: {said}", kept.len());
+
+    drop(p);
+    drop(fill);
+    let _ = std::fs::remove_dir_all(&root);
+    let _ = std::fs::remove_file(drive.join("filler.bin"));
 }
 
 fn p_master(root: &Path) -> String {

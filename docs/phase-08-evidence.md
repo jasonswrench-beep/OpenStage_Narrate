@@ -129,8 +129,8 @@ The raw timings: `docs/evidence/phase-08-long-book-1-thread.json`, `-4-threads.j
 
 **State: implemented and verified in a test (the engine, real processes killed) and on the release program on this
 computer (killed while mastering and while making the package, a copied project). Not yet: an unplugged microphone
-(needs the owner's hardware), a disk that really fills (needs a small drive; see below), the installed program on a
-clean computer.**
+(needs the owner's hardware), the installed program on a clean computer. A disk that really fills is verified in the
+engine on a real (virtual) drive, not yet through the window.**
 
 ### What was found and changed (2026-12-04)
 
@@ -207,12 +207,54 @@ The script now kills as soon as the first master is recorded. A later version cl
 `masters/` when mastering started; the full run caught that this broke the phase 07 rule above, so it was taken out
 and the script now checks that those files are kept.
 
+### A disk that really fills (2026-12-04)
+
+A virtual drive of 1.5 GB (`tools/dev/small-disk.ps1`, run once with the owner's approval of the administrator
+prompt; it made the drive, waited for the test, then detached and deleted it) held a book like the one above, and
+`a_disk_that_really_fills_loses_nothing_finished` in `core/tests/recovery.rs` filled it four times with a file of
+zeros, leaving each step only part of the room it needed. The test runs only when `NARRATE_SMALL_DISK` names a folder
+on such a drive; in `RUN TESTS.bat` it says so and checks nothing.
+
+Reading the code for what a real full disk would do found five more faults before the test ran; all fixed:
+
+1. **A project with unsaved changes would not open on a full disk.** Opening replays the journal and then saves; the
+   save failed and so did opening. Now the project opens, the changes stay in the journal, the opening report says
+   they could not be saved yet (`not_saved`, shown in the window's notice), and the next save commits them. A line
+   the crash cut off is now taken out of the journal when the project opens, so a change made before that save
+   starts a line of its own.
+2. **A take left open by a crash was marked "nothing could be recovered" when only its copy could not be written.**
+   Recovery copies the take; on a full disk the copy failed and the take was recorded as lost (and its half copy
+   left behind). Now the half copy is removed, the take stays open, and recovery is tried again the next time the
+   project opens.
+3. **Opening failed if the recovered takes could not be recorded.** Now the copies are removed and the takes are
+   left for the next opening.
+4. **A change saved straight to the manifest stayed made in memory when the save failed** (entering or finishing a
+   take). Now the change is undone in memory as well, so what the program shows is what is on disk.
+5. **A take ended by a full disk could be reported as holding nothing.** If finishing its file failed, the recorder
+   reported 0 frames. Now it reports the frames written, and the file is cut back to its last whole write before the
+   header is finished.
+
+What the test showed, the same in three runs:
+
+| Step | When the disk filled | Checked |
+| --- | --- | --- |
+| Changes | after 121 changes; the next was refused whole | the save failed; the program stopped; the project **opened on the still-full disk** with all 121; the next change refused; with room again, saved, everything there |
+| Recording (the generated tone, no microphone) | after 21.7 s | the take ended with the reason "the disk is full"; the file holds every frame reported, the tone unbroken; finishing the take could not be saved, and an opening on the full disk left it open ("tried again"); with room, it was recovered with every frame |
+| Mastering, two at a time | after 2 of 8 chapters | the 2 recorded and whole; nothing half made left in `masters/`; mastering again made the other 6; the earlier delivery untouched |
+| Making the package | after 3 files | nothing promoted; the earlier delivery untouched; the 3 files kept whole; with room, the package was made and promoted, every chapter new, the earlier delivery still untouched |
+
+With every core mastering at once (the program's default), the first run made none of the 8 before the disk filled:
+all of them ran out together. Nothing half made was recorded either way.
+
+Found on the way: on an NTFS drive with no free space at all, cutting a file shorter did not give its space back
+(free space stayed at 0); deleting the file did. The test's filler is deleted and made again for that reason.
+
+The test was not run against the old engine (it reads the new `not_saved` field); the faults above come from reading
+the code, and each is a step the test now passes.
+
 ### Not yet checked
 
-- **A disk that really fills.** The faults above were found by reading the code and tested with stand-ins (a folder in
-  the way, a handle that cannot write). A real full disk needs a small drive: a virtual disk of a few hundred
-  megabytes (made with one command that asks for administrator rights) would let the program fill it while recording,
-  mastering and making the package.
+- **A full disk through the window** (the notices the window shows); the window calls the same engine.
 - **An unplugged microphone** (also 4.05): needs the owner's interface and microphone.
 - Copying a project **while it is open** (not tried): the `.lock` file is held without sharing, so Windows is expected
   to refuse to copy it and a copy in Explorer to stop there. Close the project first.

@@ -147,6 +147,9 @@ impl Book {
         if report.replayed > 0 {
             words.push(format!("{} change(s) made after the last save were recovered.", report.replayed));
         }
+        if let Some(e) = &report.not_saved {
+            words.push(format!("They could not be saved yet ({e}). They are kept, and saved with your next change: make room on the disk first."));
+        }
         for t in &report.recovered_takes {
             words.push(match &t.failed {
                 None => format!("A take the program was recording when it stopped was recovered ({:.1} seconds). Listen to it before you carry on.", t.seconds),

@@ -77,6 +77,7 @@ export interface OpenReport {
   missing: string[];
   leftover_temp: boolean;
   recovered_takes: { take: string; seconds: number; failed: string | null }[];
+  not_saved: string | null;
 }
 
 export interface ProjectView {

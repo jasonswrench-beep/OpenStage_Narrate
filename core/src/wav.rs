@@ -410,8 +410,16 @@ impl SafeWavWriter {
 
     /// Finishes the file: final header, pad byte if needed, stored to disk.
     pub fn finish(mut self) -> io::Result<u64> {
+        // A write the disk could not take whole (a full disk) may have left part of it: cut the file back to the audio
+        // that was written, so it ends where its header says.
+        let end = HEADER_BYTES + self.data_bytes;
+        if self.file.metadata().map(|m| m.len() != end).unwrap_or(false) {
+            let _ = self.file.set_len(end);
+        }
+        self.file.seek(SeekFrom::End(0))?;
         if self.data_bytes % 2 == 1 {
-            self.file.write_all(&[0])?;
+            // The pad byte RIFF asks for. A full disk may have no room for it; readers do without it.
+            let _ = self.file.write_all(&[0]);
         }
         self.sync()?;
         Ok(self.frames())
@@ -444,18 +452,26 @@ pub fn recover(source: &Path, dest: &Path) -> Result<RecoveryReport, WavError> {
     let header_was_complete = layout.data_header_bytes == usable;
 
     let mut out = OpenOptions::new().write(true).create_new(true).open(dest)?;
-    // Copy the header and any chunks before the audio as they are, then the whole frames of audio.
-    file.seek(SeekFrom::Start(0))?;
-    io::copy(&mut (&mut file).take(layout.data_offset + usable), &mut out)?;
-    if usable % 2 == 1 {
-        out.write_all(&[0])?;
+    let copied = (|| -> io::Result<()> {
+        // Copy the header and any chunks before the audio as they are, then the whole frames of audio.
+        file.seek(SeekFrom::Start(0))?;
+        io::copy(&mut (&mut file).take(layout.data_offset + usable), &mut out)?;
+        if usable % 2 == 1 {
+            out.write_all(&[0])?;
+        }
+        let new_len = out.seek(SeekFrom::End(0))?;
+        out.seek(SeekFrom::Start(4))?;
+        out.write_all(&((new_len - 8) as u32).to_le_bytes())?;
+        out.seek(SeekFrom::Start(layout.data_size_field))?;
+        out.write_all(&(usable as u32).to_le_bytes())?;
+        out.sync_all()
+    })();
+    if let Err(e) = copied {
+        // A full disk: a half copy is no use, and it holds space. The original is untouched.
+        drop(out);
+        let _ = std::fs::remove_file(dest);
+        return Err(e.into());
     }
-    let new_len = out.seek(SeekFrom::End(0))?;
-    out.seek(SeekFrom::Start(4))?;
-    out.write_all(&((new_len - 8) as u32).to_le_bytes())?;
-    out.seek(SeekFrom::Start(layout.data_size_field))?;
-    out.write_all(&(usable as u32).to_le_bytes())?;
-    out.sync_all()?;
 
     let frames = usable / align;
     Ok(RecoveryReport {

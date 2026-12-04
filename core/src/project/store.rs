@@ -15,7 +15,7 @@
 use super::model::*;
 use super::ops::{self, Op};
 use std::fs::{self, File, OpenOptions};
-use std::io::{BufRead, BufReader, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
@@ -37,6 +37,8 @@ pub struct OpenReport {
     pub leftover_temp: bool,
     /// Takes the program was recording when it stopped, recovered now.
     pub recovered_takes: Vec<super::takes::Recovered>,
+    /// The replayed changes could not be saved now (a full disk): they are kept in the journal and saved later.
+    pub not_saved: Option<String>,
 }
 
 pub struct Project {
@@ -130,30 +132,52 @@ impl Project {
             let _ = fs::remove_file(&tmp);
         }
 
-        // Replay the journal.
-        if let Ok(f) = File::open(root.join(JOURNAL)) {
-            let lines: Vec<String> = BufReader::new(f).lines().map_while(Result::ok).collect();
-            let count = lines.len();
-            for (i, line) in lines.into_iter().enumerate() {
-                if line.trim().is_empty() {
-                    continue;
-                }
-                match serde_json::from_str::<JournalLine>(&line) {
-                    Ok(j) if j.base == manifest.generation => {
-                        ops::apply(&mut manifest, &j.op).map_err(|e| format!("a change in the journal could not be replayed: {e}"))?;
-                        report.replayed += 1;
+        // Replay the journal. Read as bytes, so the place where a cut-off last line starts is known exactly.
+        let mut cut_at = None;
+        let mut unterminated = false;
+        if let Ok(bytes) = fs::read(root.join(JOURNAL)) {
+            let pieces: Vec<&[u8]> = bytes.split_inclusive(|b| *b == b'\n').collect();
+            let count = pieces.len();
+            let mut start = 0u64;
+            for (i, piece) in pieces.into_iter().enumerate() {
+                let terminated = piece.ends_with(b"\n");
+                let line = piece.strip_suffix(b"\n").unwrap_or(piece);
+                let line = line.strip_suffix(b"\r").unwrap_or(line);
+                if !line.iter().all(u8::is_ascii_whitespace) {
+                    match serde_json::from_slice::<JournalLine>(line) {
+                        Ok(j) => {
+                            if j.base == manifest.generation {
+                                ops::apply(&mut manifest, &j.op).map_err(|e| format!("a change in the journal could not be replayed: {e}"))?;
+                                report.replayed += 1;
+                            }
+                            unterminated = !terminated;
+                        }
+                        // Only the last line can be cut short by a crash; anything else is damage worth stopping for.
+                        Err(_) if i + 1 == count => {
+                            report.discarded_partial_line = true;
+                            cut_at = Some(start);
+                        }
+                        Err(e) => return Err(format!("the journal is damaged at line {}: {e}", i + 1)),
                     }
-                    Ok(_) => {}
-                    // Only the last line can be cut short by a crash; anything else is damage worth stopping for.
-                    Err(_) if i + 1 == count => report.discarded_partial_line = true,
-                    Err(e) => return Err(format!("the journal is damaged at line {}: {e}", i + 1)),
                 }
+                start += piece.len() as u64;
             }
         }
-        let journal = open_journal(root)?;
+        // Take the cut-off line away (this needs no space), and end a whole last line, so the next change starts a
+        // line of its own even if the save below cannot be made.
+        if let Some(at) = cut_at {
+            OpenOptions::new().write(true).open(root.join(JOURNAL)).and_then(|f| f.set_len(at).and_then(|_| f.sync_data())).map_err(|e| io("could not repair the journal", e))?;
+        }
+        let mut journal = open_journal(root)?;
+        if unterminated && cut_at.is_none() {
+            let _ = journal.write_all(b"\n").and_then(|_| journal.sync_data());
+        }
         let mut p = Project { root: root.to_path_buf(), manifest, journal, _lock: lock };
         if report.replayed > 0 || report.discarded_partial_line {
-            p.save()?;
+            // A full disk: the project still opens. The changes stay in the journal, and the next save commits them.
+            if let Err(e) = p.save() {
+                report.not_saved = Some(e);
+            }
         }
         report.recovered_takes = super::takes::recover_open_takes(&mut p)?;
         report.missing = missing_files(root, &p.manifest);
@@ -223,8 +247,9 @@ impl Project {
         let mut next = self.manifest.clone();
         change(&mut next)?;
         ops::refresh_file_names(&mut next);
-        self.manifest = next;
-        self.save()
+        let before = std::mem::replace(&mut self.manifest, next);
+        // Not saved (a full disk): the change is not made, in memory either.
+        self.save().inspect_err(|_| self.manifest = before)
     }
 }
 
@@ -388,6 +413,38 @@ mod tests {
         assert_eq!(report.replayed, 2, "both changes after the last good save come back");
         let names: Vec<&str> = p.manifest.sections.iter().map(|s| s.spoken_heading.as_str()).collect();
         assert_eq!(names, vec!["One", "Two", "Three"]);
+    }
+
+    /// Checklist 8.03, opening on a full disk after a crash: the replayed changes cannot be saved, and the project opens
+    /// all the same, with them. A line the crash cut off is taken away, so the next change starts a line of its own;
+    /// when there is room again, everything is there.
+    #[test]
+    fn a_project_opens_when_its_replayed_changes_cannot_be_saved() {
+        let d = dir("open-full");
+        {
+            let mut p = Project::create(&d, "A Book").unwrap();
+            p.apply(Op::AddSection { index: 0, role: SectionRole::Chapter, spoken_heading: "One".into() }).unwrap();
+            // The program dies in the middle of writing a second change.
+            let mut j = OpenOptions::new().append(true).open(d.join(JOURNAL)).unwrap();
+            j.write_all(br#"{"base":0,"op":{"AddSec"#).unwrap();
+        }
+        fs::create_dir(d.join(format!("{MANIFEST}.tmp"))).unwrap();
+        {
+            let (mut p, report) = Project::open(&d).expect("opens on a full disk");
+            assert_eq!((report.replayed, report.discarded_partial_line), (1, true));
+            assert!(report.not_saved.is_some());
+            assert_eq!(p.manifest.sections.len(), 1);
+            p.apply(Op::AddSection { index: 1, role: SectionRole::Chapter, spoken_heading: "Two".into() }).unwrap();
+            assert!(p.save().is_err());
+            // And a change that goes straight to the manifest is not made, in memory either.
+            assert!(p.commit_direct(|m| { m.title = "Changed".into(); Ok(()) }).is_err());
+            assert_eq!(p.manifest.title, "A Book");
+        }
+        fs::remove_dir(d.join(format!("{MANIFEST}.tmp"))).unwrap();
+        let (p, report) = Project::open(&d).unwrap();
+        assert_eq!((report.replayed, report.discarded_partial_line, report.not_saved), (2, false, None));
+        let names: Vec<&str> = p.manifest.sections.iter().map(|s| s.spoken_heading.as_str()).collect();
+        assert_eq!(names, vec!["One", "Two"]);
     }
 
     /// Checklist 8.03, a full disk while a change is written to the journal: the change is refused, nothing of it is
