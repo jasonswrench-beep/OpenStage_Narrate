@@ -382,10 +382,12 @@ a { color: var(--nr-action-text); }
    stop below it rather than under it. */
 .booth-live { position: sticky; top: calc(var(--os-shell-height) + var(--os-space-1)); z-index: 5; box-shadow: 0 2px 6px rgba(13, 27, 48, 0.12); }
 .booth-live:not(.booth--recording):not(.booth--paused) { background: var(--os-surface); }
-.reader--booth .passage { scroll-margin-top: 240px; }
+.reader--booth .passage { scroll-margin-top: calc(var(--nr-booth-height, 240px) + var(--os-space-3)); }
 /* The audio editor (phase 05). The waveform is drawn in editor.ts; its colours and their contrast are listed there. */
 /* While editing, the booth scrolls with the page, so it never covers the waveform. */
 .reader--editing .booth-live { position: static; box-shadow: none; }
+/* ...except while the booth itself records: the narrator is reading, and the booth stays in view. */
+.reader--editing .booth-live.booth--pinned { position: sticky; box-shadow: 0 2px 6px rgba(13, 27, 48, 0.12); }
 .editor { margin: var(--os-space-3) 0; padding: var(--os-space-3); border: 2px solid var(--os-divider); border-radius: var(--os-radius); background: var(--os-surface); }
 .editor h3 { margin: 0 0 var(--os-space-1); }
 .editor--recording { border-color: var(--os-danger); background: var(--os-danger-tint); }

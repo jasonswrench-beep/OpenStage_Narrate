@@ -309,7 +309,9 @@ export function boothBar(p: ProjectView): HTMLElement[] {
   const meter = el("div", { class: "meter", "aria-hidden": "true" }, el("div", { class: "meter-rms", id: "meter-rms" }), el("div", { class: "meter-peak", id: "meter-peak" }));
   const box = el(
     "section",
-    { class: `booth booth-live${rec ? (paused ? " booth--paused" : " booth--recording") : ""}`, "aria-labelledby": "booth-heading" },
+    // Pinned under the navy bar while the text scrolls; with the editor or proofing open it scrolls with the page, so it
+    // never covers the editor's waveform, except while the booth itself records (the narrator is reading).
+    { class: `booth booth-live${rec ? (paused ? " booth--paused" : " booth--recording") : ""}${rec && !editorWantsStop() ? " booth--pinned" : ""}`, "aria-labelledby": "booth-heading" },
     el("h3", { id: "booth-heading" }, "Recording booth"),
     el("p", { id: "booth-state", class: "booth-state", "aria-live": "polite" }, stateWords(bv)),
     bv?.armed && meter,
@@ -344,7 +346,11 @@ export function boothBar(p: ProjectView): HTMLElement[] {
         el("span", { class: "muted" }, bv.monitorProblem ?? (l?.monitoring ? "The program sends the input to the headphones, with a delay; your interface's own headphone output has none." : "Off. Listening back and monitoring go to the output only; neither is ever recorded.")),
       ),
   );
-  window.setTimeout(drawMeter, 0);
+  window.setTimeout(() => {
+    // Passages brought into view by the keys stop below the pinned booth, however tall it is now.
+    if (box.isConnected) document.documentElement.style.setProperty("--nr-booth-height", `${box.offsetHeight}px`);
+    drawMeter();
+  }, 0);
   return [box, setup(p)];
 }
 

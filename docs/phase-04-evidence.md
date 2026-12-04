@@ -160,6 +160,13 @@ start), Chapter One 2:07 (−24.4 dB RMS), Chapter Two 1:17 (−24.3 dB RMS, 0.3
 noise-floor failure. This is one hardware path recorded, not the gate: the interface path, monitoring, unplugging and
 a pedal are still to do.
 
+**Seen by the owner (2026-12-03):** the waveform draws while recording. The owner also found the booth scrolled away
+with the text: with the editor or proofing panel open (they stay open between sessions), the booth scrolled with the
+page so it never covered the editor's waveform. Now the booth stays pinned while it records a take itself (a punch-in
+or pickup the editor started still scrolls), and passages brought into view stop below the booth at its real height
+rather than a fixed 240 px. Checked on a copy of the page in a browser, editor open and closed: the booth stays at
+56 px from the top with the page scrolled 2,056 px. Not yet seen in the window with a real take.
+
 ## Next
 
 The owner's hardware session for the gate. Then phase 05, editing and retakes.
