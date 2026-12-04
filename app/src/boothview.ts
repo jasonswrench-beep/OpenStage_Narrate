@@ -189,7 +189,7 @@ export function passageAt(t: Take, frame: number): string | null {
 
 // ---- Keys and pedals (4.07) --------------------------------------------------------------------------------------
 
-export type Action = "record" | "pause" | "stop" | "mark" | "anchor" | "next";
+export type Action = "record" | "pause" | "stop" | "mark" | "anchor" | "next" | "scroll";
 
 export const ACTION_WORDS: Record<Action, string> = {
   record: "Record this section",
@@ -198,14 +198,15 @@ export const ACTION_WORDS: Record<Action, string> = {
   mark: "Mark an issue",
   anchor: "Mark the passage in focus as starting now",
   next: "Go to the next passage and mark it as starting now",
+  scroll: "Start or stop scrolling the text at a reading pace",
 };
 
-export const ACTIONS: Action[] = ["record", "pause", "stop", "mark", "anchor", "next"];
+export const ACTIONS: Action[] = ["record", "pause", "stop", "mark", "anchor", "next", "scroll"];
 
 export type Keys = Record<Action, string>;
 
 /** Single letters by default; a pedal that sends a key (often Page Down or a letter) can be given any action. */
-export const DEFAULT_KEYS: Keys = { record: "r", pause: "p", stop: "s", mark: "m", anchor: "a", next: "n" };
+export const DEFAULT_KEYS: Keys = { record: "r", pause: "p", stop: "s", mark: "m", anchor: "a", next: "n", scroll: "t" };
 
 /** The name of a key as stored: a letter in lower case, otherwise the browser's key name ("PageDown", "F9", " "). */
 export function keyName(key: string): string {

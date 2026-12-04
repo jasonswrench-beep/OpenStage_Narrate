@@ -14,6 +14,7 @@ import type { BookView, BoothSettings, BoothView, Checkpoint, Devices, Manifest,
 import { ACTION_WORDS, ACTIONS, actionFor, assign, audioFor, clock, db, formatWords, frameClock, headroomWords, isTyping, keyLabel, levelWords, markWords, meterFraction, newTrail, passageAt, readKeys, roomToneTakes, stateWords, takesOf, takeWords, trailAdd, trailColumns, trailWords, TRAIL_RATE, TRAIL_SECONDS, type Action, type Keys } from "./boothview.ts";
 import { button, el, say, type Child } from "./dom.ts";
 import { editorStop, editorWantsStop } from "./editor.ts";
+import { paceControls, pacingHold, pacingStop, pacingToggle } from "./pacing.ts";
 
 export interface BookHooks {
   setView(v: BookView): void;
@@ -145,6 +146,7 @@ async function tick(): Promise<void> {
   }
   const before = lastState;
   setBooth(v);
+  pacingHold(v.levels?.state === "paused");
   if (v.take && v.levels && v.levels.state !== "paused") trailAdd(trail, v.take.id, v.levels.recorded_seconds, v.levels.peak_db);
   if (stateWords(v) !== before || v.ended) {
     if (!v.armed) schedule();
@@ -228,7 +230,10 @@ async function run(a: Action): Promise<void> {
       // A punch-in or pickup started in the editor is finished there.
       if (editorWantsStop()) return editorStop();
       if (!recording()) return say("No take is being recorded.");
-      await act("booth_stop", {}, "Stopped. The take is saved in the project.");
+      if (await act("booth_stop", {}, "Stopped. The take is saved in the project.")) pacingStop();
+      return;
+    case "scroll":
+      pacingToggle();
       return;
     case "mark":
       if (!recording()) return say("Marks are made while recording.");
@@ -332,6 +337,7 @@ export function boothBar(p: ProjectView): HTMLElement[] {
         rec && keyed("next", "Next passage", () => void run("next")),
         !rec && button("Record room tone", () => void record("room_tone"), { "data-key": "booth-room-tone" }),
       ),
+    bv?.armed && paceControls(keys.scroll ? keyLabel(keys.scroll) : undefined),
     bv?.armed &&
       el(
         "p",

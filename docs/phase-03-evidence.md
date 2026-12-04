@@ -92,3 +92,35 @@ Screenshots: `docs/evidence/phase-03-preview.png`, `phase-03-workspace.png`, `ph
 > folder, and recover the same outline, notes, and reading position.
 
 Shown in the engine (`tests/manuscripts.rs`) and in the window (`tools/dev/drive-book.mjs`). Not yet done by a person.
+
+## Pacing the text and getting a book ready (2026-12-03)
+
+After the owner's first recording session: the text could only be scrolled by hand while reading, and importing a
+Word file did not say what to do next. Both added to 3.06 at the owner's request.
+
+- **Scrolling at a pace (implemented).** `pacing.ts`: Scroll the text, Slower, Faster, in steps of ten from 60 to 300
+  words a minute (150 to start; kept between sessions). The speed on screen is the pace times the section's height
+  over its words, measured again each second, so larger type scrolls faster for the same pace. In the booth while its
+  input is open (key T, changeable like the others; it stays in view), otherwise with the reading controls. Holds while
+  the take is paused, stops when the take stops, when another section is shown, at the end of the section, or with
+  Escape. Scrolling by hand still works; the pace carries on from there.
+- **Getting ready (implemented).** The book's page lists six steps, each done or not from the project itself
+  (`readySteps`): import, author and narrator, opening and closing credits, locking the text, room tone, a take of
+  each section, with a button for each that is left. "Add the credits to the outline" adds the opening credits first
+  and the closing credits last. A credits section shows suggested words from the title, author and narrator
+  (`creditsWords`), with ACX's requirement from the profile (`acx.review.credits`). The start screen lists the four
+  steps from manuscript to recording, with the formats read (Word .docx, EPUB, Markdown, plain text; a .doc saved as
+  .docx first; a PDF not read); the import preview says how to check the sections and roles, and that a book without
+  front or back matter is fine. The steps can be hidden and shown again.
+- **Verified in a test.** `bookview.test.ts`: the pace's range, storage and speed; each step done from the project
+  (a discarded take does not count); the credits' words with gaps for missing details. 32 page tests and the type
+  check pass.
+- **Checked on a copy of the page in a browser (not the program).** Pacing from `pacing.ts` itself over a 60-passage
+  text: 7.66 px/s measured against 7.58 expected at 150 words a minute, nothing moved while held, Escape stopped it,
+  and it stopped at the end of the text. The Book tab from `book.ts` with the program's commands stood in for and the
+  real outline of the owner's project: the six steps drawn, "Add the credits" giving Opening Credits first and Closing
+  Credits last with the step then done and "3 of 5 section(s) have a take", the suggested words shown, and the start
+  screen's steps. A first version let a frame count for at most a quarter of a second, which ran at a quarter of the
+  pace when frames came slowly; a slow frame now counts in full, up to a second.
+- **Not verified:** in the program itself with the booth recording (opening the booth lists the microphones, which
+  waits for the owner), keyboard only and a screen reader.

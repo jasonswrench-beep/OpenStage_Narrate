@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { blockMap, noteTitle, notesFor, readingMinutes, readPrefs, search, sectionWords } from "./bookview.ts";
-import type { Block, Manifest, Note } from "./booktypes.ts";
+import { blockMap, clampPace, creditsWords, noteTitle, notesFor, pacePixelsPerSecond, paceWords, readingMinutes, readPace, readPrefs, readySteps, search, sectionWords } from "./bookview.ts";
+import type { Block, Manifest, Note, Take } from "./booktypes.ts";
 
 const blocks: Block[] = [
   { id: "b-1", kind: "heading", level: 1, text: "Prologue" },
@@ -47,4 +47,47 @@ test("word counts, reading time and stored preferences", () => {
   assert.deepEqual(readPrefs(null), { size: 20, spacing: 1.6, contrast: "normal" });
   assert.deepEqual(readPrefs('{"size":28,"contrast":"dark","spacing":9}'), { size: 28, spacing: 1.6, contrast: "dark" });
   assert.deepEqual(readPrefs("not json"), { size: 20, spacing: 1.6, contrast: "normal" });
+});
+
+test("scrolling at a pace: the range, storage, and distance per second", () => {
+  assert.equal(readPace(null), 150);
+  assert.equal(readPace("abc"), 150);
+  assert.equal(readPace("173"), 170);
+  assert.equal(readPace("9999"), 300);
+  assert.equal(clampPace(20), 60);
+  // 150 words a minute over 300 words in 1,200 pixels: 2.5 words a second, 4 pixels a word.
+  assert.equal(pacePixelsPerSecond(150, 300, 1200), 10);
+  assert.equal(pacePixelsPerSecond(150, 0, 1200), 0);
+  assert.equal(paceWords(150, false, false), "150 words a minute.");
+  assert.equal(paceWords(150, true, true), "150 words a minute, held while the take is paused.");
+});
+
+test("getting ready to record: each step done from the project itself", () => {
+  const take = (t: Partial<Take>): Take => ({ id: "t", kind: "reading", section: null, discarded: false, ...t }) as Take;
+  const base = { ...m, title: "The Lamplighter's Ledger", author: "", narrator: "", current_revision: "rev-1", recording_revision: null, takes: [] } as unknown as Manifest;
+  let steps = readySteps(base);
+  assert.deepEqual(steps.map((s) => [s.key, s.done]), [["import", true], ["details", false], ["credits", false], ["lock", false], ["room_tone", false], ["record", false]]);
+  assert.match(steps[2]!.detail, /Missing: the opening and closing credits\./);
+  assert.equal(steps[5]!.detail, "0 of 2 section(s) have a take.");
+  assert.equal(readySteps({ ...base, current_revision: null })[0]!.done, false);
+  assert.match(readySteps({ ...base, current_revision: null })[0]!.detail, /save it as \.docx first/);
+
+  const ready = {
+    ...base,
+    author: "A. Writer",
+    narrator: "N. Reader",
+    recording_revision: "rev-1",
+    sections: [{ ...m.sections[0]!, id: "s-0", role: "opening_credits" }, ...m.sections, { ...m.sections[0]!, id: "s-9", role: "closing_credits" }],
+    takes: [take({ kind: "room_tone" }), take({ section: "s-0" }), take({ section: "s-1" }), take({ section: "s-2" }), take({ section: "s-9", discarded: true })],
+  } as unknown as Manifest;
+  steps = readySteps(ready);
+  assert.deepEqual(steps.map((s) => s.done), [true, true, true, true, true, false], "a discarded take does not count");
+  assert.equal(steps[5]!.detail, "3 of 4 section(s) have a take.");
+});
+
+test("suggested words for the credits, with gaps for missing details", () => {
+  const book = { ...m, title: "The Lamplighter's Ledger", author: "A. Writer", narrator: "" } as unknown as Manifest;
+  assert.equal(creditsWords(book, "opening_credits"), "The Lamplighter's Ledger. Written by A. Writer. Narrated by [the narrator].");
+  assert.equal(creditsWords(book, "closing_credits"), "This has been The Lamplighter's Ledger, written by A. Writer, narrated by [the narrator]. The end.");
+  assert.equal(creditsWords(book, "chapter"), null);
 });

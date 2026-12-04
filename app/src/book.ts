@@ -10,7 +10,8 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Block, BookView, Draft, Manifest, Note, NoteKind, NoteTarget, Op, ProjectView, Section, SectionRole } from "./booktypes.ts";
-import { blockMap, FLAG_WORDS, firstPassage, noteTitle, notesFor, readingMinutes, readPrefs, ROLE_WORDS, search, sectionWords, words, type ReadingPrefs } from "./bookview.ts";
+import { blockMap, creditsWords, FLAG_WORDS, firstPassage, noteTitle, notesFor, readingMinutes, readPrefs, readySteps, ROLE_WORDS, search, sectionWords, words, type ReadingPrefs, type ReadyKey } from "./bookview.ts";
+import { initPacing, paceControls, pacingStop } from "./pacing.ts";
 import { button, el, field, inputValue, say, type Child } from "./dom.ts";
 import { bookChanged, editorClosed, editorOpen, editorPanel, editToggleButton, initEditor } from "./editor.ts";
 import { initProof, proofBookChanged, proofClosed, proofOpen, proofPanel, proofToggleButton } from "./proof.ts";
@@ -32,6 +33,8 @@ let chapterOnly = false;
 let showDetails = false;
 let showSectionTools = false;
 let newTitle = "";
+/** The getting-ready steps on the book's page, until the narrator hides them. */
+let showReady = localStorage.getItem("narrate-ready") !== "hidden";
 /** The note being written or changed, if any. */
 let noteDraft: { id: string | null; kind: NoteKind["kind"]; target: "book" | "section" | "block"; word: string; respelling: string; name: string; text: string; link: string; reference: string | null } | null = null;
 /** In the import preview: the passage chosen to start a section at. */
@@ -115,6 +118,19 @@ function startScreen(): HTMLElement {
       button("Make a new project...", () => void newProject(), { class: "button button--primary", "data-key": "new-project" }),
     ),
     el("div", { class: "actions actions--center" }, button("Open a project...", () => void openProject(), { "data-key": "open-project" })),
+    el(
+      "section",
+      { class: "start-steps", "aria-labelledby": "start-steps-heading" },
+      el("h2", { id: "start-steps-heading" }, "From manuscript to recording"),
+      el(
+        "ol",
+        {},
+        el("li", {}, "Type the book's title and choose Make a new project. Pick an empty folder: the project keeps the manuscript, the takes and the edits there."),
+        el("li", {}, "Import the manuscript: Word (.docx), EPUB, Markdown or plain text. An older Word .doc: open it in Word and save it as .docx first. A PDF cannot be read reliably: use the file it was made from."),
+        el("li", {}, "Check how it was read: a row for each chapter, each with its role. Then Import."),
+        el("li", {}, "The book's page then lists what is left before recording: the author and narrator, the credits, locking the text, room tone, and a take of each section."),
+      ),
+    ),
     recent.length > 0 &&
       el(
         "div",
@@ -195,6 +211,20 @@ function previewScreen(): HTMLElement {
         ? "Nothing changes until you import. Passages that are the same as before keep their notes and, later, their recordings; changes are listed afterwards. The text you are recording against stays as it is."
         : "Nothing is saved until you import. Check the sections, give each the right role, and look at the marked passages. The manuscript file itself is only read.",
     ),
+    !isRevision &&
+      el(
+        "div",
+        { class: "callout import-guide" },
+        el("h2", {}, "How to check the import"),
+        el(
+          "ol",
+          {},
+          el("li", {}, "Each chapter should be one row under Sections. Two rows that are one chapter: Merge with next. A chapter that was not found: choose its first passage under The text, then Start a section at the chosen passage."),
+          el("li", {}, "Give each section its role: Front matter for a dedication or foreword, Chapter for the story, Back matter for acknowledgements or About the Author. A book without front or back matter is fine."),
+          el("li", {}, "The credits are not in a manuscript. After importing, the book's page offers to add them, with suggested words."),
+          el("li", {}, "Look at the passages under To look at before recording, then Import. The manuscript file itself is only read, never changed."),
+        ),
+      ),
     p.title && el("p", {}, `Title found: ${p.title}`),
     ...p.notices.map((n) => el("p", { class: "callout" }, n)),
     importActions(isRevision, "import-commit"),
@@ -336,6 +366,12 @@ function workspace(p: ProjectView): HTMLElement {
       currentRev && editToggleButton(),
       currentRev && proofToggleButton(),
       currentRev && deliverToggleButton(),
+      !showReady && button("Steps to get ready", () => {
+        showReady = true;
+        localStorage.setItem("narrate-ready", "shown");
+        focusAfter = "ready-hide";
+        render();
+      }, { "data-key": "ready-show" }),
       button(currentRev ? "Import a revised manuscript..." : "Import the manuscript...", () => void importManuscript(), { class: currentRev ? "button" : "button button--primary", "data-key": "import" }),
       button("Close project", () => void call<BookView>("book_close").then((v) => {
         projectClosed();
@@ -359,6 +395,7 @@ function workspace(p: ProjectView): HTMLElement {
       { class: "book" },
       head,
       showDetails && detailsForm(m),
+      readyPanel(p),
       el("section", { class: "panel", "aria-labelledby": "empty-heading" }, el("h2", { id: "empty-heading" }, "No manuscript yet"), el("p", {}, "Import the manuscript as Word (.docx), EPUB, Markdown or plain text, or drop the file on this window. You will see how it was read before anything is saved.")),
     );
   }
@@ -370,6 +407,7 @@ function workspace(p: ProjectView): HTMLElement {
     head,
     ...banners,
     showDetails && detailsForm(m),
+    readyPanel(p),
     deliverPanel(p),
     el(
       "p",
@@ -385,6 +423,76 @@ function workspace(p: ProjectView): HTMLElement {
     el("div", { class: `book-body${chapterOnly ? " book-body--chapter" : ""}` }, !chapterOnly && outline(m, byId, section), section ? reader(m, byId, section) : el("p", {}, "The outline is empty.")),
     revisions(m),
   );
+}
+
+// ---- Getting the book ready to record (owner's request, 2026-12-03) ---------------------------------------------
+
+/** The steps from the manuscript to recording, each done or not from the project itself, with a way to do the next. */
+function readyPanel(p: ProjectView): HTMLElement | null {
+  if (!showReady) return null;
+  const m = p.manifest;
+  const steps = readySteps(m);
+  const next = steps.find((s) => !s.done);
+  return el(
+    "section",
+    { class: "panel ready", "aria-labelledby": "ready-heading" },
+    el("h2", { id: "ready-heading" }, next ? "Getting the book ready to record" : "The book is ready to record"),
+    el("p", {}, next ? `Next: ${next.title.toLowerCase()}.` : "Every step is done. Next, proof-listen to the takes, then deliver."),
+    el(
+      "ol",
+      { class: "ready-steps" },
+      ...steps.map((s) =>
+        el(
+          "li",
+          { class: `ready-step${s === next ? " ready-step--next" : ""}` },
+          el("span", { class: "ready-title" }, s.title),
+          " ",
+          el("span", { class: `badge ${s.done ? "badge--pass" : s === next ? "badge--warning" : "badge--not_applicable"}` }, s.done ? "Done" : s === next ? "Next" : "To do"),
+          el("p", { class: "muted ready-detail" }, s.detail),
+          !s.done && readyAction(s.key, p),
+        ),
+      ),
+    ),
+    button("Hide these steps", () => {
+      showReady = false;
+      localStorage.setItem("narrate-ready", "hidden");
+      focusAfter = "ready-show";
+      render();
+    }, { class: "button button--small", "data-key": "ready-hide" }),
+  );
+}
+
+function readyAction(key: ReadyKey, p: ProjectView): Child {
+  const m = p.manifest;
+  switch (key) {
+    case "import":
+      return button("Import the manuscript...", () => void importManuscript(), { class: "button button--small", "data-key": "ready-import" });
+    case "details":
+      return button("Open Book details", () => {
+        showDetails = true;
+        focusAfter = "details-title";
+        render();
+      }, { class: "button button--small", "data-key": "ready-details" });
+    case "credits":
+      return button("Add the credits to the outline", () => void addCredits(m), { class: "button button--small", "data-key": "ready-credits" });
+    case "lock":
+      return m.current_revision ? button("Lock the text for recording", () => void apply({ op: "lock_revision", revision: m.current_revision! }, "ready-hide").then((ok) => ok && say("Locked: takes are recorded against this revision.")), { class: "button button--small", "data-key": "ready-lock" }) : null;
+    case "room_tone":
+    case "record":
+      if (boothOpen()) return el("p", { class: "muted" }, key === "room_tone" ? "In the booth above: Open the input, then Record room tone." : "In the booth above: choose a section in the outline, then Record this section.");
+      // One way into the booth: room tone comes first, in the same booth.
+      if (key === "record" && !readySteps(m).find((s) => s.key === "room_tone")!.done) return null;
+      return toggleButton();
+  }
+}
+
+/** Adds the opening credits first and the closing credits last, whichever are missing. */
+async function addCredits(m: Manifest): Promise<void> {
+  let ok = true;
+  if (!m.sections.some((s) => s.role === "opening_credits")) ok = await apply({ op: "add_section", index: 0, role: "opening_credits", spoken_heading: "Opening Credits" }, "ready-hide");
+  const now = view?.project?.manifest ?? m;
+  if (ok && !now.sections.some((s) => s.role === "closing_credits")) ok = await apply({ op: "add_section", index: now.sections.length, role: "closing_credits", spoken_heading: "Closing Credits" }, "ready-hide");
+  if (ok) say("Added the credits: the opening credits first in the outline, the closing credits last. Each shows suggested words to read.");
 }
 
 function importReport(c: NonNullable<BookView["lastImport"]>["changes"] & object): HTMLElement {
@@ -451,6 +559,7 @@ function outlineItem(s: Section, i: number, w: number): HTMLElement {
 }
 
 function choose(sectionId: string, focusFirst = false): void {
+  if (sectionId !== selected) pacingStop("Stopped scrolling: another section is shown.");
   selected = sectionId;
   const s = view?.project?.manifest.sections.find((x) => x.id === sectionId);
   current = s ? firstPassage(s) ?? null : null;
@@ -589,6 +698,14 @@ function reader(m: Manifest, byId: Map<string, Block>, s: Section): HTMLElement 
     { class: `reader${boothOpen() ? " reader--booth" : ""}${editorOpen() || proofOpen() ? " reader--editing" : ""}`, "aria-labelledby": "reader-heading" },
     el("h2", { id: "reader-heading", tabindex: "-1", "data-key": "reader" }, s.spoken_heading || "(no heading)"),
     el("p", { class: "muted" }, `Section ${index + 1} of ${m.sections.length}. ${ROLE_WORDS[s.role]}. File: ${s.file_name}.`),
+    creditsWords(m, s.role) &&
+      el(
+        "div",
+        { class: "callout credits-words" },
+        el("p", {}, el("strong", {}, "Suggested words to read")),
+        el("p", { class: "credits-script" }, creditsWords(m, s.role)),
+        el("p", { class: "muted" }, "Made from the title, author and narrator under Book details; read them as they are or in your own words. ACX needs at least the title, the author and the narrator in the opening credits, and the closing credits to make clear the book has ended."),
+      ),
     el(
       "div",
       { class: "reading-controls" },
@@ -603,6 +720,8 @@ function reader(m: Manifest, byId: Map<string, Block>, s: Section): HTMLElement 
       }, { class: "button button--small", "aria-pressed": String(chapterOnly), "data-key": "chapter-only" }),
       el("label", { class: "inline-label", for: "find" }, "Find in the book "),
       findInput,
+      // With the booth's input open, the pace is in the booth, which stays in view; otherwise here.
+      !boothArmed() && paceControls(),
     ),
     query.trim().length >= 2 &&
       el(
@@ -884,6 +1003,7 @@ export async function startBook(): Promise<void> {
     root.replaceChildren(el("p", {}, "Book projects run in the OpenStage Narrate program; this browser preview cannot reach them."));
     return;
   }
+  initPacing(render);
   await listen("book-changed", async () => {
     const v = await call<BookView>("book_view");
     previewPick = null;

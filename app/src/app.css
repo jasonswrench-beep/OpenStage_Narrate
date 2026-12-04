@@ -374,6 +374,26 @@ a { color: var(--nr-action-text); }
 .booth-wave { max-width: 42em; margin-top: var(--os-space-2); border: 1px solid var(--os-divider); border-radius: var(--os-radius-sm); overflow: hidden; background: #ffffff; }
 .booth-wave-canvas { display: block; width: 100%; height: 72px; }
 .booth-wave-words { margin: var(--os-space-1) 0; }
+/* Scrolling the text at a reading pace: in the booth while its input is open, otherwise with the reading controls. */
+.pace { display: flex; flex-wrap: wrap; align-items: center; gap: var(--os-space-2); margin-top: var(--os-space-2); }
+.pace-words { font-variant-numeric: tabular-nums; }
+.reading-controls .pace { margin-top: 0; }
+
+/* Getting the book ready to record, and the guides on the start and import screens. */
+.ready-steps { margin: var(--os-space-2) 0 var(--os-space-3); padding-left: var(--os-space-5); }
+.ready-step { margin-bottom: var(--os-space-2); }
+.ready-step--next { font-weight: 600; }
+.ready-step--next .ready-detail { font-weight: 400; }
+.ready-title { font-weight: 600; }
+.ready-detail { margin: 2px 0 var(--os-space-1); }
+.import-guide h2 { margin-top: 0; font-size: var(--os-heading-size); }
+.import-guide ol, .start-steps ol { margin: 0; padding-left: var(--os-space-5); }
+.import-guide li, .start-steps li { margin-bottom: var(--os-space-1); }
+.start-steps { text-align: left; margin-top: var(--os-space-4); }
+.start-steps h2 { font-size: var(--os-heading-size); }
+.credits-words { margin: var(--os-space-3) 0; }
+.credits-words p { margin: 0 0 var(--os-space-1); }
+.credits-script { font-size: 1.15em; }
 .booth-actions { margin: var(--os-space-2) 0; }
 /* Record: white on #b44248 is 5.51:1. */
 .button--record { background: var(--os-danger); border-color: var(--os-danger); color: #fff; font-weight: 700; }

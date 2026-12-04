@@ -124,3 +124,108 @@ export function readPrefs(raw: string | null): ReadingPrefs {
     return { ...DEFAULT_PREFS };
   }
 }
+
+// ---- Scrolling the text at a reading pace (owner's request, 2026-12-03) ------------------------------------------
+// The text moves up at the narrator's pace in words a minute: the section's height over its words gives the distance
+// per word. A guide, not a measurement: the narrator speeds it up or slows it down, and scrolling by hand still works.
+
+export const PACE_DEFAULT = 150;
+export const PACE_MIN = 60;
+export const PACE_MAX = 300;
+export const PACE_STEP = 10;
+
+/** A pace held to the range, in steps of ten words a minute. */
+export function clampPace(n: number): number {
+  if (!Number.isFinite(n)) return PACE_DEFAULT;
+  return Math.max(PACE_MIN, Math.min(PACE_MAX, Math.round(n / PACE_STEP) * PACE_STEP));
+}
+
+/** The pace from storage, or the default. */
+export function readPace(raw: string | null): number {
+  const n = Number(raw);
+  return raw && Number.isFinite(n) && n > 0 ? clampPace(n) : PACE_DEFAULT;
+}
+
+/** How far the text moves each second (pixels) for a pace, a section's words and its height on screen. */
+export function pacePixelsPerSecond(wordsPerMinute: number, wordCount: number, heightPx: number): number {
+  if (wordCount <= 0 || heightPx <= 0) return 0;
+  return (wordsPerMinute / 60) * (heightPx / wordCount);
+}
+
+/** The pace in words: "150 words a minute, scrolling". */
+export function paceWords(wordsPerMinute: number, running: boolean, held: boolean): string {
+  return `${wordsPerMinute} words a minute${running ? (held ? ", held while the take is paused" : ", scrolling") : ""}.`;
+}
+
+// ---- Getting a book ready to record (owner's request, 2026-12-03) -----------------------------------------------
+// The steps from an imported manuscript to recording, each done or not from the project itself, so the narrator
+// always sees what comes next. Checking how the manuscript was read is in the import preview, before anything exists.
+
+export type ReadyKey = "import" | "details" | "credits" | "lock" | "room_tone" | "record";
+
+export interface ReadyStep {
+  key: ReadyKey;
+  title: string;
+  done: boolean;
+  /** What to do, or what is done, in words. */
+  detail: string;
+}
+
+export function readySteps(m: Manifest): ReadyStep[] {
+  const has = (role: SectionRole) => m.sections.some((s) => s.role === role);
+  const takes = m.takes.filter((t) => !t.discarded);
+  const recorded = m.sections.filter((s) => takes.some((t) => t.kind === "reading" && t.section === s.id)).length;
+  const missingCredits = [!has("opening_credits") && "opening", !has("closing_credits") && "closing"].filter(Boolean);
+  const imported = !!m.current_revision;
+  return [
+    {
+      key: "import",
+      title: "Import the manuscript",
+      done: imported,
+      detail: imported
+        ? "Imported. A later version of the manuscript comes in as a revised manuscript."
+        : "Word (.docx), EPUB, Markdown or plain text. An older Word .doc: open it in Word and save it as .docx first. A PDF cannot be read reliably: use the file it was made from.",
+    },
+    {
+      key: "details",
+      title: "Add the author and narrator",
+      done: !!m.author.trim() && !!m.narrator.trim(),
+      detail: m.author.trim() && m.narrator.trim() ? `${m.title} by ${m.author}, narrated by ${m.narrator}.` : "The credits and the delivery use them. Under Book details.",
+    },
+    {
+      key: "credits",
+      title: "Add the opening and closing credits",
+      done: missingCredits.length === 0,
+      detail: missingCredits.length === 0
+        ? "Both are in the outline."
+        : `No manuscript has them: ACX requires opening and closing credits, recorded as files of their own. Missing: the ${missingCredits.join(" and ")} credits.`,
+    },
+    {
+      key: "lock",
+      title: "Lock the text for recording",
+      done: imported && m.recording_revision === m.current_revision,
+      detail: imported && m.recording_revision === m.current_revision ? "Locked: takes are recorded against this revision." : "Once the text is approved. Takes then match the text they were read from, even after a revised manuscript comes in.",
+    },
+    {
+      key: "room_tone",
+      title: "Record room tone",
+      done: takes.some((t) => t.kind === "room_tone"),
+      detail: takes.some((t) => t.kind === "room_tone") ? "Recorded." : "About a minute of the room with you sitting still and quiet, in the booth. The editor fills gaps with it.",
+    },
+    {
+      key: "record",
+      title: "Record each section",
+      done: m.sections.length > 0 && recorded === m.sections.length,
+      detail: `${recorded} of ${m.sections.length} section(s) have a take.`,
+    },
+  ];
+}
+
+/** Suggested words for a credits section, from the book's details; a gap is shown where a detail is missing. */
+export function creditsWords(m: Manifest, role: SectionRole): string | null {
+  const author = m.author.trim() || "[the author]";
+  const narrator = m.narrator.trim() || "[the narrator]";
+  if (role === "opening_credits") return `${m.title}. Written by ${author}. Narrated by ${narrator}.`;
+  if (role === "closing_credits") return `This has been ${m.title}, written by ${author}, narrated by ${narrator}. The end.`;
+  return null;
+}
