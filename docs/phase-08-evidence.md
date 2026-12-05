@@ -329,3 +329,49 @@ script fills the disk completely.
 - **An unplugged microphone** (also 4.05): needs the owner's interface and microphone.
 - Copying a project **while it is open** (not tried): the `.lock` file is held without sharing, so Windows is expected
   to refuse to copy it and a copy in Explorer to stop there. Close the project first.
+
+## 8.05 (part): accessibility, the parts a script can measure
+
+**State: every screen but the booth checked by script on a development build (2026-12-05): the suite's checker, the
+keyboard, text at 200% and 400%, and the focus after closing a panel; three faults fixed. Not yet: the booth (it opens
+an input, so it waits for the owner's go-ahead), and everything only a person can judge: NVDA, a keyboard-only
+session, Windows high contrast and text size.**
+
+`tools/dev/drive-a11y.mjs` starts a development build on the demo book (generated audio; nothing played, no input
+opened) and goes through nine screens: the file checker before and after a check, the book's start screen, the book,
+its details, the editor, proof-listening, mastering and delivery, and the import preview of a revised manuscript. On
+each:
+
+1. **The suite's checker** (`openstage-a11y` 0.1.0, A11Y-1 revision 1.0, built from openstage-core at `a11y-v0.1.0`)
+   on a standalone copy of the page: **0 failures on every screen**; the one item to review on each is the inactive
+   tab's `tabindex="-1"` (the ARIA tabs pattern: arrow keys move between the tabs, as in phases 02 to 07).
+2. **The keyboard**: Tab from the top goes round every control and comes back to the first (no trap; 7 to 81 stops);
+   every control it reaches shows a focus ring (an outline or the focus shadow); no visible control that can be used
+   is left out (the contents of a folded `details` and the unchosen radio buttons of a group are rightly skipped).
+3. **Text scaling**: the page laid out as a 1200-pixel window at 200% and 400% (600 and 300 pixels to the page):
+   nothing wider than the window, no words cut off.
+4. **Focus after closing** the book details, the editor, proof-listening and delivery by the keyboard: back on the
+   button that opened it each time.
+
+Found and fixed:
+
+- **At 400%, the navy bar ran past the window** (the program's name, both tabs, "Add files..." and "Add a folder..."
+  on one line 208 pixels too wide). On a narrow window it now wraps onto as many lines as it needs (and is not
+  pinned, as before).
+- **A long folder path in the recent projects list** could not break, so at 400% the start screen was wider than the
+  window. Long words and paths now break where they must (`overflow-wrap: break-word` on the page).
+- **The checker's verdict stayed on the status line over the book** after changing tabs ("Not ready: some checks
+  failed..." under the book's page). The status line is cleared when the tab changes.
+
+The script's own first runs counted folded and unchosen controls as missed, treated text hidden for the eye on
+purpose (read by screen readers) as cut off, and once walked the checker's results while they were still being
+drawn; each was corrected and the run repeated. Results: 59 of 59, three runs in a row
+(`docs/evidence/phase-08-a11y.json`; at 200%: `phase-08-a11y-book-200.png`, `-deliver-200.png`, `-checker-200.png`).
+
+### Not yet checked
+
+- **The booth** with the same checks (`--booth`, the generated test signal; the setup lists the inputs, none is
+  opened): waits for the owner's go-ahead.
+- **For a person** (`TESTING-TODO.md`, phase 08): a whole session with NVDA and the keyboard alone, from opening a
+  book to the package; Windows' own text size at 200% and high contrast; the status during recording and export as
+  heard, not only as written.

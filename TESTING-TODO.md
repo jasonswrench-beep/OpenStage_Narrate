@@ -124,6 +124,16 @@ ears.
 - [ ] **The phase 07 gate**: a two-chapter package with separate credits and a retail sample; a proof-listener
       approves it; one chapter replaced without disturbing the rest; the package through ACX's own upload checks.
 
+## Phase 08 (accessibility, 8.05)
+
+- [ ] **A whole session with NVDA and the keyboard alone**: open the book, read a chapter, record a take (R, N, M, P,
+      S), punch in, log and fix a pickup, sign off, master and make the package. Is every state read in words, and is
+      the focus always where you expect it, above all back on the manuscript after recording?
+- [ ] **Windows' own text size at 200%** (Settings, Accessibility, Text size) and **high contrast**: every screen,
+      the booth included. Is anything cut off, overlapping or shown only by colour?
+- [ ] **The status while recording and while making the package**, heard with NVDA: often enough to follow, never so
+      often it talks over the reading?
+
 ## Phase 08 (the installer)
 
 - [ ] **Install it yourself, by hand.** Run `app\src-tauri\target\release\bundle\nsis\OpenStage Narrate_0.0.1_x64-setup.exe`

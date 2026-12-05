@@ -16,6 +16,8 @@ const tabs: Record<Tab, { tab: HTMLButtonElement; panel: HTMLElement }> = {
 const checkerOnly = document.querySelectorAll<HTMLElement>("[data-tab=checker]");
 
 function choose(which: Tab, focus = false): void {
+  // The status line belongs to the part that said it: a checker's verdict is not left showing over the book.
+  if (tabs[which].panel.hidden) document.getElementById("status")!.textContent = "";
   for (const [name, t] of Object.entries(tabs) as [Tab, (typeof tabs)[Tab]][]) {
     const on = name === which;
     t.tab.setAttribute("aria-selected", String(on));

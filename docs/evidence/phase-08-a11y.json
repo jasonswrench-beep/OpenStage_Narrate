@@ -1,0 +1,301 @@
+{
+  "project": "(narrate-project demo-book, in a scratch folder)",
+  "when": "2026-12-05T16:29:48.916Z",
+  "results": [
+    {
+      "name": "checker-start: the checker finds no failure",
+      "ok": true,
+      "detail": "0 failure(s), 1 to review; review: keyboard-reach at html/body/header[1]/div[1]/button[1]: This tab has been taken out of the Tab order (tabindex -1)."
+    },
+    {
+      "name": "checker-start: Tab goes round every control and back (no trap)",
+      "ok": true,
+      "detail": "7 stops"
+    },
+    {
+      "name": "checker-start: every control the keyboard reaches shows where it is",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "checker-start: no control left out of the Tab order",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "checker-start: at 200%, nothing wider than the window and no words cut off",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "checker-start: at 400%, nothing wider than the window and no words cut off",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "checker-results: the checker finds no failure",
+      "ok": true,
+      "detail": "0 failure(s), 1 to review; review: keyboard-reach at html/body/header[1]/div[1]/button[1]: This tab has been taken out of the Tab order (tabindex -1)."
+    },
+    {
+      "name": "checker-results: Tab goes round every control and back (no trap)",
+      "ok": true,
+      "detail": "19 stops"
+    },
+    {
+      "name": "checker-results: every control the keyboard reaches shows where it is",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "checker-results: no control left out of the Tab order",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "checker-results: at 200%, nothing wider than the window and no words cut off",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "checker-results: at 400%, nothing wider than the window and no words cut off",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the checker's verdict is not left on the status line over the book",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "book-start: the checker finds no failure",
+      "ok": true,
+      "detail": "0 failure(s), 1 to review; review: keyboard-reach at html/body/header[1]/div[1]/button[2]: This tab has been taken out of the Tab order (tabindex -1)."
+    },
+    {
+      "name": "book-start: Tab goes round every control and back (no trap)",
+      "ok": true,
+      "detail": "11 stops"
+    },
+    {
+      "name": "book-start: every control the keyboard reaches shows where it is",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "book-start: no control left out of the Tab order",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "book-start: at 200%, nothing wider than the window and no words cut off",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "book-start: at 400%, nothing wider than the window and no words cut off",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "book: the checker finds no failure",
+      "ok": true,
+      "detail": "0 failure(s), 1 to review; review: keyboard-reach at html/body/header[1]/div[1]/button[2]: This tab has been taken out of the Tab order (tabindex -1)."
+    },
+    {
+      "name": "book: Tab goes round every control and back (no trap)",
+      "ok": true,
+      "detail": "36 stops"
+    },
+    {
+      "name": "book: every control the keyboard reaches shows where it is",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "book: no control left out of the Tab order",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "book: at 200%, nothing wider than the window and no words cut off",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "book: at 400%, nothing wider than the window and no words cut off",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "book-details: the checker finds no failure",
+      "ok": true,
+      "detail": "0 failure(s), 1 to review; review: keyboard-reach at html/body/header[1]/div[1]/button[2]: This tab has been taken out of the Tab order (tabindex -1)."
+    },
+    {
+      "name": "book-details: Tab goes round every control and back (no trap)",
+      "ok": true,
+      "detail": "40 stops"
+    },
+    {
+      "name": "book-details: every control the keyboard reaches shows where it is",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "book-details: no control left out of the Tab order",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "book-details: at 200%, nothing wider than the window and no words cut off",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "book-details: at 400%, nothing wider than the window and no words cut off",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "editor: the checker finds no failure",
+      "ok": true,
+      "detail": "0 failure(s), 1 to review; review: keyboard-reach at html/body/header[1]/div[1]/button[2]: This tab has been taken out of the Tab order (tabindex -1)."
+    },
+    {
+      "name": "editor: Tab goes round every control and back (no trap)",
+      "ok": true,
+      "detail": "64 stops"
+    },
+    {
+      "name": "editor: every control the keyboard reaches shows where it is",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "editor: no control left out of the Tab order",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "editor: at 200%, nothing wider than the window and no words cut off",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "editor: at 400%, nothing wider than the window and no words cut off",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "proof: the checker finds no failure",
+      "ok": true,
+      "detail": "0 failure(s), 1 to review; review: keyboard-reach at html/body/header[1]/div[1]/button[2]: This tab has been taken out of the Tab order (tabindex -1)."
+    },
+    {
+      "name": "proof: Tab goes round every control and back (no trap)",
+      "ok": true,
+      "detail": "46 stops"
+    },
+    {
+      "name": "proof: every control the keyboard reaches shows where it is",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "proof: no control left out of the Tab order",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "proof: at 200%, nothing wider than the window and no words cut off",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "proof: at 400%, nothing wider than the window and no words cut off",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "deliver: the checker finds no failure",
+      "ok": true,
+      "detail": "0 failure(s), 1 to review; review: keyboard-reach at html/body/header[1]/div[1]/button[2]: This tab has been taken out of the Tab order (tabindex -1)."
+    },
+    {
+      "name": "deliver: Tab goes round every control and back (no trap)",
+      "ok": true,
+      "detail": "81 stops"
+    },
+    {
+      "name": "deliver: every control the keyboard reaches shows where it is",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "deliver: no control left out of the Tab order",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "deliver: at 200%, nothing wider than the window and no words cut off",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "deliver: at 400%, nothing wider than the window and no words cut off",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "focus after closing the book details: on its button or the manuscript, not lost",
+      "ok": true,
+      "detail": "button “Book details”"
+    },
+    {
+      "name": "focus after closing the editor: on its button or the manuscript, not lost",
+      "ok": true,
+      "detail": "button “Edit the audio”"
+    },
+    {
+      "name": "focus after closing proof-listening: on its button or the manuscript, not lost",
+      "ok": true,
+      "detail": "button “Proof-listen”"
+    },
+    {
+      "name": "focus after closing mastering and delivery: on its button or the manuscript, not lost",
+      "ok": true,
+      "detail": "button “Master and deliver”"
+    },
+    {
+      "name": "import-preview: the checker finds no failure",
+      "ok": true,
+      "detail": "0 failure(s), 1 to review; review: keyboard-reach at html/body/header[1]/div[1]/button[2]: This tab has been taken out of the Tab order (tabindex -1)."
+    },
+    {
+      "name": "import-preview: Tab goes round every control and back (no trap)",
+      "ok": true,
+      "detail": "7 stops"
+    },
+    {
+      "name": "import-preview: every control the keyboard reaches shows where it is",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "import-preview: no control left out of the Tab order",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "import-preview: at 200%, nothing wider than the window and no words cut off",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "import-preview: at 400%, nothing wider than the window and no words cut off",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}

@@ -304,6 +304,8 @@ mark { background: #fff2a8; color: #192a43; }
 
 
 main { display: block; padding: var(--os-space-5) var(--os-space-4) 64px; outline: none; }
+/* Long paths and file names break where they must, so large text never runs off the window. */
+main { overflow-wrap: break-word; }
 .muted { color: var(--os-muted); }
 h1 { font-size: 24px; line-height: 1.25; margin: var(--os-space-3) 0 var(--os-space-1); }
 h2 { font-size: var(--os-title-size); margin: 0 0 var(--os-space-3); }
@@ -348,6 +350,9 @@ a { color: var(--nr-action-text); }
 @media (max-width: 640px) {
   html { scroll-padding-top: var(--os-space-3); }
   .shell { position: static; }
+  /* Text at 400% (a window 300 pixels wide to the page): the bar's parts go onto as many lines as they need. */
+  .shell { flex-wrap: wrap; height: auto; min-height: var(--os-shell-height); padding-top: var(--os-space-2); padding-bottom: var(--os-space-2); row-gap: var(--os-space-2); }
+  .shell-spacer { display: none; }
   .welcome { margin: var(--os-space-4) auto; padding: var(--os-space-4); }
   main { padding-left: var(--os-space-3); padding-right: var(--os-space-3); }
   .panel { padding: var(--os-space-3); }

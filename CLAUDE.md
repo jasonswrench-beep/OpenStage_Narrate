@@ -75,7 +75,8 @@ on `ROADMAP.md` is agreed with the owner first. The product proposal is `docs/so
 - `fixtures/benchmark/`: the benchmark script; `tools/make_benchmark.py` rebuilds its Word and EPUB copies.
 - `tools/dev/`: drive and inspect the running program through WebView2's DevTools port (start it with
   `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=PORT`): `drive-checker.mjs` (add files with the
-  development command, check, read, screenshot), `drive-full-disk.mjs` (a nearly full and a full disk through the window) and `drive-booth-room.mjs` (the booth's
+  development command, check, read, screenshot), `drive-a11y.mjs` (every screen: the suite's checker, Tab order and focus, text at 200% and 400%),
+  `drive-full-disk.mjs` (a nearly full and a full disk through the window) and `drive-booth-room.mjs` (the booth's
   time left, with the test signal), both on the small drive only, `drive-scenarios.mjs` (cancel, a changed file, playback; PASS or
   FAIL), `snapshot-page.mjs` (a standalone HTML copy for `openstage-a11y check`), `read-window.mjs`, `shot-window.mjs`,
   `small-disk.ps1` (a small virtual drive for the full-disk test; needs one administrator prompt the owner approves).

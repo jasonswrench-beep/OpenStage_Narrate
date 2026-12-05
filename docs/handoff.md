@@ -106,7 +106,9 @@ fresh session can resume. Detail for each phase is in `docs/phase-NN-evidence.md
 6. **The owner tries the 2026-12-03 features** in the real program on their book (pacing, the steps panel, the
    credits), and installs the program by hand with the keyboard and NVDA (`TESTING-TODO.md`, phase 08).
 
-**Last verified task (2026-12-05):** 8.02 in part, the warnings for little free disk (`core/src/space.rs`; the book's
+**Last verified task (2026-12-05):** 8.05 in part, accessibility by script on every screen but the booth
+(`tools/dev/drive-a11y.mjs`, 59 of 59 three times; three faults fixed; `docs/phase-08-evidence.md`), then
+`RUN TESTS.bat`. Before it, 8.02 in part, the warnings for little free disk (`core/src/space.rs`; the book's
 page, the booth, the delivery panel), checked through the release program on the small virtual drive, 26 of 26 twice
 with the full-disk checks, and the booth's with the test signal in a development build, 10 of 10 twice
 (`tools/dev/drive-booth-room.mjs`, `docs/phase-08-evidence.md`), then `RUN TESTS.bat`. Before it, 8.03 in part, a full disk through the release program's window on the small
@@ -116,7 +118,9 @@ parallel; the full run passed before that commit (`RUN TESTS.bat` from PowerShel
 tests and every integration file, page tests, type check, window Rust all 0). Before it, 8.06 in part, the
 installer, at `492c385`.
 
-**Next unblocked task for code:** the accessibility pass (8.05). Possible follow-ups the owner has
+**Next unblocked task for code:** the booth's accessibility checks (`drive-a11y.mjs --booth`, the test signal; ask
+the owner first); the rest of 8.05 is the owner's (NVDA, keyboard-only session, Windows text size and high contrast:
+`TESTING-TODO.md`). Possible follow-ups the owner has
 not asked for: suggesting every level at once (95 s, one section at a time), and checking each file as soon as it is
 encoded. Ask the owner before anything that opens the booth. Builds and test runs need the short PATH for the process
 (see above). Program windows go on the owner's second screen unless it is a live demo.
