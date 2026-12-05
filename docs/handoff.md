@@ -106,16 +106,17 @@ fresh session can resume. Detail for each phase is in `docs/phase-NN-evidence.md
 6. **The owner tries the 2026-12-03 features** in the real program on their book (pacing, the steps panel, the
    credits), and installs the program by hand with the keyboard and NVDA (`TESTING-TODO.md`, phase 08).
 
-**Last verified task (2026-12-05):** 8.03 in part, a full disk through the release program's window on the small
+**Last verified task (2026-12-05):** 8.02 in part, the warnings for little free disk (`core/src/space.rs`; the book's
+page, the booth, the delivery panel), checked through the release program on the small virtual drive, 26 of 26 twice
+with the full-disk checks (`docs/phase-08-evidence.md`), then `RUN TESTS.bat`. Before it, 8.03 in part, a full disk through the release program's window on the small
 virtual drive, 20 of 20 twice (`docs/phase-08-evidence.md`), then `RUN TESTS.bat`. Before it, a disk that really fills: the engine on a 1.5 GB virtual drive,
 three runs alike (`docs/phase-08-evidence.md`), then `RUN TESTS.bat`. Before it, 8.03's kill tests and the release program's 20 checks (`docs/phase-08-evidence.md`); then `RUN TESTS.bat` passed from a clean build (C: had filled; the build folders were deleted at the owner's word), and the recovery tests five times more. Before it, 8.02 in part, the long book timed and mastering, encoding and checking made
 parallel; the full run passed before that commit (`RUN TESTS.bat` from PowerShell with the short PATH: engine 110 unit
 tests and every integration file, page tests, type check, window Rust all 0). Before it, 8.06 in part, the
 installer, at `492c385`.
 
-**Next unblocked task for code:** finishing a session with little free space (8.02: the program does not yet warn
-when the disk is nearly full), on the small virtual disk again (`tools/dev/small-disk.ps1`, one administrator
-prompt the owner approves); then the accessibility pass (8.05). Possible follow-ups the owner has
+**Next unblocked task for code:** the booth's low-space words driven with the test signal (asks the owner first: it
+opens the booth), then the accessibility pass (8.05). Possible follow-ups the owner has
 not asked for: suggesting every level at once (95 s, one section at a time), and checking each file as soon as it is
 encoded. Ask the owner before anything that opens the booth. Builds and test runs need the short PATH for the process
 (see above). Program windows go on the owner's second screen unless it is a live demo.

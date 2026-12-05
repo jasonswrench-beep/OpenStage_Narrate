@@ -88,6 +88,17 @@ export interface ProjectView {
   openReport: OpenReport | null;
   /** Why the last changes are not saved yet (a full disk); they are kept, and saved once there is room. */
   unsaved: string | null;
+  /** The room left on the project's disk, as recording time at 48 kHz, 24-bit; null if it could not be read. */
+  room: Room | null;
+}
+
+/** Room on the disk for recording (checklist 8.02). */
+export interface Room {
+  free_bytes: number;
+  minutes: number;
+  level: "enough" | "low" | "very_low";
+  /** Said when the level is not enough. */
+  words: string | null;
 }
 
 export interface ProposedSection {
@@ -275,6 +286,9 @@ export interface DeliverView {
   cover: { file: string; original_name: string; sha256: string } | null;
   fileLimitSeconds: number;
   sampleLimitSeconds: number;
+  /** Said when mastering what needs it, or making the package, will not fit on the disk. */
+  masterRoom: string | null;
+  packageRoom: string | null;
 }
 export interface DeliverFinished {
   folder: string | null;
@@ -527,6 +541,8 @@ export interface BoothView {
   levels: Levels | null;
   ended: string | null;
   settings: BoothSettings;
+  /** The recording time left on the project's disk, while armed. */
+  room: Room | null;
 }
 export interface DeviceView {
   name: string;

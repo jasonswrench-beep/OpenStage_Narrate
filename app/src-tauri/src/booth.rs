@@ -11,6 +11,7 @@ use cpal::{FromSample, SampleFormat, SizedSample};
 use narrate_core::project::takes::{self, NewTake};
 use narrate_core::project::{DeviceInfo, MarkKind, Op, Project, TakeKind};
 use narrate_core::record::{CaptureInput, Finished, Levels, Recorder, TestSignal};
+use narrate_core::space::{self, Room};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::mpsc;
@@ -77,6 +78,8 @@ pub struct BoothView {
     /// A take that ended by itself since the page last asked (the device lost, the disk full).
     ended: Option<String>,
     settings: Settings,
+    /// The recording time left on the project's disk at the input's rate and the takes' bits, while armed.
+    room: Option<Room>,
 }
 
 /// Held, never read: dropping it stops the input.
@@ -101,6 +104,10 @@ pub struct Booth {
     live: Option<Live>,
     take: Option<CurrentTake>,
     ended: Option<String>,
+    /// The open project's folder, for the room left on its disk (checklist 8.02).
+    folder: Option<PathBuf>,
+    /// The room last read, and when: read at most once a second, not at every meter reading.
+    room: Option<(std::time::Instant, Room)>,
 }
 
 pub type BoothState = Mutex<Booth>;
@@ -417,8 +424,30 @@ impl Booth {
         Some(reason)
     }
 
+    /// Where the open project is, so the booth can say how much recording its disk has room for.
+    pub fn set_folder(&mut self, folder: Option<PathBuf>) {
+        if self.folder != folder {
+            self.room = None;
+        }
+        self.folder = folder;
+    }
+
+    fn room(&mut self) -> Option<Room> {
+        let (rate, folder) = (self.input_rate()?, self.folder.clone()?);
+        if let Some((at, r)) = &self.room {
+            if at.elapsed() < std::time::Duration::from_secs(1) {
+                return Some(r.clone());
+            }
+        }
+        let r = space::room(space::free_bytes(&folder).ok()?, rate, self.settings.bits);
+        self.room = Some((std::time::Instant::now(), r.clone()));
+        Some(r)
+    }
+
     pub fn view(&mut self) -> BoothView {
+        let room = self.room();
         BoothView {
+            room,
             armed: self.live.as_ref().map(|l| l.info.clone()),
             monitor_problem: self.live.as_ref().and_then(|l| l.monitor_problem.clone()),
             take: self.take.clone(),

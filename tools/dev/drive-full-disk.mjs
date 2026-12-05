@@ -3,8 +3,9 @@ import { createHash } from "node:crypto";
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, statfsSync, writeFileSync, writeSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
-// Checklist 8.03 through the window: the disk really fills while the program changes a book, closes and opens it,
-// masters it and makes its package. Run on the small virtual drive (tools/dev/small-disk.ps1), never on a disk in use:
+// Checklists 8.02 and 8.03 through the window: the warnings when the disk is nearly full (the book's page, the
+// delivery panel), then the disk really fills while the program changes a book, closes and opens it, masters it and
+// makes its package. Run on the small virtual drive (tools/dev/small-disk.ps1), never on a disk in use:
 // the script fills the drive with a file of zeros, `filler.bin`, beside the project, and deletes it at the end.
 // PASS or FAIL for each check, and a report.
 //
@@ -211,6 +212,36 @@ try {
     const plan = await inv("deliver_suggest", { section: s.id });
     await inv("book_apply", { op: { op: "set_trim", section: s.id, trim_db: plan.trim_db } });
   }
+
+  // 0. Little room left (8.02): the book's page says how much recording fits, the delivery panel whether mastering
+  // and the package fit. Free space is read when the page is drawn from the program, so the book is opened again.
+  const MB = 1 << 20;
+  const RESERVE = 64 * MB; // core/src/space.rs
+  const reopen = async () => {
+    await click("Close project", "body");
+    await until(`!document.querySelector(".reader")`, 10000);
+    await openBook();
+  };
+  const roomBanner = () => ev(`[...document.querySelectorAll(".callout--warning")].map(e => e.innerText).find(t => /^The disk is (getting|nearly) full/.test(t)) ?? ""`);
+  check("no warning with room to spare", (await roomBanner()) === "", `${kb(free())} free`);
+  leave(RESERVE + 30 * 60 * 144000);
+  await reopen();
+  const low = await roomBanner();
+  check("about half an hour of recording left: the book's page says the disk is getting full", /^The disk is getting full: .* about (29|30) minutes of recording/.test(low), low);
+  leave(RESERVE + 5 * 60 * 144000);
+  await reopen();
+  const veryLow = await roomBanner();
+  check("about five minutes left: it says the disk is nearly full", /^The disk is nearly full: .* about (4|5) minutes of recording/.test(veryLow), veryLow);
+  const masterNeed = (await inv("deliver_view")).sections.filter((r) => r.has_edit ?? r.hasEdit).reduce((t, r) => t + 44 + Math.round(r.seconds * r.rate) * 3, 0);
+  leave(RESERVE + Math.round(masterNeed / 2));
+  await openPanel();
+  const roomWords = await ev(`[...document.querySelectorAll(".deliver .callout--warning")].map(e => e.innerText).join(" | ")`);
+  check("the delivery panel says mastering will not fit, before it is tried", /Mastering what needs it needs about .* make room first/.test(roomWords), roomWords);
+  empty();
+  await openPanel();
+  check("with room, the panel says nothing of it", !/needs about/.test(await panelText()));
+  await reopen();
+  check("and the book's page says nothing either", (await roomBanner()) === "");
 
   // 1. Changes on a full disk: each one is written to the journal, but the project cannot be saved. The disk is
   // filled to the last byte: NTFS keeps a small journal inside its file record, needing no space of its own, and

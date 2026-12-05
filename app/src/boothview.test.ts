@@ -5,7 +5,7 @@ import type { BoothView, DeviceInfo, Levels, Manifest, Take } from "./booktypes.
 
 const levels = (l: Partial<Levels>): Levels => ({ state: "idle", peak_db: -12, rms_db: -24, clipped: 0, take_peak_db: -200, monitoring: false, recorded_frames: 0, written_frames: 0, recorded_seconds: 0, overrun_frames: 0, interrupted: null, ...l });
 const device: DeviceInfo = { host: "WASAPI", name: "USB Microphone", device_rate: 48000, device_channels: 2, sample_format: "I16", channel: 1 };
-const booth = (b: Partial<BoothView>): BoothView => ({ armed: device, monitorProblem: null, take: null, levels: levels({}), ended: null, settings: { input: null, channel: 1, bits: 24, output: null }, ...b });
+const booth = (b: Partial<BoothView>): BoothView => ({ armed: device, monitorProblem: null, take: null, levels: levels({}), ended: null, settings: { input: null, channel: 1, bits: 24, output: null }, room: null, ...b });
 
 test("the take's waveform: one column per tenth of a second, no peak lost, a new take starts again", () => {
   const t = newTrail();

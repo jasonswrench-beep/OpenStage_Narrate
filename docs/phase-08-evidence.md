@@ -56,7 +56,8 @@ The two test tags are local and were never pushed. A real release takes a new ve
 
 **State: an eight-hour book of generated audio timed in the release program; verified in a test that files made
 several at once match files made alone. Not yet: a real eight-hour recording, sustained capture, a 300-page real
-manuscript, finishing with little free disk, a typical narrator's computer.**
+manuscript, a typical narrator's computer. The warnings for little free disk are implemented, tested, and checked
+through the release program on a real (virtual) drive, except the booth's, which is tested in its words only.**
 
 ### The book and how it was timed (2026-12-04)
 
@@ -124,6 +125,32 @@ The raw timings: `docs/evidence/phase-08-long-book-1-thread.json`, `-4-threads.j
   `files_encoded_at_once_are_the_same_as_files_encoded_alone` (every MP3 of a package made at once is byte for byte
   the file made alone); the cancel test now cancels after two files are finished, whichever they are, and checks
   that only finished files are left and the retry keeps them unchanged. `RUN TESTS.bat` passed.
+
+### Little free disk: the warnings (2026-12-05)
+
+A session can be finished with little room because nothing finished is lost when the disk fills (8.03); what was
+missing was being told beforehand. Only warnings: nothing is refused.
+
+- **The engine** (`core/src/space.rs`): the free space where the project lives (`GetDiskFreeSpaceExW`, what this user
+  may write), 64 MB kept aside for saving and checks, and the rest as recording time: 144 000 bytes a second at
+  48 kHz, 24-bit, one channel (about 494 MB an hour; 16-bit takes half). Under 60 minutes the disk is "getting full";
+  under 10, "nearly full", with the reminder that a take stops by itself when the disk is full and keeps what was
+  recorded. What mastering needs (three bytes a frame, as the masters are written) and the package (the MP3s at
+  192 kbps, and room for one more of the largest beside them) is compared with the space free. Unit tests for the
+  edges, the words and the sizes, and a real reading of the free space.
+- **The book's page**: a warning at the top while less than an hour of recording fits (read when the page is drawn
+  from the program: opening, any change).
+- **The booth**: while the input is open, the recording time left at the input's rate and the takes' bits, read at
+  most once a second and updated in place; said once on the status line when it gets low or lower. **Checked in the
+  page's types and compiled; not yet driven**, since the booth drive opens the input (the owner is asked first).
+- **The delivery panel**: under its buttons, whether mastering what needs it, and the package, will fit.
+
+Through the release program on the 1.5 GB virtual drive (`tools/dev/drive-full-disk.mjs`, its first part; two runs,
+26 of 26 each, together with the full-disk checks of 8.03): no warning with room to spare; with about half an hour
+of recording's room, "The disk is getting full: 311 MB free, about 29 minutes of recording"; with about five,
+"nearly full ... about 4 minutes" (the drive's own saves take a little); with half of what mastering needs, the panel
+said "Mastering what needs it needs about 8.0 MB, and 68 MB is free" before anything was tried; with room again,
+neither page said anything.
 
 ## 8.03 (part): recovery when the program is killed, a disk fills, or a project is copied
 

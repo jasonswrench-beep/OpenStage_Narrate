@@ -145,7 +145,15 @@ async function tick(): Promise<void> {
     return;
   }
   const before = lastState;
+  const roomBefore = bv?.room?.level ?? "enough";
   setBooth(v);
+  // The disk's room: said once when it gets low or lower, and drawn again; the minutes left are updated in place.
+  const roomNow = v.room?.level ?? "enough";
+  if (roomNow !== roomBefore) {
+    if (v.room?.words && roomNow !== "enough") say(v.room.words);
+    hooks.render();
+    return;
+  }
   pacingHold(v.levels?.state === "paused");
   if (v.take && v.levels && v.levels.state !== "paused") trailAdd(trail, v.take.id, v.levels.recorded_seconds, v.levels.peak_db);
   if (stateWords(v) !== before || v.ended) {
@@ -162,6 +170,8 @@ function drawMeter(): void {
   const rms = document.getElementById("meter-rms");
   const words = document.getElementById("meter-words");
   const take = document.getElementById("take-line");
+  const room = document.getElementById("booth-room");
+  if (room && bv?.room?.words) room.textContent = bv.room.words;
   if (!l || !peak || !rms || !words) return;
   peak.style.width = `${(meterFraction(l.peak_db) * 100).toFixed(1)}%`;
   rms.style.width = `${(meterFraction(l.rms_db) * 100).toFixed(1)}%`;
@@ -321,6 +331,7 @@ export function boothBar(p: ProjectView): HTMLElement[] {
     el("p", { id: "booth-state", class: "booth-state", "aria-live": "polite" }, stateWords(bv)),
     bv?.armed && meter,
     bv?.armed && el("p", { id: "meter-words", class: "meter-words" }, l ? levelWords(l) : ""),
+    bv?.room?.words && el("p", { id: "booth-room", class: "callout callout--warning" }, bv.room.words),
     rec && el("div", { class: "booth-wave", "aria-hidden": "true" }, el("canvas", { id: "booth-wave", class: "booth-wave-canvas" })),
     rec && el("p", { id: "booth-wave-words", class: "booth-wave-words", "aria-live": "polite" }, ""),
     rec && el("p", { id: "take-line", class: "muted" }, ""),

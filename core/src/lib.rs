@@ -21,6 +21,7 @@ pub mod render;
 pub mod report;
 pub mod resample;
 pub mod roomtone;
+pub mod space;
 pub mod spacing;
 pub mod stretch;
 pub mod targets;

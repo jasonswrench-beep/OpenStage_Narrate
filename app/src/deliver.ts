@@ -381,6 +381,8 @@ function makeBlock(v: DeliverView): HTMLElement {
       }, { class: "button button--primary", disabled: running || !v.encoder.found || v.list.problems.length > 0 }),
       running && button("Cancel", () => void call("deliver_cancel"), {}),
     ),
+    !running && v.masterRoom && el("p", { class: "callout callout--warning" }, v.masterRoom),
+    !running && v.packageRoom && el("p", { class: "callout callout--warning" }, v.packageRoom),
     progress && el("p", {}, el("progress", { max: String(progress.total), value: String(progress.done), "aria-label": "Making the package" }), " ", progressWords(progress.done, progress.total, null)),
     finished &&
       el(

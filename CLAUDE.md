@@ -12,8 +12,9 @@ on `ROADMAP.md` is agreed with the owner first. The product proposal is `docs/so
 - `core/`: the engine, `narrate-core` (Rust). Every read, write and measurement of audio, and the checker.
   `intake.rs` (identify a file by its contents, never stop on a bad one), `analysis.rs` (one streaming pass: RMS,
   sample peak, true-peak diagnostic, 10 ms level timeline, audio fingerprint; `MEASUREMENT_VERSION`), `roomtone.rs`
-  (noise floor: measured, intermittent or insufficient; digital silence apart), `spacing.rs` (head and tail, a
-  confidence per end, boundaries a person sets), `profile.rs` + `profiles/acx.json` (the versioned rules as data),
+  (noise floor: measured, intermittent or insufficient; digital silence apart), `space.rs` (free disk as recording
+  time; whether mastering and the package fit; warnings only), `spacing.rs` (head and tail, a confidence per end,
+  boundaries a person sets), `profile.rs` + `profiles/acx.json` (the versioned rules as data),
   `check.rs` (applies file and book rules; package manifest; overrides), `report.rs` (five statuses, findings, verdict,
   text report). `wav.rs` (tolerant streaming reader, crash-safe writer, `recover`), `mp3.rs` (frame scanner,
   streaming nanomp3 decode and exact seeking), `fixtures.rs` (generated audio with expected values). `src/bin/narrate-check.rs` is the
@@ -74,7 +75,7 @@ on `ROADMAP.md` is agreed with the owner first. The product proposal is `docs/so
 - `fixtures/benchmark/`: the benchmark script; `tools/make_benchmark.py` rebuilds its Word and EPUB copies.
 - `tools/dev/`: drive and inspect the running program through WebView2's DevTools port (start it with
   `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=PORT`): `drive-checker.mjs` (add files with the
-  development command, check, read, screenshot), `drive-full-disk.mjs` (a full disk through the window, on the small drive only), `drive-scenarios.mjs` (cancel, a changed file, playback; PASS or
+  development command, check, read, screenshot), `drive-full-disk.mjs` (a nearly full and a full disk through the window, on the small drive only), `drive-scenarios.mjs` (cancel, a changed file, playback; PASS or
   FAIL), `snapshot-page.mjs` (a standalone HTML copy for `openstage-a11y check`), `read-window.mjs`, `shot-window.mjs`,
   `small-disk.ps1` (a small virtual drive for the full-disk test; needs one administrator prompt the owner approves).
 - `docs/`: `release-boundaries.md` (0.01), `decisions.md`, `setup.md`, `fixtures.md`, `benchmark.md`, and

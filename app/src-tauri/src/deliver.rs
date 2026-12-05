@@ -18,6 +18,7 @@ use narrate_core::project::masters::{self, MasterState};
 use narrate_core::project::model::*;
 use narrate_core::project::{timeline, Project};
 use narrate_core::render::Renderer;
+use narrate_core::space;
 use narrate_core::targets::Plan;
 use serde::Serialize;
 use std::path::PathBuf;
@@ -103,6 +104,9 @@ pub struct DeliverView {
     /// The profile's longest file and longest retail sample, in seconds.
     file_limit_seconds: f64,
     sample_limit_seconds: f64,
+    /// Said when mastering what needs it, or making the package, will not fit on the project's disk (checklist 8.02).
+    master_room: Option<String>,
+    package_room: Option<String>,
 }
 
 fn limit_seconds(p: &Profile, id: &str) -> f64 {
@@ -139,7 +143,13 @@ fn view(p: &Project, running: bool) -> Result<DeliverView, String> {
                 rate: tl.map(|t| t.sample_rate).unwrap_or(m.timebase.sample_rate),
             }
         })
-        .collect();
+        .collect::<Vec<MasterRow>>();
+    // Room on the disk: the masters still to make, and the package's files (every section with an edit).
+    let free = space::free_bytes(p.root()).ok();
+    let to_master = sections.iter().filter(|r| r.has_edit && r.state != "current").map(|r| (r.seconds * r.rate as f64).round() as u64);
+    let master_room = free.and_then(|f| space::will_not_fit("Mastering what needs it", space::master_bytes(to_master), f));
+    let in_package = sections.iter().filter(|r| r.has_edit).map(|r| r.seconds);
+    let package_room = free.and_then(|f| space::will_not_fit("Making the package", space::package_bytes(in_package, Mp3Settings::default().kbps), f));
     let encoder = match Lame::load(&lame_path()) {
         Ok(l) => Encoder { found: true, version: Some(l.version()), problem: None },
         Err(e) => Encoder { found: false, version: None, problem: Some(e) },
@@ -156,6 +166,8 @@ fn view(p: &Project, running: bool) -> Result<DeliverView, String> {
         cover: m.cover.clone(),
         file_limit_seconds: limit_seconds(&profile, "acx.file.duration"),
         sample_limit_seconds: limit_seconds(&profile, "acx.book.sample"),
+        master_room,
+        package_room,
     })
 }
 

@@ -401,6 +401,7 @@ fn booth_disarm(booth: State<BoothState>) -> Result<BoothView, String> {
 fn booth_levels(app: AppHandle, booth: State<BoothState>, book: State<BookState>) -> BoothView {
     let mut bo = booth.lock().unwrap();
     let mut b = book.lock().unwrap();
+    bo.set_folder(b.project.as_ref().map(|p| p.root().to_path_buf()));
     if bo.collect_ended(b.project.as_mut()).is_some() {
         drop(b);
         let _ = app.emit("book-takes-changed", ());

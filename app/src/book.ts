@@ -385,6 +385,7 @@ function workspace(p: ProjectView): HTMLElement {
   );
   const banners: Child[] = [recoveredBanner(p)];
   const report = p.openReport;
+  if (p.room?.words) banners.push(el("p", { class: "callout callout--warning" }, p.room.words));
   if (p.unsaved) banners.push(el("p", { class: "callout callout--warning" }, `Not saved yet: ${p.unsaved}. Your changes are kept, and saved with your next change once there is room on the disk.`));
   if (report && report.missing.length) banners.push(el("p", { class: "callout callout--warning" }, `Missing from the project's folder: ${report.missing.join(", ")}.`));
   if (view!.lastImport?.changes) banners.push(importReport(view!.lastImport.changes));

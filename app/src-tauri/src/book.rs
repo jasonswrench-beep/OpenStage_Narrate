@@ -5,6 +5,7 @@
 
 use narrate_core::project::import::{self, Committed, Preview};
 use narrate_core::project::*;
+use narrate_core::space::{self, Room};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -53,6 +54,9 @@ pub struct ProjectView {
     open_report: Option<OpenReport>,
     /// Set while the last changes could not be saved (a full disk): they are kept, and saved once there is room.
     unsaved: Option<String>,
+    /// The room left on the project's disk, as recording time at 48 kHz, 24-bit (checklist 8.02); None if it could
+    /// not be read.
+    room: Option<Room>,
 }
 
 #[derive(Serialize)]
@@ -121,6 +125,7 @@ impl Book {
                     orphaned_notes: revision::orphaned_notes(&p.manifest),
                     open_report: self.open_report.clone(),
                     unsaved: self.unsaved.clone(),
+                    room: space::free_bytes(p.root()).ok().map(|f| space::room(f, 48000, 24)),
                 })
             }
         };
