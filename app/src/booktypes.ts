@@ -86,6 +86,8 @@ export interface ProjectView {
   blocks: Block[];
   orphanedNotes: string[];
   openReport: OpenReport | null;
+  /** Why the last changes are not saved yet (a full disk); they are kept, and saved once there is room. */
+  unsaved: string | null;
 }
 
 export interface ProposedSection {

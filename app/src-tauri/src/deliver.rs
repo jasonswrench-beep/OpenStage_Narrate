@@ -190,11 +190,21 @@ pub async fn deliver_master(section: Option<String>, app: AppHandle, book: State
         None => p.manifest.sections.iter().filter(|s| p.manifest.timeline(&s.id).is_some() && !matches!(masters::state(&p.manifest, &s.id), MasterState::Current(_))).map(|s| s.id.clone()).collect(),
     };
     // Several sections are mastered at once; the page is told as each one finishes.
-    masters::render_all(p, &todo, |done, all| {
+    let made = masters::render_all(p, &todo, |done, all| {
         let _ = app.emit("deliver-mastering", (done, all));
-    })?;
+    });
+    let saved = p.saved();
+    if let Err(e) = made {
+        // The sections that finished are recorded even when another failed (a full disk); if the project could not
+        // be saved at the end, they are kept in its journal, and the book's page says so until a save works.
+        if !saved {
+            b.mark_unsaved(e.clone());
+        }
+        let _ = app.emit("book-changed", ());
+        return Err(format!("Not every section was mastered: {e}. The ones that finished are kept; master again to make the rest."));
+    }
     let _ = app.emit("book-changed", ());
-    view(p, false)
+    view(b.project.as_mut().ok_or("Open a project first.")?, false)
 }
 
 /// The level and limiter the delivery targets call for (nothing is changed).

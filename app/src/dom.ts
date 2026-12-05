@@ -30,9 +30,22 @@ export function inputValue(root: ParentNode, id: string): string {
 
 const status = () => document.getElementById("status")!;
 
+/** Until when a warning keeps the status line: an ordinary message said in the same moment, by the code that made
+ * the change, is not said over it. Brief, so the answer to the next thing the person does is never hidden. */
+let warnedUntil = 0;
+
 /** Says something once on the status line (read out by screen readers). */
 export function say(message: string): void {
+  if (Date.now() < warnedUntil) return;
   const s = status();
   s.textContent = "";
   window.setTimeout(() => (s.textContent = message), 50);
+}
+
+/** Says a warning that the message which usually follows must not cover, such as a change that could not be saved
+ * after all (a full disk): "Saved" said a moment later would be untrue. */
+export function warn(message: string): void {
+  warnedUntil = 0;
+  say(message);
+  warnedUntil = Date.now() + 250;
 }

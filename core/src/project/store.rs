@@ -188,6 +188,11 @@ impl Project {
         &self.root
     }
 
+    /// True when every change is in the saved manifest (the journal is empty).
+    pub fn saved(&self) -> bool {
+        self.journal.metadata().is_ok_and(|m| m.len() == 0)
+    }
+
     /// Makes a change: written to the journal and stored to disk first, then applied.
     pub fn apply(&mut self, op: Op) -> Result<(), String> {
         // Check it applies before journaling, so the journal only ever holds changes that work.

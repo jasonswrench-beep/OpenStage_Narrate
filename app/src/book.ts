@@ -12,7 +12,7 @@ import { listen } from "@tauri-apps/api/event";
 import type { Block, BookView, Draft, Manifest, Note, NoteKind, NoteTarget, Op, ProjectView, Section, SectionRole } from "./booktypes.ts";
 import { blockMap, creditsWords, FLAG_WORDS, firstPassage, noteTitle, notesFor, readingMinutes, readPrefs, readySteps, ROLE_WORDS, search, sectionWords, words, type ReadingPrefs, type ReadyKey } from "./bookview.ts";
 import { initPacing, paceControls, pacingStop } from "./pacing.ts";
-import { button, el, field, inputValue, say, type Child } from "./dom.ts";
+import { button, el, field, inputValue, say, warn, type Child } from "./dom.ts";
 import { bookChanged, editorClosed, editorOpen, editorPanel, editToggleButton, initEditor } from "./editor.ts";
 import { initProof, proofBookChanged, proofClosed, proofOpen, proofPanel, proofToggleButton } from "./proof.ts";
 import { deliverBookChanged, deliverClosed, deliverPanel, deliverToggleButton, initDeliver } from "./deliver.ts";
@@ -72,7 +72,7 @@ function setView(v: BookView | null | undefined): void {
     current = null;
   }
   render();
-  if (v.notice) say(v.notice);
+  if (v.notice) (v.project?.unsaved ? warn : say)(v.notice);
 }
 
 async function apply(op: Op, focus?: string): Promise<boolean> {
@@ -385,6 +385,7 @@ function workspace(p: ProjectView): HTMLElement {
   );
   const banners: Child[] = [recoveredBanner(p)];
   const report = p.openReport;
+  if (p.unsaved) banners.push(el("p", { class: "callout callout--warning" }, `Not saved yet: ${p.unsaved}. Your changes are kept, and saved with your next change once there is room on the disk.`));
   if (report && report.missing.length) banners.push(el("p", { class: "callout callout--warning" }, `Missing from the project's folder: ${report.missing.join(", ")}.`));
   if (view!.lastImport?.changes) banners.push(importReport(view!.lastImport.changes));
   if (p.orphanedNotes.length) banners.push(el("p", { class: "callout" }, `${p.orphanedNotes.length} note(s) belong to passages that are not in the current text; they are kept with the revision they were written for.`));

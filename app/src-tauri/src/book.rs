@@ -25,6 +25,9 @@ pub struct Book {
     recent: Vec<PathBuf>,
     recent_file: Option<PathBuf>,
     notice: Option<String>,
+    /// Why the open project's last changes are not saved yet (a full disk), until a save works. The changes are kept
+    /// in the project's journal meanwhile, and recovered when it is opened.
+    unsaved: Option<String>,
     /// Which tab the page shows: "book" or "checker". Drops go to the one showing.
     pub active: String,
 }
@@ -48,6 +51,8 @@ pub struct ProjectView {
     /// Notes whose passage is not in the current text.
     orphaned_notes: Vec<String>,
     open_report: Option<OpenReport>,
+    /// Set while the last changes could not be saved (a full disk): they are kept, and saved once there is room.
+    unsaved: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -98,6 +103,10 @@ impl Book {
     }
 
     pub fn view(&mut self) -> Result<BookView, String> {
+        // Saved since by another change (mastering, a take): nothing is waiting any more.
+        if self.project.as_ref().is_some_and(|p| p.saved()) {
+            self.unsaved = None;
+        }
         let project = match &self.project {
             None => None,
             Some(p) => {
@@ -111,6 +120,7 @@ impl Book {
                     blocks,
                     orphaned_notes: revision::orphaned_notes(&p.manifest),
                     open_report: self.open_report.clone(),
+                    unsaved: self.unsaved.clone(),
                 })
             }
         };
@@ -128,11 +138,22 @@ impl Book {
         })
     }
 
-    /// Saves and closes the open project, if any.
+    /// Notes that the open project's last changes could not be saved (a full disk); they are kept in its journal.
+    pub fn mark_unsaved(&mut self, why: String) {
+        self.unsaved = Some(why);
+    }
+
+    /// Saves and closes the open project, if any. A save that fails (a full disk) does not stop it closing: the
+    /// changes are in the project's journal, and opening it again recovers them.
     pub fn close(&mut self) -> Result<(), String> {
         if let Some(mut p) = self.project.take() {
-            p.save()?;
+            if let Err(e) = p.save() {
+                self.notice = Some(format!(
+                    "Closed. Its last changes could not be saved ({e}), but they are kept: they are recovered the next time it is opened. Make room on the disk first."
+                ));
+            }
         }
+        self.unsaved = None;
         self.preview = None;
         self.last_import = None;
         self.open_report = None;
@@ -147,6 +168,7 @@ impl Book {
         if report.replayed > 0 {
             words.push(format!("{} change(s) made after the last save were recovered.", report.replayed));
         }
+        self.unsaved = report.not_saved.clone();
         if let Some(e) = &report.not_saved {
             words.push(format!("They could not be saved yet ({e}). They are kept, and saved with your next change: make room on the disk first."));
         }
@@ -202,7 +224,20 @@ impl Book {
             }
         }
         self.unsaved_moves = 0;
-        p.save()
+        // The change is in the journal already, so it is made even if the save fails (a full disk): it is kept, and
+        // saved with the next change once there is room. The page shows it as made, and says it is not saved yet.
+        match p.save() {
+            Ok(()) => {
+                if self.unsaved.take().is_some() {
+                    self.notice = Some("Saved: the changes that were waiting for room on the disk are saved now.".into());
+                }
+            }
+            Err(e) => {
+                self.notice = Some(format!("The change is made and kept, but the project could not be saved ({e}). Make room on the disk: it is saved with your next change."));
+                self.unsaved = Some(e);
+            }
+        }
+        Ok(())
     }
 
     pub fn preview_file(&mut self, path: PathBuf) -> Result<(), String> {

@@ -130,7 +130,7 @@ The raw timings: `docs/evidence/phase-08-long-book-1-thread.json`, `-4-threads.j
 **State: implemented and verified in a test (the engine, real processes killed) and on the release program on this
 computer (killed while mastering and while making the package, a copied project). Not yet: an unplugged microphone
 (needs the owner's hardware), the installed program on a clean computer. A disk that really fills is verified in the
-engine on a real (virtual) drive, not yet through the window.**
+engine and through the release program's window, on a real (virtual) drive.**
 
 ### What was found and changed (2026-12-04)
 
@@ -252,9 +252,45 @@ Found on the way: on an NTFS drive with no free space at all, cutting a file sho
 The test was not run against the old engine (it reads the new `not_saved` field); the faults above come from reading
 the code, and each is a step the test now passes.
 
+### A full disk through the window (2026-12-05)
+
+The release program on the same kind of 1.5 GB virtual drive (made with the owner's administrator prompt, removed
+again after), with the small demo book (generated audio; the booth never opened, nothing played), driven through its
+own buttons by `tools/dev/drive-full-disk.mjs` (`NARRATE_THREADS=2`, the window on the second screen). It refuses a
+drive over 4 GB.
+
+Found and changed before the run, by reading the window's code:
+
+1. **A change kept, but shown as failed.** A change that reached the journal when the project could not be saved was
+   reported as an error, and the page went on showing the book without it, though the program had made it. Now it is
+   shown as made, the status line says it is kept but not saved, and a warning stays on the book's page ("Not saved
+   yet: ...") until a save works (`unsaved` in the project's view). The warning also follows an opening that could not
+   save, and mastering whose save at the end failed.
+2. **"Saved" said over the warning.** A message that follows a change ("Saved the book's details") was said a moment
+   after the notice and replaced it. `warn` in `dom.ts` keeps the status line for a quarter of a second, so the message
+   the same code says next does not cover it; the first run held it 1.5 s and hid the answer to the next click, so it
+   was shortened.
+3. **"Close project" on a full disk** reported an error, but had closed the project anyway, while the page still showed
+   it. It now closes, and says the last changes are kept and recovered at the next opening.
+4. **Mastering that stopped part way** did not tell the page, so the panel did not show the sections that had finished.
+   It now does, and the message says the finished ones are kept.
+
+Results, the same in two runs (20 of 20 each; the two runs before them found fault 2's long hold and two mistakes of
+the script's own):
+
+| Step | What the window did |
+| --- | --- |
+| Changes, the disk filled to the last byte | 6 title changes made and kept (the journal lives inside NTFS's own record of the file, so it needs no free space at first), each said as "made and kept, but the project could not be saved"; the warning on the page; the 7th refused, "the change was not made", and not shown; nothing in the saved manifest |
+| Close, then open, on the full disk | closed, saying the changes are kept; opened from the recent list with all 6 ("could not be saved yet"); the warning again |
+| Room again | the next change saved everything; the journal empty; the warning gone |
+| Mastering, room for about 2.5 masters | "Not every section was mastered: ... not enough space on the disk ... The ones that finished are kept"; 3 of 5 shown mastered, each whole, nothing half made left; the save at the end failed, so they were kept in the journal and the warning shown; with room, mastering again made the other 2; the first delivery untouched |
+| The package, 568 KB free | "Not made: There is not enough space on the disk"; nothing promoted; the first delivery untouched; with room, made and promoted |
+
+With 16 KB free, the first run's changes all saved: NTFS frees the old manifest as the new one replaces it, so the
+script fills the disk completely.
+
 ### Not yet checked
 
-- **A full disk through the window** (the notices the window shows); the window calls the same engine.
 - **An unplugged microphone** (also 4.05): needs the owner's interface and microphone.
 - Copying a project **while it is open** (not tried): the `.lock` file is held without sharing, so Windows is expected
   to refuse to copy it and a copy in Explorer to stop there. Close the project first.

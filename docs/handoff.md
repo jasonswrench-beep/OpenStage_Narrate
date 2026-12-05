@@ -77,7 +77,9 @@ fresh session can resume. Detail for each phase is in `docs/phase-NN-evidence.md
   recorded; a change saved straight to the manifest stayed made in memory after a failed save; a take ended by a full
   disk could be reported empty). Changes, recording, mastering and the package each filled the drive part of the way
   through and lost nothing finished (`a_disk_that_really_fills_loses_nothing_finished`, runs only with
-  `NARRATE_SMALL_DISK`). Not yet: a full disk through the window, an unplugged microphone. Its test
+  `NARRATE_SMALL_DISK`). Then a full disk through the release program's window (2026-12-05): four window faults
+  fixed (a kept change shown as failed, "Saved" said over the warning, "Close project" on a full disk, mastering that
+  stopped part way), and 20 of 20 twice (`tools/dev/drive-full-disk.mjs`). Not yet: an unplugged microphone. Its test
   book: `D:\Claude\narrate-recovery-2h` and `... copy` (about 3 GB together; delete when done).
 - Nothing has been pushed; there is no remote. Two local test tags, `v0.0.1-test.1` (`ba2f628`) and `v0.0.1-test.2`
   (`492c385`), never pushed; no release has been tagged or signed.
@@ -104,15 +106,16 @@ fresh session can resume. Detail for each phase is in `docs/phase-NN-evidence.md
 6. **The owner tries the 2026-12-03 features** in the real program on their book (pacing, the steps panel, the
    credits), and installs the program by hand with the keyboard and NVDA (`TESTING-TODO.md`, phase 08).
 
-**Last verified task (2026-12-04):** 8.03 in part, a disk that really fills: the engine on a 1.5 GB virtual drive,
+**Last verified task (2026-12-05):** 8.03 in part, a full disk through the release program's window on the small
+virtual drive, 20 of 20 twice (`docs/phase-08-evidence.md`), then `RUN TESTS.bat`. Before it, a disk that really fills: the engine on a 1.5 GB virtual drive,
 three runs alike (`docs/phase-08-evidence.md`), then `RUN TESTS.bat`. Before it, 8.03's kill tests and the release program's 20 checks (`docs/phase-08-evidence.md`); then `RUN TESTS.bat` passed from a clean build (C: had filled; the build folders were deleted at the owner's word), and the recovery tests five times more. Before it, 8.02 in part, the long book timed and mastering, encoding and checking made
 parallel; the full run passed before that commit (`RUN TESTS.bat` from PowerShell with the short PATH: engine 110 unit
 tests and every integration file, page tests, type check, window Rust all 0). Before it, 8.06 in part, the
 installer, at `492c385`.
 
 **Next unblocked task for code:** finishing a session with little free space (8.02: the program does not yet warn
-when the disk is nearly full) and a full disk through the window (8.03), on the small virtual disk again
-(`tools/dev/small-disk.ps1`, one administrator prompt the owner approves); then the accessibility pass (8.05). Possible follow-ups the owner has
+when the disk is nearly full), on the small virtual disk again (`tools/dev/small-disk.ps1`, one administrator
+prompt the owner approves); then the accessibility pass (8.05). Possible follow-ups the owner has
 not asked for: suggesting every level at once (95 s, one section at a time), and checking each file as soon as it is
 encoded. Ask the owner before anything that opens the booth. Builds and test runs need the short PATH for the process
 (see above). Program windows go on the owner's second screen unless it is a live demo.
