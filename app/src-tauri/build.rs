@@ -50,6 +50,7 @@ fn main() {
         "booth_take_info",
         "booth_check_take",
         "dev_booth_test_signal",
+        "dev_booth_unplug",
         "edit_view",
         "edit_peaks",
         "edit_play",

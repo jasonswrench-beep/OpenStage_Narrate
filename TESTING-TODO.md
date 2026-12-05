@@ -86,7 +86,10 @@ ears.
       your interface's own headphone output?
 - [ ] **Room tone**: record a minute, listen back, give its setup, approve it. Is the level it shows believable?
 - [ ] **A pedal**: give an action to your pedal (Change, then press the pedal). Does it work while you read?
-- [ ] **Unplug the microphone mid-take** in the window: does it say the take ended and keep the audio?
+- [ ] **Unplug the microphone mid-take** in the window: does it say the take ended and keep the audio? (The program's
+      side is checked with the test signal, both when a driver reports the loss and when the sound just stops: it says
+      so at once or after two seconds. Note which your microphone does, and how long it took. Then unplug it while only
+      listening: the booth should say the input stopped.)
 - [ ] **NVDA and keyboard only** in the booth: the state line, the buttons, the takes list.
 - [ ] **A retake by punch and roll (the phase 05 gate).** Record part of a chapter, open "Edit the audio", put the
       cursor at a pause just before a sentence and press Punch and roll. Do you hear the three seconds before it in

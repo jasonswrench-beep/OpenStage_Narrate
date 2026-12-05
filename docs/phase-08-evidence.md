@@ -324,9 +324,48 @@ the script's own):
 With 16 KB free, the first run's changes all saved: NTFS frees the old manifest as the new one replaces it, so the
 script fills the disk completely.
 
+### An unplugged input, with the test signal (2026-12-05)
+
+The engine already ended a take when the device reported an error (`a_lost_device_ends_the_take_and_keeps_its_audio`,
+phase 04). Three things were missing, and one older fault turned up:
+
+- **An input that goes quiet without an error was never noticed.** Some Windows drivers stop calling back when a USB
+  microphone is unplugged and report nothing; the take stayed "Recording" with nothing coming in. The recorder now
+  counts the buffers the device delivers, and the writer thread treats two seconds with none, once the input has
+  started, as a lost input (`record.rs`, `STALL`): the take ends with the audio so far and the words "The input
+  stopped sending sound: it may have been unplugged, switched off or taken by another program." Devices call back
+  every few milliseconds, so two seconds is never an ordinary pause; an input that has not started yet is not counted.
+- **An input lost while only listening** left a meter that had stopped. The booth now closes it and the page says so
+  once ("... Nothing was being recorded. Open the input again ..."); nothing is added to the book.
+- **After a take ended this way** the page now also says to open the input again, since the booth has closed it.
+- **The older fault: a WAV with an odd number of audio bytes** (24-bit mono with an odd number of frames, so about
+  half of all takes and masters) was finished with its pad byte written but not counted in the RIFF size, so reading
+  it gave "its header gives the wrong total size (usually harmless)", a warning in Check files. The writer now counts
+  the pad (`wav.rs`, `odd_length_audio_is_padded_and_the_pad_counted`). Files written before keep the warning; their
+  audio is whole.
+
+To try it without a microphone, the test signal can be "unplugged" in both ways (`TestSignal::unplug`, and the
+development command `dev_booth_unplug`). Tests: `an_input_that_goes_quiet_ends_the_take_and_keeps_its_audio`,
+`an_input_lost_while_listening_refuses_the_next_take` (engine), and
+`an_unplugged_input_ends_the_take_keeps_it_and_closes_the_input` (the window's Rust: both ways during a take, then
+while listening, then opened again). Through the development window, `tools/dev/drive-unplug.mjs` on a fresh
+`demo-book`, 24 of 24 on two fresh books (a first run had two failures from a wrong field name in the script):
+
+| Case | What the window did |
+|---|---|
+| Unplugged with an error, 1.5 s into a take | the take ended at once; "The take ended: The input stopped: ... The audio up to that point is kept. Open the input again ..."; booth "Not listening", no Record button, the setup open; the take interrupted with that reason, 1.61 s, its file complete (no issues, peak −6 dBFS) |
+| Unplugged silently, 1.5 s into a take | the same after two seconds, with "The input stopped sending sound ..." |
+| Lost while listening | "... Nothing was being recorded. Open the input again ..."; not listening; no take added |
+| Opened again | listened and recorded a complete take |
+| The book closed and opened again | the five earlier takes, both interrupted takes and the new one as they were; nothing recovered on opening |
+
+What this does not show: a real microphone or interface unplugged (which of the two ways its driver uses, and whether
+cpal reports it). That stays with the owner (`TESTING-TODO.md`, phase 04).
+
 ### Not yet checked
 
-- **An unplugged microphone** (also 4.05): needs the owner's interface and microphone.
+- **A real microphone unplugged** (also 4.05): the owner's interface and USB microphone. The program's side is checked
+  with the test signal, both ways (above).
 - Copying a project **while it is open** (not tried): the `.lock` file is held without sharing, so Windows is expected
   to refuse to copy it and a copy in Explorer to stop there. Close the project first.
 

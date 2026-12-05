@@ -540,6 +540,8 @@ export interface BoothView {
   take: { id: string; kind: TakeKind; section: string | null } | null;
   levels: Levels | null;
   ended: string | null;
+  /** The input was lost while nothing was being recorded, and has been closed: why, once. */
+  inputLost: string | null;
   settings: BoothSettings;
   /** The recording time left on the project's disk, while armed. */
   room: Room | null;

@@ -356,6 +356,8 @@ pub struct SafeWavWriter {
     format: WavFormat,
     data_bytes: u64,
     scratch: Vec<u8>,
+    /// The pad byte after odd-length audio is written, and so counted in the RIFF size.
+    padded: bool,
 }
 
 impl SafeWavWriter {
@@ -364,7 +366,7 @@ impl SafeWavWriter {
         format.check_writable()?;
         let mut file = OpenOptions::new().write(true).create_new(true).open(path)?;
         file.write_all(&header(format, 0))?;
-        Ok(Self { file, format, data_bytes: 0, scratch: Vec::new() })
+        Ok(Self { file, format, data_bytes: 0, scratch: Vec::new(), padded: false })
     }
 
     pub fn format(&self) -> WavFormat {
@@ -395,7 +397,7 @@ impl SafeWavWriter {
     pub fn checkpoint(&mut self) -> io::Result<()> {
         let data = self.data_bytes as u32;
         self.file.seek(SeekFrom::Start(4))?;
-        self.file.write_all(&(data.saturating_add(36)).to_le_bytes())?;
+        self.file.write_all(&(data.saturating_add(36 + self.padded as u32)).to_le_bytes())?;
         self.file.seek(SeekFrom::Start(40))?;
         self.file.write_all(&data.to_le_bytes())?;
         self.file.seek(SeekFrom::End(0))?;
@@ -418,8 +420,9 @@ impl SafeWavWriter {
         }
         self.file.seek(SeekFrom::End(0))?;
         if self.data_bytes % 2 == 1 {
-            // The pad byte RIFF asks for. A full disk may have no room for it; readers do without it.
-            let _ = self.file.write_all(&[0]);
+            // The pad byte RIFF asks for, counted in the RIFF size. A full disk may have no room for it; readers do
+            // without it.
+            self.padded = self.file.write_all(&[0]).is_ok();
         }
         self.sync()?;
         Ok(self.frames())
@@ -499,6 +502,18 @@ pub fn write_all(path: &Path, format: WavFormat, samples: &[f32]) -> io::Result<
 mod tests {
     use super::*;
     use crate::testdir::TestDir;
+
+    #[test]
+    fn odd_length_audio_is_padded_and_the_pad_counted() {
+        // 24-bit mono with an odd number of frames is an odd number of bytes: RIFF pads it, and its size counts the pad.
+        let dir = TestDir::new("wav-pad");
+        let p = dir.path("odd.wav");
+        write_all(&p, WavFormat::pcm(48000, 1, 24), &[0.25; 23773]).unwrap();
+        let len = std::fs::metadata(&p).unwrap().len();
+        assert_eq!(len, 44 + 23773 * 3 + 1);
+        let r = read(&p).unwrap();
+        assert_eq!((r.frames(), r.issues.clone()), (23773, vec![]));
+    }
 
     fn ramp(n: usize) -> Vec<f32> {
         (0..n).map(|i| ((i as f32) * 0.001).sin() * 0.8).collect()

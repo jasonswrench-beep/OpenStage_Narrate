@@ -55,6 +55,7 @@
     "allow-booth-take-info",
     "allow-booth-check-take",
     "allow-dev-booth-test-signal",
+    "allow-dev-booth-unplug",
     "core:event:allow-listen",
     "core:event:allow-unlisten",
     "allow-edit-view",

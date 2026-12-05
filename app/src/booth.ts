@@ -79,7 +79,8 @@ function setBooth(v: BoothView | undefined): void {
   if (!v) return;
   bv = v;
   lastState = stateWords(bv);
-  if (v.ended) say(`The take ended: ${v.ended} The audio up to that point is kept.`);
+  if (v.ended) say(`The take ended: ${v.ended} The audio up to that point is kept.${v.armed ? "" : " Open the input again (under Input, output and keys) to go on recording."}`);
+  if (v.inputLost) say(`${v.inputLost} Nothing was being recorded. Open the input again (under Input, output and keys) to go on.`);
 }
 
 /** Runs a booth action that changes the project; the page is drawn again with focus where it was. */
@@ -156,7 +157,7 @@ async function tick(): Promise<void> {
   }
   pacingHold(v.levels?.state === "paused");
   if (v.take && v.levels && v.levels.state !== "paused") trailAdd(trail, v.take.id, v.levels.recorded_seconds, v.levels.peak_db);
-  if (stateWords(v) !== before || v.ended) {
+  if (stateWords(v) !== before || v.ended || v.inputLost) {
     if (!v.armed) schedule();
     hooks.render();
     return;

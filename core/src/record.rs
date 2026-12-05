@@ -29,6 +29,12 @@ pub const RING_SECONDS: usize = 10;
 const CHECKPOINT: Duration = Duration::from_secs(1);
 const SYNC: Duration = Duration::from_secs(5);
 const POLL: Duration = Duration::from_millis(15);
+/// An input that has delivered sound and then delivers none for this long is lost (checklist 8.03): some drivers stop
+/// calling back when a microphone is unplugged without ever reporting an error. Devices call back every few
+/// milliseconds, so two seconds of nothing is never an ordinary pause.
+pub const STALL: Duration = Duration::from_secs(2);
+/// Said when an input stops calling back.
+pub const STALLED: &str = "The input stopped sending sound: it may have been unplugged, switched off or taken by another program.";
 /// Samples at or beyond this are counted as clipped.
 pub const CLIP: f32 = 0.999;
 
@@ -60,6 +66,8 @@ struct Shared {
     overrun_at: AtomicU64,
     device_failed: AtomicBool,
     device_error: Mutex<Option<String>>,
+    /// Buffers the device has delivered, to tell an input that has gone quiet from one that is listening.
+    callbacks: AtomicU64,
     /// Largest |sample| recorded in this take (f32 bits): its headroom.
     take_peak: AtomicU32,
     /// Send the input to the monitor ring (headphones), when one is attached.
@@ -79,6 +87,7 @@ impl CaptureInput {
     /// Takes one buffer of interleaved samples. Real-time safe: no allocation, no locks, no I/O.
     pub fn process<T: Copy>(&mut self, data: &[T], to_f32: impl Fn(T) -> f32) {
         let s = &self.shared;
+        s.callbacks.fetch_add(1, Ordering::Relaxed);
         let recording = s.state.load(Ordering::Acquire) == RECORDING;
         let monitoring = s.monitor.load(Ordering::Relaxed);
         let (mut peak, mut sum, mut clipped, mut pushed, mut lost) = (0f32, 0f64, 0u64, 0u64, 0u64);
@@ -343,6 +352,8 @@ fn writer_loop(mut consumer: rtrb::Consumer<f32>, commands: mpsc::Receiver<Comma
     let mut last_checkpoint = Instant::now();
     let mut last_sync = Instant::now();
     let mut buf: Vec<f32> = Vec::with_capacity(1 << 16);
+    // The last count of buffers delivered, and when it last changed.
+    let (mut callbacks, mut heard_at) = (0u64, Instant::now());
 
     // Writes what has arrived. Returns an error to stop the take with.
     let drain = |file: &mut Option<SafeWavWriter>, consumer: &mut rtrb::Consumer<f32>, buf: &mut Vec<f32>| -> Result<(), String> {
@@ -421,6 +432,17 @@ fn writer_loop(mut consumer: rtrb::Consumer<f32>, commands: mpsc::Receiver<Comma
             Err(mpsc::TryRecvError::Empty) => {}
         }
 
+        // An input that has started and then goes quiet is lost, whether or not its driver says so.
+        let now = shared.callbacks.load(Ordering::Relaxed);
+        if now != callbacks {
+            (callbacks, heard_at) = (now, Instant::now());
+        } else if now > 0 && heard_at.elapsed() >= STALL && !shared.device_failed.load(Ordering::SeqCst) {
+            if let Ok(mut e) = shared.device_error.lock() {
+                e.get_or_insert_with(|| STALLED.to_string());
+            }
+            shared.device_failed.store(true, Ordering::SeqCst);
+        }
+
         if file.is_some() {
             let at = shared.overrun_at.swap(NONE, Ordering::Relaxed);
             if at != NONE {
@@ -460,7 +482,17 @@ fn writer_loop(mut consumer: rtrb::Consumer<f32>, commands: mpsc::Receiver<Comma
 /// function of the frame number, delivered in 10 ms buffers paced by the clock.
 pub struct TestSignal {
     stop: Arc<AtomicBool>,
+    /// 0 while connected; then 1 when it stops delivering without a word, 2 when it stops and reports an error.
+    unplugged: Arc<AtomicU8>,
     handle: Option<std::thread::JoinHandle<()>>,
+}
+
+/// How the test signal is unplugged: as some drivers do it (no more sound and no error) or as others do (an error).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Unplug {
+    Silently,
+    WithError,
 }
 
 pub fn test_signal_sample(n: u64, rate: u32) -> f32 {
@@ -471,12 +503,26 @@ impl TestSignal {
     /// Starts feeding `input` (one channel, `rate`) until stopped.
     pub fn start(mut input: CaptureInput, rate: u32) -> TestSignal {
         let stop = Arc::new(AtomicBool::new(false));
-        let s2 = stop.clone();
+        let unplugged = Arc::new(AtomicU8::new(0));
+        let (s2, u2) = (stop.clone(), unplugged.clone());
+        let fail = input.failure_handle();
         let handle = std::thread::spawn(move || {
             let start = Instant::now();
             let mut n = 0u64;
             let mut block = vec![0f32; rate as usize / 100 + 1];
+            let mut reported = false;
             while !s2.load(Ordering::Relaxed) {
+                match u2.load(Ordering::Relaxed) {
+                    0 => {}
+                    how => {
+                        if how == 2 && !reported {
+                            fail.fail("The input stopped: the device was unplugged (the test signal's simulated unplugging).".into());
+                            reported = true;
+                        }
+                        std::thread::sleep(Duration::from_millis(5));
+                        continue;
+                    }
+                }
                 let due = (start.elapsed().as_secs_f64() * rate as f64) as u64;
                 while n < due {
                     let k = ((due - n) as usize).min(block.len());
@@ -489,7 +535,12 @@ impl TestSignal {
                 std::thread::sleep(Duration::from_millis(5));
             }
         });
-        TestSignal { stop, handle: Some(handle) }
+        TestSignal { stop, unplugged, handle: Some(handle) }
+    }
+
+    /// Stops delivering sound, as an unplugged device does, with or without reporting an error. It stays unplugged.
+    pub fn unplug(&self, how: Unplug) {
+        self.unplugged.store(if how == Unplug::WithError { 2 } else { 1 }, Ordering::Relaxed);
     }
 }
 
@@ -624,6 +675,45 @@ mod tests {
         assert_eq!(f.interrupted.as_deref(), Some("The microphone was unplugged."));
         assert_eq!(wav::read(&dir.path("unplug.wav")).unwrap().frames(), 44100, "the audio before it is kept, as a complete file");
         assert!(rec.start(dir.path("again.wav"), 24).is_err(), "no new take on a lost device");
+    }
+
+    #[test]
+    fn an_input_that_goes_quiet_ends_the_take_and_keeps_its_audio() {
+        // Some drivers report nothing when a microphone is unplugged: the buffers simply stop coming.
+        let dir = TestDir::new("record-quiet");
+        let (rec, input) = Recorder::new(48000, 1, 0);
+        let signal = TestSignal::start(input, 48000);
+        rec.start(dir.path("quiet.wav"), 24).unwrap();
+        std::thread::sleep(Duration::from_millis(500));
+        signal.unplug(Unplug::Silently);
+        let at = rec.position();
+        std::thread::sleep(STALL / 2);
+        assert_eq!(rec.state(), State::Recording, "a moment's quiet is not a lost input");
+        std::thread::sleep(STALL);
+        assert_eq!(rec.state(), State::Idle, "the take ended by itself");
+        let f = rec.stop().unwrap();
+        assert_eq!(f.interrupted.as_deref(), Some(STALLED));
+        assert!(f.frames >= at && f.frames > 48000 / 4, "everything delivered is kept: {} of {at}", f.frames);
+        let w = wav::read(&dir.path("quiet.wav")).unwrap();
+        assert_eq!((w.frames(), w.issues.is_empty()), (f.frames, true), "a complete file: {:?}", w.issues);
+        assert!(rec.start(dir.path("again.wav"), 24).is_err(), "no new take on a lost input");
+    }
+
+    #[test]
+    fn an_input_lost_while_listening_refuses_the_next_take() {
+        let dir = TestDir::new("record-lost-idle");
+        let (rec, input) = Recorder::new(48000, 1, 0);
+        let signal = TestSignal::start(input, 48000);
+        std::thread::sleep(Duration::from_millis(200));
+        signal.unplug(Unplug::WithError);
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(rec.device_error().unwrap().contains("unplugged"));
+        assert_eq!(rec.start(dir.path("never.wav"), 24).unwrap_err(), rec.device_error().unwrap());
+        assert!(!dir.path("never.wav").exists(), "no empty take is made");
+        // A recorder whose input has not started is not counted as lost (the device may be slow to begin).
+        let (idle, _input) = Recorder::new(48000, 1, 0);
+        std::thread::sleep(STALL + Duration::from_millis(200));
+        assert!(idle.device_error().is_none());
     }
 
     #[test]

@@ -79,7 +79,10 @@ fresh session can resume. Detail for each phase is in `docs/phase-NN-evidence.md
   through and lost nothing finished (`a_disk_that_really_fills_loses_nothing_finished`, runs only with
   `NARRATE_SMALL_DISK`). Then a full disk through the release program's window (2026-12-05): four window faults
   fixed (a kept change shown as failed, "Saved" said over the warning, "Close project" on a full disk, mastering that
-  stopped part way), and 20 of 20 twice (`tools/dev/drive-full-disk.mjs`). Not yet: an unplugged microphone. Its test
+  stopped part way), and 20 of 20 twice (`tools/dev/drive-full-disk.mjs`). Then an unplugged input with the test
+  signal (2026-12-05): an input that goes quiet without an error, and one lost while listening, are now noticed; a
+  WAV's pad byte is now counted in its header (half of all takes and masters had read with a harmless size warning);
+  24 of 24 twice (`tools/dev/drive-unplug.mjs`). Not yet: a real microphone unplugged (the owner's). Its test
   book: `D:\Claude\narrate-recovery-2h` and `... copy` (about 3 GB together; delete when done).
 - Nothing has been pushed; there is no remote. Two local test tags, `v0.0.1-test.1` (`ba2f628`) and `v0.0.1-test.2`
   (`492c385`), never pushed; no release has been tagged or signed.
@@ -101,12 +104,14 @@ fresh session can resume. Detail for each phase is in `docs/phase-NN-evidence.md
    itself stays open until the owner's checks).
 5. **Phase 08** (Windows pilot and release), started 2026-12-04: ~~the NSIS installer with the encoder beside the
    program~~ (built and tried on this computer); ~~an eight-hour book timed in the release program~~ (and made faster);
-   then clean installs, a version update, long real recordings and low free space (8.02), ~~recovery on the release program (8.03)~~ (killed and copied; a real full disk in the engine; an unplugged microphone still to do), the accessibility pass (8.05), signing (commit and
+   then clean installs, a version update, long real recordings and low free space (8.02), ~~recovery on the release program (8.03)~~ (killed and copied; a real full disk in the engine and the window; an unplugged input with the test signal; a real microphone unplugged is the owner's), the accessibility pass (8.05), signing (commit and
    tag first).
 6. **The owner tries the 2026-12-03 features** in the real program on their book (pacing, the steps panel, the
    credits), and installs the program by hand with the keyboard and NVDA (`TESTING-TODO.md`, phase 08).
 
-**Last verified task (2026-12-05):** 8.05 in part, accessibility by script on every screen but the booth
+**Last verified task (2026-12-05):** 8.03 in part, an unplugged input with the test signal (`tools/dev/drive-unplug.mjs`,
+24 of 24 twice; the quiet input, the input lost while listening, and the WAV pad byte fixed; `docs/phase-08-evidence.md`),
+then `RUN TESTS.bat`. Before it, 8.05 in part, accessibility by script on every screen but the booth
 (`tools/dev/drive-a11y.mjs`, 59 of 59 three times; three faults fixed; `docs/phase-08-evidence.md`), then
 `RUN TESTS.bat`. Before it, 8.02 in part, the warnings for little free disk (`core/src/space.rs`; the book's
 page, the booth, the delivery panel), checked through the release program on the small virtual drive, 26 of 26 twice
@@ -118,8 +123,9 @@ parallel; the full run passed before that commit (`RUN TESTS.bat` from PowerShel
 tests and every integration file, page tests, type check, window Rust all 0). Before it, 8.06 in part, the
 installer, at `492c385`.
 
-**Next unblocked task for code:** the booth's accessibility checks (`drive-a11y.mjs --booth`, the test signal; ask
-the owner first); the rest of 8.05 is the owner's (NVDA, keyboard-only session, Windows text size and high contrast:
+**Next unblocked task for code:** a version update of the installer on this computer (8.06: install one version,
+update to the next, open an existing book), the booth's accessibility checks (`drive-a11y.mjs --booth`, the test
+signal; ask the owner first), and the release documents (backup, recovery, the ACX upload handoff); the rest of 8.05 is the owner's (NVDA, keyboard-only session, Windows text size and high contrast:
 `TESTING-TODO.md`). Possible follow-ups the owner has
 not asked for: suggesting every level at once (95 s, one section at a time), and checking each file as soon as it is
 encoded. Ask the owner before anything that opens the booth. Builds and test runs need the short PATH for the process

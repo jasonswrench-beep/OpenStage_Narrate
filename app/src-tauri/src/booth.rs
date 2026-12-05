@@ -10,7 +10,7 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, SampleFormat, SizedSample};
 use narrate_core::project::takes::{self, NewTake};
 use narrate_core::project::{DeviceInfo, MarkKind, Op, Project, TakeKind};
-use narrate_core::record::{CaptureInput, Finished, Levels, Recorder, TestSignal};
+use narrate_core::record::{CaptureInput, Finished, Levels, Recorder, TestSignal, Unplug};
 use narrate_core::space::{self, Room};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -77,6 +77,8 @@ pub struct BoothView {
     levels: Option<Levels>,
     /// A take that ended by itself since the page last asked (the device lost, the disk full).
     ended: Option<String>,
+    /// The input was lost while nothing was being recorded, and has been closed: why, once.
+    input_lost: Option<String>,
     settings: Settings,
     /// The recording time left on the project's disk at the input's rate and the takes' bits, while armed.
     room: Option<Room>,
@@ -93,7 +95,7 @@ enum Source {
 struct Live {
     recorder: Recorder,
     info: DeviceInfo,
-    _source: Source,
+    source: Source,
     monitor_problem: Option<String>,
 }
 
@@ -104,6 +106,7 @@ pub struct Booth {
     live: Option<Live>,
     take: Option<CurrentTake>,
     ended: Option<String>,
+    input_lost: Option<String>,
     /// The open project's folder, for the room left on its disk (checklist 8.02).
     folder: Option<PathBuf>,
     /// The room last read, and when: read at most once a second, not at every meter reading.
@@ -301,7 +304,7 @@ impl Booth {
             .map_err(|e| e.to_string())?;
         let monitor_problem = ready_rx.recv().map_err(|_| "The input could not start.".to_string())??;
         let info = DeviceInfo { host: host.id().name().into(), name, device_rate: rate, device_channels: channels, sample_format: format!("{format:?}"), channel };
-        self.live = Some(Live { recorder, info, _source: Source::Device(stop_tx), monitor_problem });
+        self.live = Some(Live { recorder, info, source: Source::Device(stop_tx), monitor_problem });
         Ok(())
     }
 
@@ -316,8 +319,20 @@ impl Booth {
         let (recorder, input) = Recorder::new(rate, 1, 0);
         let signal = TestSignal::start(input, rate);
         let info = DeviceInfo { host: "generated".into(), name: "Test signal (440 Hz)".into(), device_rate: rate, device_channels: 1, sample_format: "F32".into(), channel: 0 };
-        self.live = Some(Live { recorder, info, _source: Source::Synth(signal), monitor_problem: Some("The test signal is not sent to the headphones.".into()) });
+        self.live = Some(Live { recorder, info, source: Source::Synth(signal), monitor_problem: Some("The test signal is not sent to the headphones.".into()) });
         Ok(())
+    }
+
+    #[cfg_attr(not(debug_assertions), allow(dead_code))]
+    /// Development builds and tests: unplugs the test signal, as a microphone is unplugged (checklist 8.03).
+    pub fn unplug_test_signal(&mut self, how: Unplug) -> Result<(), String> {
+        match self.live.as_ref().map(|l| &l.source) {
+            Some(Source::Synth(s)) => {
+                s.unplug(how);
+                Ok(())
+            }
+            _ => Err("Only the test signal can be unplugged from here.".into()),
+        }
     }
 
     pub fn disarm(&mut self) {
@@ -405,10 +420,17 @@ impl Booth {
         Ok(())
     }
 
-    /// Collects a take that ended by itself and records how. Returns the reason, once.
+    /// Collects a take that ended by itself and records how, and closes an input that was lost while nothing was
+    /// being recorded. Returns the reason, once.
     pub fn collect_ended(&mut self, project: Option<&mut Project>) -> Option<String> {
         let live = self.live.as_ref()?;
-        let t = self.take.as_ref()?;
+        let Some(t) = self.take.as_ref() else {
+            // Lost while listening: closed, so the page offers to open it again instead of a meter that stopped.
+            let lost = live.recorder.device_error()?;
+            self.live = None;
+            self.input_lost = Some(lost.clone());
+            return Some(lost);
+        };
         let f = live.recorder.take_ended()?;
         let id = t.id.clone();
         self.take = None;
@@ -453,6 +475,7 @@ impl Booth {
             take: self.take.clone(),
             levels: self.live.as_ref().map(|l| l.recorder.levels()),
             ended: self.ended.take(),
+            input_lost: self.input_lost.take(),
             settings: self.settings.clone(),
         }
     }
@@ -513,5 +536,65 @@ mod tests {
         assert!(b.set_monitor(true).is_err(), "the test signal is not monitored, and it says so");
         b.shut(Some(&mut p));
         assert!(b.view().armed.is_none());
+    }
+
+    /// Checklist 8.03: an unplugged input, during a take (reported or not) and while only listening.
+    #[test]
+    fn an_unplugged_input_ends_the_take_keeps_it_and_closes_the_input() {
+        let d = std::env::temp_dir().join(format!("narrate-booth-unplug-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let mut p = Project::create(&d, "Unplug").unwrap();
+        p.commit_direct(|m| {
+            let id = m.new_id("s");
+            m.sections.push(Section { id, role: SectionRole::Chapter, spoken_heading: "One".into(), retail_title: "One".into(), file_name: String::new(), file_name_set: false, blocks: vec!["b-1".into()] });
+            Ok(())
+        })
+        .unwrap();
+        let mut b = Booth::default();
+        let wait = |ms| std::thread::sleep(std::time::Duration::from_millis(ms));
+        for how in [Unplug::WithError, Unplug::Silently] {
+            b.arm_test_signal().unwrap();
+            b.record(&mut p, TakeKind::Reading, Some("s-1"), Some("b-1")).unwrap();
+            let id = b.view().take.unwrap().id;
+            wait(400);
+            b.unplug_test_signal(how).unwrap();
+            let mut reason = None;
+            for _ in 0..40 {
+                reason = b.collect_ended(Some(&mut p));
+                if reason.is_some() {
+                    break;
+                }
+                wait(100);
+            }
+            let reason = reason.unwrap_or_else(|| panic!("{how:?}: the take did not end"));
+            let v = b.view();
+            assert_eq!((v.ended.as_deref(), v.input_lost, v.take.is_none(), v.armed.is_none()), (Some(reason.as_str()), None, true, true), "{how:?}");
+            let t = p.manifest.take(&id).unwrap();
+            assert_eq!(t.status, TakeStatus::Interrupted { reason: reason.clone() }, "{how:?}");
+            assert!(t.frames > 48000 / 4, "{how:?}: the audio before it is kept ({} frames)", t.frames);
+            let w = narrate_core::wav::read(&p.root().join(&t.file)).unwrap();
+            assert_eq!((w.frames(), w.issues.is_empty()), (t.frames, true), "{how:?}: a complete file");
+            assert!(b.record(&mut p, TakeKind::Reading, Some("s-1"), Some("b-1")).is_err(), "{how:?}: nothing records until the input is opened again");
+        }
+        // While only listening: the input is closed and the page told once; nothing is added to the book.
+        b.arm_test_signal().unwrap();
+        wait(200);
+        let takes = p.manifest.takes.len();
+        b.unplug_test_signal(Unplug::WithError).unwrap();
+        wait(100);
+        assert!(b.collect_ended(Some(&mut p)).unwrap().contains("unplugged"));
+        let v = b.view();
+        assert!(v.armed.is_none() && v.ended.is_none() && v.input_lost.unwrap().contains("unplugged"));
+        assert!(b.view().input_lost.is_none(), "said once");
+        assert_eq!(p.manifest.takes.len(), takes);
+        // Opened again, it records.
+        b.arm_test_signal().unwrap();
+        b.record(&mut p, TakeKind::Reading, Some("s-1"), Some("b-1")).unwrap();
+        wait(200);
+        let id = b.stop(&mut p).unwrap();
+        assert_eq!(p.manifest.take(&id).unwrap().status, TakeStatus::Complete);
+        b.shut(Some(&mut p));
+        drop(p);
+        let _ = std::fs::remove_dir_all(&d);
     }
 }
