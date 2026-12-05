@@ -57,7 +57,7 @@ The two test tags are local and were never pushed. A real release takes a new ve
 **State: an eight-hour book of generated audio timed in the release program; verified in a test that files made
 several at once match files made alone. Not yet: a real eight-hour recording, sustained capture, a 300-page real
 manuscript, a typical narrator's computer. The warnings for little free disk are implemented, tested, and checked
-through the release program on a real (virtual) drive, except the booth's, which is tested in its words only.**
+through the program on a real (virtual) drive, the booth's with the generated test signal.**
 
 ### The book and how it was timed (2026-12-04)
 
@@ -141,8 +141,7 @@ missing was being told beforehand. Only warnings: nothing is refused.
 - **The book's page**: a warning at the top while less than an hour of recording fits (read when the page is drawn
   from the program: opening, any change).
 - **The booth**: while the input is open, the recording time left at the input's rate and the takes' bits, read at
-  most once a second and updated in place; said once on the status line when it gets low or lower. **Checked in the
-  page's types and compiled; not yet driven**, since the booth drive opens the input (the owner is asked first).
+  most once a second and updated in place; said once on the status line when it gets low or lower.
 - **The delivery panel**: under its buttons, whether mastering what needs it, and the package, will fit.
 
 Through the release program on the 1.5 GB virtual drive (`tools/dev/drive-full-disk.mjs`, its first part; two runs,
@@ -151,6 +150,15 @@ of recording's room, "The disk is getting full: 311 MB free, about 29 minutes of
 "nearly full ... about 4 minutes" (the drive's own saves take a little); with half of what mastering needs, the panel
 said "Mastering what needs it needs about 8.0 MB, and 68 MB is free" before anything was tried; with room again,
 neither page said anything.
+
+The booth, with the owner's go-ahead (2026-12-05): a development build on the same drive, the generated 440 Hz test
+signal in place of a microphone (the setup lists the inputs; none is opened), `tools/dev/drive-booth-room.mjs`, two
+runs of 10 of 10: nothing said with room to spare; filled to about half an hour, "getting full ... about 29 minutes"
+in the booth, and said once on the status line when it first got low (one run caught the drive part way through
+filling, at 35 minutes: the booth reads the disk every second); filled to a little over three minutes, "nearly full
+... about 3 minutes ... A take stops by itself when the disk is full", said once; recording room tone from the test
+signal, the time left went down to "about 2 minutes" in place; the take stopped normally; with room again the booth
+said nothing. The first run's two failures were the script reading the booth before the drive had finished filling.
 
 ## 8.03 (part): recovery when the program is killed, a disk fills, or a project is copied
 
