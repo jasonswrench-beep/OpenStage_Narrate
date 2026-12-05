@@ -141,7 +141,8 @@ try {
   };
   check("reopened: the book's earlier takes are unchanged", earlier.every(same), `${earlier.length} earlier takes`);
   check("reopened: both interrupted takes and the new one are there as they were", [a, b, c].every(same));
-  check("reopened: nothing was recovered or lost on opening", ((await inv("book_view")).project.recovered_takes ?? []).length === 0);
+  const report = (await inv("book_view")).project.openReport;
+  check("reopened: nothing was recovered or lost on opening", !!report && report.recovered_takes.length === 0 && report.missing.length === 0, JSON.stringify(report));
 
   execFileSync("powershell", ["-NoProfile", "-Command", `(Get-Process -Id ${proc.pid}).CloseMainWindow() | Out-Null`]);
   for (let i = 0; i < 100 && proc.exitCode === null; i++) await wait(100);

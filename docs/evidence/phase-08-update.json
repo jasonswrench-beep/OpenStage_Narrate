@@ -1,0 +1,140 @@
+{
+  "when": "2026-12-05T23:25:49.105Z",
+  "oldVersion": "0.0.1",
+  "newVersion": "0.0.2",
+  "oldSetup": {
+    "name": "OpenStage Narrate_0.0.1_x64-setup.exe",
+    "sha256": "0c7b19cf8ff7d2afb42965124636dc9fa857af91342605c8194b9571d17a4a2e"
+  },
+  "newSetup": {
+    "name": "OpenStage Narrate_0.0.2_x64-setup.exe",
+    "sha256": "3fd2dc6ee386d77472d823e9cf81528b6724c0004eb1b9391765d375f65a071e"
+  },
+  "results": [
+    {
+      "name": "0.0.1 installs silently, per user",
+      "ok": true,
+      "detail": "0.7 s"
+    },
+    {
+      "name": "0.0.1: the program and its files",
+      "ok": true,
+      "detail": "LAME-COPYING.txt, LAME-SOURCE.txt, LICENSE.txt, NOTICE.txt, libmp3lame.dll, openstage-narrate.exe, uninstall.exe"
+    },
+    {
+      "name": "0.0.1: the program's own version",
+      "ok": true,
+      "detail": "0.0.1"
+    },
+    {
+      "name": "0.0.1: one entry in Settings, Apps, with its version",
+      "ok": true,
+      "detail": "[{\"DisplayName\":\"OpenStage Narrate\",\"DisplayVersion\":\"0.0.1\",\"Publisher\":\"Jason S. Wrench\",\"UninstallString\":\"\\\"%LOCALAPPDATA%\\\\OpenStage Narrate\\\\uninstall.exe\\\"\"}]"
+    },
+    {
+      "name": "0.0.1: Start menu and desktop shortcuts to the program",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "0.0.1: the book opens and takes a note and a reading place",
+      "ok": true,
+      "detail": "5 sections, 5 takes"
+    },
+    {
+      "name": "0.0.1: the encoder beside the program is found",
+      "ok": true,
+      "detail": "{\"found\":true,\"version\":\"3.100\",\"problem\":null}"
+    },
+    {
+      "name": "0.0.1: the program closes",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "0.0.2 installs over 0.0.1 silently",
+      "ok": true,
+      "detail": "0.8 s"
+    },
+    {
+      "name": "0.0.2: the program's own version, as soon as the installer returns",
+      "ok": true,
+      "detail": "at once 0.0.2; 0.0.2 after 0.8 s more"
+    },
+    {
+      "name": "0.0.2: the same files, nothing left over",
+      "ok": true,
+      "detail": "LAME-COPYING.txt, LAME-SOURCE.txt, LICENSE.txt, NOTICE.txt, libmp3lame.dll, openstage-narrate.exe, uninstall.exe"
+    },
+    {
+      "name": "0.0.2: still one entry in Settings, Apps, now with the new version",
+      "ok": true,
+      "detail": "[{\"DisplayName\":\"OpenStage Narrate\",\"DisplayVersion\":\"0.0.2\",\"Publisher\":\"Jason S. Wrench\",\"UninstallString\":\"\\\"%LOCALAPPDATA%\\\\OpenStage Narrate\\\\uninstall.exe\\\"\"}]"
+    },
+    {
+      "name": "0.0.2: the shortcuts still lead to the program",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "0.0.2: the saved settings (the recent books) were kept",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the installer did not touch the book",
+      "ok": true,
+      "detail": "9 files"
+    },
+    {
+      "name": "0.0.2: the start screen offers the book from the recent list",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "0.0.2: the book opens with everything as it was (sections, passages, takes, edits)",
+      "ok": true,
+      "detail": "5 sections, 5 takes"
+    },
+    {
+      "name": "0.0.2: the note and the reading place made in 0.0.1 are there",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "0.0.2: nothing replayed, recovered or missing on opening",
+      "ok": true,
+      "detail": "{\"replayed\":0,\"discarded_partial_line\":false,\"missing\":[],\"leftover_temp\":false,\"recovered_takes\":[],\"not_saved\":null}"
+    },
+    {
+      "name": "0.0.2: every take is byte for byte as it was",
+      "ok": true,
+      "detail": "5 take files"
+    },
+    {
+      "name": "0.0.2: the encoder beside the program is found",
+      "ok": true,
+      "detail": "{\"found\":true,\"version\":\"3.100\",\"problem\":null}"
+    },
+    {
+      "name": "0.0.2: the program closes",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "uninstalled: the program folder, the shortcuts and the Settings entry are gone",
+      "ok": true,
+      "detail": "2.3 s; left: {\"folder\":[],\"startLink\":false,\"desktopLink\":false,\"entries\":0}"
+    },
+    {
+      "name": "uninstalled: the saved settings are kept",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "uninstalled: the book is still there",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}

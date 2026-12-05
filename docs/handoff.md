@@ -53,8 +53,10 @@ fresh session can resume. Detail for each phase is in `docs/phase-NN-evidence.md
   (`ba2f628`: the bundle category Tauri refused; `492c385`: `tools/build-installer.ps1`, which builds only from a
   clean, tagged commit). Installed silently, started, found the encoder beside itself (LAME 3.100), reinstalled over
   the top and uninstalled on this computer; the program's folder, shortcuts and Settings entry went, the saved
-  settings stayed. Not yet: a clean computer, a standard account, Windows 10, a version update, signing. Details:
-  `docs/phase-08-evidence.md`.
+  settings stayed. A version update (2026-12-05): 0.0.1 to 0.0.2 with a book changed in the first and opened in
+  the second, 25 of 25 three runs in a row (`tools/dev/drive-update.mjs`; 0.0.2 lives only on the local branch
+  `update-test-0.0.2`, tag `v0.0.2-test.1`, never merged). Not yet: a clean computer, a standard account, Windows 10,
+  signing. Details: `docs/phase-08-evidence.md`.
 - **8.02 started (2026-12-04): a long book timed in the release program.** `narrate-project demo-book FOLDER --hours
   8` makes an eight-hour book of generated audio (16 chapters of 30 minutes, 3.9 GB of takes) with a 300-page
   manuscript; `tools/dev/time-long-book.mjs` times the release program on it through the recent list (put first for
@@ -104,13 +106,15 @@ fresh session can resume. Detail for each phase is in `docs/phase-NN-evidence.md
    itself stays open until the owner's checks).
 5. **Phase 08** (Windows pilot and release), started 2026-12-04: ~~the NSIS installer with the encoder beside the
    program~~ (built and tried on this computer); ~~an eight-hour book timed in the release program~~ (and made faster);
-   then clean installs, a version update, long real recordings and low free space (8.02), ~~recovery on the release program (8.03)~~ (killed and copied; a real full disk in the engine and the window; an unplugged input with the test signal; a real microphone unplugged is the owner's), the accessibility pass (8.05), signing (commit and
+   then clean installs, ~~a version update~~ (on this computer), long real recordings and low free space (8.02), ~~recovery on the release program (8.03)~~ (killed and copied; a real full disk in the engine and the window; an unplugged input with the test signal; a real microphone unplugged is the owner's), the accessibility pass (8.05), signing (commit and
    tag first).
 6. **The owner tries the 2026-12-03 features** in the real program on their book (pacing, the steps panel, the
    credits), and installs the program by hand with the keyboard and NVDA (`TESTING-TODO.md`, phase 08).
 
-**Last verified task (2026-12-05):** 8.03 in part, an unplugged input with the test signal (`tools/dev/drive-unplug.mjs`,
-24 of 24 twice; the quiet input, the input lost while listening, and the WAV pad byte fixed; `docs/phase-08-evidence.md`),
+**Last verified task (2026-12-05):** 8.06 in part, a version update of the installed program (0.0.1 to 0.0.2,
+`tools/dev/drive-update.mjs`, 25 of 25 three runs in a row; one unexplained early read of the old version in an
+earlier run; `docs/phase-08-evidence.md`), then `RUN TESTS.bat`. Before it, 8.03 in part, an unplugged input with the
+test signal (`tools/dev/drive-unplug.mjs`, 24 of 24 twice; the quiet input, the input lost while listening, and the WAV pad byte fixed; `docs/phase-08-evidence.md`),
 then `RUN TESTS.bat`. Before it, 8.05 in part, accessibility by script on every screen but the booth
 (`tools/dev/drive-a11y.mjs`, 59 of 59 three times; three faults fixed; `docs/phase-08-evidence.md`), then
 `RUN TESTS.bat`. Before it, 8.02 in part, the warnings for little free disk (`core/src/space.rs`; the book's
@@ -123,8 +127,7 @@ parallel; the full run passed before that commit (`RUN TESTS.bat` from PowerShel
 tests and every integration file, page tests, type check, window Rust all 0). Before it, 8.06 in part, the
 installer, at `492c385`.
 
-**Next unblocked task for code:** a version update of the installer on this computer (8.06: install one version,
-update to the next, open an existing book), the booth's accessibility checks (`drive-a11y.mjs --booth`, the test
+**Next unblocked task for code:** the booth's accessibility checks (`drive-a11y.mjs --booth`, the test
 signal; ask the owner first), and the release documents (backup, recovery, the ACX upload handoff); the rest of 8.05 is the owner's (NVDA, keyboard-only session, Windows text size and high contrast:
 `TESTING-TODO.md`). Possible follow-ups the owner has
 not asked for: suggesting every level at once (95 s, one section at a time), and checking each file as soon as it is

@@ -6,8 +6,8 @@ in the release program, which led to mastering, encoding and checking running se
 
 ## 8.06 (part): the Windows installer
 
-**State: implemented; installed, started, reinstalled and uninstalled on the development computer. Not yet tried on
-a clean computer, under a standard account, on Windows 10, or signed.**
+**State: implemented; installed, started, reinstalled, updated from one version to the next and uninstalled on the
+development computer. Not yet tried on a clean computer, under a standard account, on Windows 10, or signed.**
 
 ### What it is
 
@@ -45,12 +45,61 @@ same as a standard account.
 
 - A clean computer (or Windows Sandbox), a standard account, offline: `docs/clean-install-test.md` (2.06).
 - Windows 10 without WebView2 (the embedded bootstrapper).
-- An update to a higher version (0.0.1 then 0.0.2), with a project opened in each: only the same version over the
-  top was tried.
 - The installer's own pages run by hand (the licence page, the folder choice), with the keyboard and NVDA.
 - Signing: needs a certificate and the owner's decision; only from a release tag.
 
 The two test tags are local and were never pushed. A real release takes a new version and its own tag.
+
+### A version update (2026-12-05)
+
+**State: verified on the development computer, through the installed release program; three runs in a row passed
+every check.** `tools/dev/drive-update.mjs` installs the older installer silently, opens a book in the installed
+program and changes it (a note and the reading place), closes it, installs the newer installer over it, checks the
+program, its encoder, its saved settings and the book, opens the book in the new version, and uninstalls. The book
+is `narrate-project demo-book` (generated audio; nobody is recorded), a fresh one for each run. The program ran with
+a fresh WebView2 data folder and a DevTools port, on the second screen; nothing was played and the booth was not
+opened. The script refuses to run if the program is already installed, and puts the recent list back afterwards.
+
+The two versions, each built by `tools/build-installer.ps1` from its own clean, tagged commit:
+
+| Version | Commit, tag (local) | Installer SHA-256 |
+|---|---|---|
+| 0.0.1 | `3abe452`, `v0.0.1-test.3` | `0C7B19CF…D17A4A2E` |
+| 0.0.2 | `a535367`, `v0.0.2-test.1` | `3FD2DC6E…F65A071E` |
+
+0.0.2 differs from 0.0.1 only in its version number. It is a commit on the local branch `update-test-0.0.2`, never
+merged into `main`, so `main` stays at 0.0.1 until a real release chooses its version.
+
+What the 25 checks found (the last run: `docs/evidence/phase-08-update.json`):
+
+- 0.0.1 installs in about a second, with no prompt. It has the seven files, the version in the program file and in
+  Settings, Apps, and Start menu and desktop shortcuts. The book opens, takes the note and the reading place, and the
+  encoder beside the program is found (LAME 3.100).
+- 0.0.2 installs over it in about a second, with no prompt. Afterwards there are the same seven files and nothing
+  left over, the program file says 0.0.2, there is still one Settings entry (now 0.0.2), the shortcuts still lead to
+  the program, the saved settings (the recent books) are unchanged, and the installer did not touch the book.
+- In 0.0.2 the start screen offers the book from the recent list. It opens with its manifest exactly as 0.0.1 saved
+  it on closing, with the note and the reading place. Nothing was replayed, recovered or missing on opening, every
+  take is byte for byte as it was, and the encoder is found.
+- Uninstalled, the program folder, both shortcuts and the Settings entry go within about 4 s; the uninstaller
+  returns at once and removes them after. The saved settings and the book stay.
+
+What went wrong on the way, and is not the program's fault:
+
+- A first uninstall started from Git Bash turned the switch `/S` into a path, so the uninstaller opened its window
+  instead of running silently. It waited on the owner's screen until it was closed (nothing was uninstalled by it).
+  While it was open, two runs found a file left in the program folder after uninstalling. With it closed, none did.
+  Start installers and uninstallers from PowerShell or Node, never from Git Bash.
+- The script's first versions waited too little for the uninstaller, compared the book with a copy read before
+  closing (closing saves, so `generation` and `modified` change), and tried to read the book's `.lock` while the book
+  was open. All three are fixed.
+- **Seen once, not explained:** in one run (the first after that window was closed) the program file still read
+  0.0.1 the moment the 0.0.2 installer returned. The rest of that run passed, including the book in 0.0.2. The
+  script now reads the version at once and then for up to 15 s, and three more runs read 0.0.2 at once.
+
+Not covered: installing an update while the program is open (Tauri's installer offers to close it), an update across
+a change to the project format (there has been none), and an update through the installer's own pages rather than
+silently.
 
 ## 8.02 (part): a long book, timed in the release program
 
