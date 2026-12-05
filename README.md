@@ -57,7 +57,7 @@ ACX Audio Lab, the clean-install test and the signed installer are still to do.
 | `core/` | The engine (Rust): reading WAV and MP3 by their contents, one-pass measurement, room tone, spacing, the versioned ACX profile, file and book rules, text and tagged PDF reports, and playback ranges. `narrate-check` is its command line | Tested, including golden files at every ACX limit |
 | `app/` | The window (Tauri, TypeScript): the checker preview | Built and driven on Windows by automated scripts; not yet used by a person |
 | `prototype/` | Phase 00's prototypes, the MP3 golden tests, and the Audio Lab comparison set | Not shipped |
-| `docs/` | [checker-preview.md](docs/checker-preview.md) (how to use it, and its limits), [checks.md](docs/checks.md), [measurement.md](docs/measurement.md), decisions, and each phase's evidence | |
+| `docs/` | [checker-preview.md](docs/checker-preview.md) (how to use it, and its limits), [backup-and-recovery.md](docs/backup-and-recovery.md) (keeping a book safe), [acx-upload.md](docs/acx-upload.md) (handing the package to ACX), [checks.md](docs/checks.md), [measurement.md](docs/measurement.md), decisions, and each phase's evidence | |
 
 What the checks have **not** met yet: real narration (every test file is generated) and ACX Audio Lab's readings of
 the same files. [docs/phase-02-evidence.md](docs/phase-02-evidence.md) has the detail.

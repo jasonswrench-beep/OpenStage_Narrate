@@ -97,7 +97,17 @@ What went wrong on the way, and is not the program's fault:
   0.0.1 the moment the 0.0.2 installer returned. The rest of that run passed, including the book in 0.0.2. The
   script now reads the version at once and then for up to 15 s, and three more runs read 0.0.2 at once.
 
-Not covered: installing an update while the program is open (Tauri's installer offers to close it), an update across
+### The release documents (2026-12-05)
+
+**State: written; checked against the code, not yet read by a narrator.** `docs/backup-and-recovery.md` (what is in
+a book's folder and what matters, backing up and moving a book, and what the program does after a crash, a full disk,
+an unplugged input, a locked or incomplete book, an update and an uninstall) and `docs/acx-upload.md` (making the
+package, what the delivery folder holds, what to check, what to upload to ACX and where, and what to do after). Each
+statement about the program was checked against the code and the tests named in this file; the ACX requirements are
+the profile's, with their sources (read 2026-11-27). ACX's own upload screens were not followed. Not yet: shipped
+with the installer or reachable from the program.
+
+Not covered by the update test: installing an update while the program is open (Tauri's installer offers to close it), an update across
 a change to the project format (there has been none), and an update through the installer's own pages rather than
 silently.
 
