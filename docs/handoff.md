@@ -73,10 +73,13 @@ From `TESTING-TODO.md`, grouped by what each unblocks.
 - **Test books on D:** `D:\Claude\narrate-recovery-2h` and its copy (the generated test book, about 5.4 GB) were
   moved to the Recycle Bin on 2026-12-06 at the owner's word. `D:\Claude\narrate-long-book-8h` is the owner's remade
   eight-hour book for 8.02; keep it.
-- **Installers in `app\src-tauri\target\release\bundle\nsis\`:** the 0.0.1 one is from the deleted tag `v0.0.1-test.6`
-  (`44195ea`, the same code as `main` then).
-  The 0.0.2 one is a test build from a side branch: **never give it to anyone.** Rebuild from a tagged `main` before
-  the owner installs by hand.
+- **Installers in `app\src-tauri\target\release\bundle\nsis\`:** both rebuilt on 2026-12-06 from tagged `main`
+  by `tools/build-installer.ps1`, at the owner's word, with release tags (local, not pushed, **not signed**):
+  0.0.1 from `v0.0.1` (`4e4cedc`), SHA-256 `D5FA131AFB6DAE1F98F6B9DB9ABE82ACB85F08A505B1B258162CAA4164560FE1`; 0.0.2 from
+  `v0.0.2` (`af61e04`, the version change only), SHA-256
+  `31C2D139374A91E129C60CEA8535430E379AF8D9D508F52B2D84AF1AA5EEF387`. `main` is version 0.0.2 from then on. The
+  update tests have not been run again on these two builds. The rest of 8.07 (the record of tested versions, hardware,
+  fixture results and known limits, and signing) still waits for the owner.
 - **Local test branches and tags:** the update tests' branches (`update-test-0.0.2` to `update-test-0.0.2e`) and
   tags (`v0.0.1-test.1` to `.6`, `v0.0.2-test.1` to `.5`) were deleted on 2026-12-06 at the owner's word. The commits
   they named, until Git clears them away: branches `a535367`, `f7cbb43`, `4fdc412`, `312b80b`, `86b1e8b`; tags
