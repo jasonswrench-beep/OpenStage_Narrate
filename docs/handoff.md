@@ -73,13 +73,15 @@ From `TESTING-TODO.md`, grouped by what each unblocks.
 - **Test books on D:** `D:\Claude\narrate-recovery-2h` and `D:\Claude\narrate-recovery-2h copy` (about 3 GB
   together) can be deleted, with the owner's word. `D:\Claude\narrate-long-book-8h` is the owner's remade eight-hour
   book for 8.02; keep it.
-- **Installers in `app\src-tauri\target\release\bundle\nsis\`:** the 0.0.1 one is from `v0.0.1-test.6` (`44195ea`,
-  the same code as `main`). The 0.0.2 one is a test build from a side branch: **never give it to anyone.** Rebuild from
-  a tagged `main` before the owner installs by hand.
-- **Local test branches and tags, never merged or pushed:** branches `update-test-0.0.2`, `update-test-0.0.2b`,
-  `update-test-0.0.2c`, `update-test-0.0.2d`, `update-test-0.0.2e` (version 0.0.2 for the update tests only); tags
-  `v0.0.1-test.1` to `v0.0.1-test.6` and `v0.0.2-test.1` to `v0.0.2-test.5`. They can be deleted once the update tests are no longer needed; nothing depends
-  on them. The test installers they made are in the session's temporary folder and may be gone.
+- **Installers in `app\src-tauri\target\release\bundle\nsis\`:** the 0.0.1 one is from the deleted tag `v0.0.1-test.6`
+  (`44195ea`, the same code as `main` then).
+  The 0.0.2 one is a test build from a side branch: **never give it to anyone.** Rebuild from a tagged `main` before
+  the owner installs by hand.
+- **Local test branches and tags:** the update tests' branches (`update-test-0.0.2` to `update-test-0.0.2e`) and
+  tags (`v0.0.1-test.1` to `.6`, `v0.0.2-test.1` to `.5`) were deleted on 2026-12-06 at the owner's word. The commits
+  they named, until Git clears them away: branches `a535367`, `f7cbb43`, `4fdc412`, `312b80b`, `86b1e8b`; tags
+  0.0.1 `a9f9571`, `2304b7b`, `3abe452`, `c1b5e2b`, `84d1d4a`, `44195ea`; tags 0.0.2 `a535367`, `f7cbb43`, `5466963`,
+  `72b2672`, `3859505`.
 - **PATH:** the owner's PATH is longer than the command shell allows. Builds and tests run with a short PATH for the
   process: `$env:PATH = "C:\Program Files\nodejs;$env:USERPROFILE\.cargo\bin;" +
   [Environment]::GetEnvironmentVariable("PATH","Machine")`, then `"" | & ".\RUN TESTS.bat"` from PowerShell.
