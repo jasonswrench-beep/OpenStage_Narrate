@@ -111,7 +111,11 @@ fresh session can resume. Detail for each phase is in `docs/phase-NN-evidence.md
 6. **The owner tries the 2026-12-03 features** in the real program on their book (pacing, the steps panel, the
    credits), and installs the program by hand with the keyboard and NVDA (`TESTING-TODO.md`, phase 08).
 
-**Last verified task (2026-12-05):** 8.06 in part, an update installed with the program open and mastering, and to a
+**Last verified task (2026-12-05):** the program saves the book however it ends (`RunEvent::Exit`, `84d1d4a`), and the
+installer checks it replaced the program file (`installer-hooks.nsh`, `44195ea`): an update over the open, idle program
+now leaves the journal empty and replays nothing (`drive-update.mjs --open-idle`, 27 of 27 twice; mastering 26 of 26;
+closed 25 of 25; installers `v0.0.1-test.6` and `v0.0.2-test.3`; `docs/phase-08-evidence.md`). Not covered: a take
+being recorded when the program is ended, and Windows shutting down. Before it, 8.06 in part, an update installed with the program open and mastering, and to a
 version with the guides (`drive-update.mjs --open`, 26 of 26 twice; closed, 25 of 25). Before it, the release documents: `docs/backup-and-recovery.md` and
 `docs/acx-upload.md`, each claim checked against the code (`docs/phase-08-evidence.md`), shipped beside the program
 as web pages made at build time (`app/src/guides.ts`; installed and uninstalled from `v0.0.1-test.4`); not yet read by

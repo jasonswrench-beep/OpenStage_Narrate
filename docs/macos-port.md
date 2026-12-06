@@ -21,7 +21,7 @@ the encoder's packaging and signing, and the automated window tests are the larg
 | 6 | **The engine's tests do not compile** (*checked*) | `core/tests/recovery.rs:475` | A helper calls `GetDiskFreeSpaceExW` with no Windows-only guard | Small |
 | 7 | **"Open the folder" fails** (*checked*) | `app/src-tauri/src/deliver.rs:181` | Runs `explorer`; on macOS `open`, or the opener plugin | Trivial |
 | 8 | **The microphone is refused, or records silence** | `app/src-tauri/` (no `Info.plist`, no entitlements); first use at `booth.rs:265,282` | macOS needs `NSMicrophoneUsageDescription` and, under the hardened runtime, the `com.apple.security.device.audio-input` entitlement. If permission is refused, CoreAudio often delivers silent buffers with no error: the meter reads nothing and a take records digital silence. The quiet-input check (`record.rs`, `STALL`) does not catch it, because buffers keep arriving. Check the permission before arming the input and say so in words | Medium |
-| 9 | **Quitting skips the clean close** (*to verify*) | `app/src-tauri/src/lib.rs:591` | A take is finished and the book saved only on the window's `CloseRequested`. Cmd+Q and the app menu's Quit likely bypass it. Handle `RunEvent::ExitRequested` too. **This matters on Windows as well:** the update test with the program open (`docs/phase-08-evidence.md`, 8.06) found the installer's close also skipped it, so the book was not saved and was recovered as after a crash | Small |
+| 9 | **Quitting skips the clean close** (**fixed on Windows 2026-12-05, `84d1d4a`**; *to verify* on a Mac) | `app/src-tauri/src/lib.rs` (`finish_on_exit`) | The take was finished and the book saved only on the window's `CloseRequested`, which Cmd+Q and the app menu's Quit likely bypass, as the installer's close did on Windows. The program now does it on `RunEvent::Exit` too, waiting at most 2 seconds for each lock (`docs/phase-08-evidence.md`, 8.06). On a Mac, check that Cmd+Q reaches it | Done; check on a Mac |
 | 10 | **Keys and words for Windows** | `app/src/checker.ts:413` (Ctrl+O only; `aria-keyshortcuts="Control+O"`), `editor.ts:306` (Ctrl with arrows, which on a Mac switches desktops), help text in `editview.ts:195-206`, "The Windows default" in `booth.ts:379,383` | Cmd where a Mac expects it, other jumps where Ctrl+arrows are taken, words for the platform | Small |
 | 11 | **Monitoring could change a device's rate for every program** (*to verify*) | `app/src-tauri/src/booth.rs:174-181` | The headphone output is opened at the input's rate. On CoreAudio that may change the device's rate system-wide; with one USB interface for input and output, it could disturb the recording. A rate changed in Audio MIDI Setup during a take may also go on without an error, unlike Windows. Real hardware (11.01) | Medium |
 
@@ -67,8 +67,8 @@ the encoder's packaging and signing, and the automated window tests are the larg
 
 ## Suggested order, when phase 11 starts
 
-1. The two that protect books: the lock (4) and the clean close on quit (9). The clean close can be done now, for
-   Windows too.
+1. The two that protect books: the lock (4) and the clean close on quit (9). The clean close is done (on Windows);
+   check it with Cmd+Q on a Mac.
 2. What stops the program working at all: the content policy (1), the encoder's name and place (2, 3), the
    microphone permission and its refused case (8).
 3. The disk warnings (5), "Open the folder" (7), the test that does not compile (6), keys and words (10).

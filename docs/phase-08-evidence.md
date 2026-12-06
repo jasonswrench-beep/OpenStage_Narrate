@@ -143,6 +143,40 @@ Not covered: an update across a change to the project format (there has been non
 installer's own pages rather than silently, and an update during a recording (the release program cannot record
 without a microphone; the take would be recovered as after any crash, `docs/phase-08-evidence.md` 8.03).
 
+### The program now saves the book however it ends (2026-12-05)
+
+**Why the close was skipped.** Windows' Restart Manager (used by the installer, and by a shutdown or sign-out) ends a
+program with `WM_ENDSESSION`. Tauri's window library answers it by ending the event loop and then the process, so the
+window's close event, where the program finished the take and saved the book, never came. Only Tauri's `RunEvent::Exit`
+does. The same is likely on macOS for Cmd+Q (`docs/macos-port.md`, item 9).
+
+**The change** (`84d1d4a`). On `RunEvent::Exit` the program finishes any take and saves the open book
+(`finish_on_exit` in `app/src-tauri/src/lib.rs`), as the window's close already did. It waits at most 2 seconds for each
+lock: if mastering or another long task holds the book, it does not wait for it, and the journal keeps the last
+changes as after a crash. Two tests: the book is saved and the journal emptied, a second call doing no harm; and with
+the book held, it returns within the wait and leaves the journal.
+
+**A second fault the test found** (`44195ea`). In one run the installer returned success with the old 0.0.1 program
+file still in place after 17 seconds: Windows was still holding it as the program ended, and the silent install
+skipped the copy without a word. The installer now compares the version of the program file installed with its own
+(`app/src-tauri/installer-hooks.nsh`), copies it again every half second for up to 30 seconds, and otherwise says so
+and ends with exit code 2 rather than reporting success.
+
+**Checked** with 0.0.1 from `v0.0.1-test.6` (`44195ea`, installer SHA-256 `31F8E545…5F283806AC35BB`) and 0.0.2 from
+`v0.0.2-test.3` (`4fdc412` on the local branch `update-test-0.0.2c`, never merged; `F1840180…0DFD670440`):
+
+| Run | Before the change (`v0.0.1-test.3` to `v0.0.2-test.2`) | After |
+|---|---|---|
+| Open, idle, the reading place just moved (in the journal only): `--open-idle`, twice | Journal 93 bytes left; opening replayed 1 change | Journal empty and the place in `project.json` as soon as the installer closed the program; opening replayed nothing. 27 of 27, twice (`docs/evidence/phase-08-update-open-idle.json`) |
+| Open and mastering a one-hour book: `--open` | Replayed 1; half-made masters unrecorded | The same, by design (mastering holds the book; the close does not wait). Nothing lost; mastering again finished every section. 26 of 26 (`docs/evidence/phase-08-update-open-master.json`) |
+| Closed | 25 of 25 | 25 of 25 |
+
+In every run the new program's version was right as soon as the installer returned.
+
+Not covered: a take being recorded when the program is ended (needs a microphone); Windows shutting down or signing
+out (the same message as the installer's, not tried); a version file that cannot be replaced for 30 seconds (the
+message and exit code 2 were not seen).
+
 ## 8.02 (part): a long book, timed in the release program
 
 **State: an eight-hour book of generated audio timed in the release program; verified in a test that files made
