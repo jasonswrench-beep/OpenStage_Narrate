@@ -61,7 +61,9 @@ on `ROADMAP.md` is agreed with the owner first. The product proposal is `docs/so
   and checks recovery sample by sample.
 - `app/`: the Tauri window, laid out like OpenStage Package Doctor's, with two tabs (`src/app.ts`): **Book**
   (`src/book.ts`, with `bookview.ts` for its words and look-ups, tested under Node, and `booktypes.ts`) and **Check
-  files** (`src/checker.ts`, with `view.ts` and `types.ts`). `src/dom.ts` has the shared drawing helpers;
+  files** (`src/checker.ts`, with `view.ts` and `types.ts`). `src/guides.ts` turns `docs/backup-and-recovery.md` and
+  `docs/acx-upload.md` into the web pages that ship beside the program (built by `build.mjs` into `target/guides/`;
+  keep those two files free of links to files that do not ship). `src/dom.ts` has the shared drawing helpers;
   `src/openstage-ui.css` is the suite's shared look, version 1, copied unchanged from
   `openstage-author/design/openstage-ui.css` (change the master first); `src/app.css` is this product's styles.
   `src-tauri/src/book.rs` holds the open project, the import being previewed and the recent projects;

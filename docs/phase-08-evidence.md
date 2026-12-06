@@ -15,7 +15,8 @@ development computer. Not yet tried on a clean computer, under a standard accoun
   administrator rights and no UAC prompt. Version 0.0.1, identifier `com.openstageauthor.narrate` (working values,
   `docs/release-boundaries.md`).
 - Beside `openstage-narrate.exe`: `libmp3lame.dll` (LAME 3.100, decision D3), `LAME-COPYING.txt`, `LAME-SOURCE.txt`,
-  `LICENSE.txt` and `NOTICE.txt`. The release program looks for the encoder beside itself only.
+  `LICENSE.txt` and `NOTICE.txt`. The release program looks for the encoder beside itself only. From 2026-12-05,
+  also the two guides as web pages, `Keeping a book safe.html` and `Handing the book to ACX.html` (below).
 - WebView2: the bootstrapper is embedded, for Windows 10 computers that lack it (Windows 11 has it).
 - Shortcuts: Start menu and desktop. An entry in Settings, Apps with publisher, version and an uninstaller.
 - Not signed. Windows SmartScreen is expected to warn when it is run from a download.
@@ -104,8 +105,14 @@ a book's folder and what matters, backing up and moving a book, and what the pro
 an unplugged input, a locked or incomplete book, an update and an uninstall) and `docs/acx-upload.md` (making the
 package, what the delivery folder holds, what to check, what to upload to ACX and where, and what to do after). Each
 statement about the program was checked against the code and the tests named in this file; the ACX requirements are
-the profile's, with their sources (read 2026-11-27). ACX's own upload screens were not followed. Not yet: shipped
-with the installer or reachable from the program.
+the profile's, with their sources (read 2026-11-27). ACX's own upload screens were not followed.
+
+They ship beside the program as web pages (the owner's choice, 2026-12-05): `app/src/guides.ts` turns each Markdown
+file into a plain page when the window is built (`build.mjs`, into `target/guides/`), and `tauri.conf.json` lists them
+as resources. The pages load nothing and set no colours (the browser's own, light or dark); a link to the other guide
+goes to its page, a link to a file that does not ship keeps only its words. `app/src/guides.test.ts` checks the
+conversion and that no Markdown is left in either page. The suite's checker (`openstage-a11y` 0.1.0, A11Y-1): 0
+failures and nothing to review on both pages.
 
 Not covered by the update test: installing an update while the program is open (Tauri's installer offers to close it), an update across
 a change to the project format (there has been none), and an update through the installer's own pages rather than

@@ -3,7 +3,8 @@
 A book in OpenStage Narrate is one folder. Everything that belongs to the book is inside it: the manuscript, every
 recording, every edit, the masters and every delivery. Nothing is kept online, and nothing about the book is kept
 anywhere else on the computer. This page says how to back the folder up, how to move it, and what the program does
-after a crash, a full disk or a missing file.
+after a crash, a full disk or a missing file. Where it says something was tested, the record of the test is in
+`docs/phase-08-evidence.md` in the program's source code, under the checklist number given.
 
 ## What is in the folder
 

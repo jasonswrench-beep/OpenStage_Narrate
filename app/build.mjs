@@ -2,7 +2,8 @@
 // (src/openstage-ui.css, a copy of the master in the OpenStage Author repository) and then this program's own styles.
 import { build } from "esbuild";
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { GUIDES, page } from "./src/guides.ts";
 
 // The MP3 encoder ships beside the program (decision D3; tauri.conf.json's resources). Build it once if it is missing.
 if (process.platform === "win32" && !existsSync("../target/lame/LAME-SOURCE.txt")) {
@@ -26,3 +27,8 @@ const suite = readFileSync("src/openstage-ui.css", "utf-8");
 const app = readFileSync("src/app.css", "utf-8");
 writeFileSync("web/style.css", `${suite}\n\n/* ---- OpenStage Narrate ---- */\n${app}`);
 console.log("Built web/main.js and web/style.css");
+
+// The guides that ship beside the program (tauri.conf.json's resources), made from docs/ each time.
+mkdirSync("../target/guides", { recursive: true });
+for (const g of GUIDES) writeFileSync(`../target/guides/${g.page}`, page(g, readFileSync(`../docs/${g.source}`, "utf-8"), version));
+console.log(`Built ${GUIDES.map((g) => g.page).join(" and ")} in target/guides`);

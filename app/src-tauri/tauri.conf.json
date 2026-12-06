@@ -39,7 +39,9 @@
       "../../NOTICE": "NOTICE.txt",
       "../../target/lame/libmp3lame.dll": "libmp3lame.dll",
       "../../target/lame/LAME-COPYING.txt": "LAME-COPYING.txt",
-      "../../target/lame/LAME-SOURCE.txt": "LAME-SOURCE.txt"
+      "../../target/lame/LAME-SOURCE.txt": "LAME-SOURCE.txt",
+      "../../target/guides/Keeping a book safe.html": "Keeping a book safe.html",
+      "../../target/guides/Handing the book to ACX.html": "Handing the book to ACX.html"
     },
     "windows": {
       "webviewInstallMode": { "type": "embedBootstrapper" },

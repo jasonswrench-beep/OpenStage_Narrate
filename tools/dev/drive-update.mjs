@@ -56,6 +56,9 @@ const fileVersion = (path) => ps(`(Get-Item '${path.replace(/'/g, "''")}').Versi
 const linkTarget = (path) => ps(`(New-Object -ComObject WScript.Shell).CreateShortcut('${path.replace(/'/g, "''")}').TargetPath`);
 const installed = () => (existsSync(installDir) ? readdirSync(installDir).sort() : []);
 const EXPECTED = ["LAME-COPYING.txt", "LAME-SOURCE.txt", "LICENSE.txt", "NOTICE.txt", "libmp3lame.dll", "openstage-narrate.exe", "uninstall.exe"];
+// The two guides ship from 2026-12-05 on (app/src/guides.ts); an installer from before has only the files above.
+const GUIDES = ["Handing the book to ACX.html", "Keeping a book safe.html"];
+const asExpected = () => EXPECTED.every((f) => installed().includes(f)) && installed().every((f) => EXPECTED.includes(f) || GUIDES.includes(f));
 
 // ---- The program --------------------------------------------------------------------------------------------------
 
@@ -153,7 +156,7 @@ try {
   // The older version.
   const s1 = install(oldSetup);
   check(`${oldVersion} installs silently, per user`, existsSync(exe), `${s1.toFixed(1)} s`);
-  check(`${oldVersion}: the program and its files`, JSON.stringify(installed()) === JSON.stringify(EXPECTED), installed().join(", "));
+  check(`${oldVersion}: the program and its files`, asExpected(), installed().join(", "));
   check(`${oldVersion}: the program's own version`, fileVersion(exe) === oldVersion, fileVersion(exe));
   const e1 = entries();
   check(`${oldVersion}: one entry in Settings, Apps, with its version`, e1.length === 1 && e1[0].DisplayVersion === oldVersion, JSON.stringify(e1));
@@ -184,7 +187,7 @@ try {
   const t2 = Date.now();
   while (Date.now() - t2 < 15000 && fileVersion(exe) !== newVersion) await wait(250);
   check(`${newVersion}: the program's own version, as soon as the installer returns`, atOnce === newVersion, atOnce === newVersion ? atOnce : `at once ${atOnce}; ${fileVersion(exe)} after waiting ${((Date.now() - t2) / 1000).toFixed(1)} s`);
-  check(`${newVersion}: the same files, nothing left over`, JSON.stringify(installed()) === JSON.stringify(EXPECTED), installed().join(", "));
+  check(`${newVersion}: the program's files, nothing left over`, asExpected(), installed().join(", "));
   const e2 = entries();
   check(`${newVersion}: still one entry in Settings, Apps, now with the new version`, e2.length === 1 && e2[0].DisplayVersion === newVersion, JSON.stringify(e2));
   check(`${newVersion}: the shortcuts still lead to the program`, existsSync(startLink) && existsSync(desktopLink) && linkTarget(startLink) === exe && linkTarget(desktopLink) === exe);

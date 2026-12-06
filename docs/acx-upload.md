@@ -7,7 +7,7 @@ ACX's requirements as the program checks them come from ACX's own pages, last re
 [audio submission requirements](https://www.acx.com/help/article/what-are-the-acx-audio-submission-requirements) and
 the [cover art specifications](https://help.acx.com/s/article/what-are-the-specifications-for-creating-the-cover-art-associated-to-my-audiobook).
 ACX can change them; if what ACX's site asks for differs from this page, ACX is right. Every rule the program checks,
-with its source, is listed in [checks.md](checks.md).
+with its source, is listed in [checks.md](checks.md), in the `docs` folder of the program's source code.
 
 ## 1. Make the package
 
