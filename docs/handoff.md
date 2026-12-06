@@ -132,7 +132,9 @@ tests and every integration file, page tests, type check, window Rust all 0). Be
 installer, at `492c385`.
 
 **Next unblocked task for code:** the booth's accessibility checks (`drive-a11y.mjs --booth`, the test
-signal; ask the owner first), (an update installed with the program open passed on 2026-12-05: `drive-update.mjs --open`); the rest of 8.05 is the owner's (NVDA, keyboard-only session, Windows text size and high contrast:
+signal; ask the owner first), (an update installed with the program open passed on 2026-12-05: `drive-update.mjs --open`); finishing a take and
+saving the book when the program is ended other than by its window (the installer's close skipped it; also needed for
+Cmd+Q on a Mac, `docs/macos-port.md` item 9); the rest of 8.05 is the owner's (NVDA, keyboard-only session, Windows text size and high contrast:
 `TESTING-TODO.md`). Possible follow-ups the owner has
 not asked for: suggesting every level at once (95 s, one section at a time), and checking each file as soon as it is
 encoded. Ask the owner before anything that opens the booth. Builds and test runs need the short PATH for the process

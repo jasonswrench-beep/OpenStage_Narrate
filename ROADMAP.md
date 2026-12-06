@@ -218,7 +218,7 @@ This checklist turns the [OpenStage Narrate Product Proposal](docs/source/OpenSt
 
 **Result** Platform parity on macOS, with specialist features driven by actual production needs.
 
-- [ ] **11.01 — Port capture and playback to macOS.** Verify CoreAudio device selection and microphone permissions, native and project rate conversion, headphone cueing, latency, and interruption recovery. Exercise real hardware.
+- [ ] **11.01 — Port capture and playback to macOS.** Verify CoreAudio device selection and microphone permissions, native and project rate conversion, headphone cueing, latency, and interruption recovery. Exercise real hardware. What the current code needs for macOS, found by reading it on 2026-12-05 (nothing built on a Mac yet): `docs/macos-port.md`.
 - [ ] **11.02 — Package and test macOS.** Verify clean installation, signing and notarization for the chosen distribution, offline use, Windows project interchange, and round-trip export measurements on supported hardware.
 - [ ] **11.03 — Improve import and restoration where needed.** Evaluate PDF with extractable text and a reading-order preview, a spectrogram, selective breath attenuation, and targeted de-clicking. Use real pilot defects and confirm that repair leaves the surrounding read natural.
 - [ ] **11.04 — Evaluate specialist workflows separately.** Consider DAW marker interchange, multiple human narrators, billing or session timers, and accessible talking-book delivery such as EPUB 3 media overlays or DAISY. Give each feature its own intake requirements and test instead of assuming a shared retail export covers it.
