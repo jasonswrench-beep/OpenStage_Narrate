@@ -231,6 +231,25 @@ merged; installer SHA-256 `39E6B8FF…29959C9E4`): **18 of 18, three runs in a r
 Not covered: the Retry answer (it asks again for as long as the file cannot be written); a real virus scanner's
 lock; a standard account and a clean computer (still open above).
 
+### The update tests again, on installers built from tagged `main` (2026-12-06)
+
+**State: verified on the development computer.** Both installers rebuilt by `tools/build-installer.ps1` from release
+tags on `main`, at the owner's word, not signed: 0.0.1 from `v0.0.1` (`4e4cedc`, SHA-256 `D5FA131A…4560FE1`) and
+0.0.2 from `v0.0.2` (`af61e04`, the version change only, SHA-256 `31C2D139…EEF387`). Windows on the first screen.
+
+- **A first silent run, 17:19, while the owner was recording a course: 23 of 25.** 0.0.1 did not close when asked,
+  and Windows' Restart Manager logged it "could not be shut down" when the installer tried; the update still went
+  through (33 s) with the book, its takes, the note and the reading place intact, and 0.0.2 closed normally. The
+  uninstall then left `openstage-narrate.exe` behind (held), and the remaining runs refused to start. 49 s after the
+  Restart Manager message, Elgato's audio control server crashed and restarted itself. Not shown to be the cause.
+  The leftover file was deleted and the rest held until the recording was over.
+- **After the recording, 18:16 to 18:35:** silent **25 of 25, two runs**; through the pages, "Uninstall before
+  installing", **26 of 26, three runs**; "Do not uninstall", **26 of 26, two runs**; a program file that cannot be
+  replaced (`drive-locked-update.mjs`), **18 of 18, three runs** (silent give-up 31.7 s; a 5 s denial waited 5.4 s).
+  0.0.1 closed when asked every time, and nothing was left installed after any run.
+
+Not shown: why 0.0.1 did not close in the first run. If it happens again, it is to be found before a release.
+
 ## 8.02 (part): a long book, timed in the release program
 
 **State: an eight-hour book of generated audio timed in the release program; verified in a test that files made

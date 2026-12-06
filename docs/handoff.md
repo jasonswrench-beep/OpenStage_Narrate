@@ -78,13 +78,9 @@ From `TESTING-TODO.md`, grouped by what each unblocks.
   0.0.1 from `v0.0.1` (`4e4cedc`), SHA-256 `D5FA131AFB6DAE1F98F6B9DB9ABE82ACB85F08A505B1B258162CAA4164560FE1`; 0.0.2 from
   `v0.0.2` (`af61e04`, the version change only), SHA-256
   `31C2D139374A91E129C60CEA8535430E379AF8D9D508F52B2D84AF1AA5EEF387`. `main` is version 0.0.2 from then on. The
-  update tests on these two builds are **not yet passed**: the first silent run (2026-12-06, 17:19) got 23 of 25.
-  0.0.1 did not close when asked (Windows' Restart Manager logged it "could not be shut down"); the update still went
-  through in 33 s with the book intact, but the uninstall left `openstage-narrate.exe` behind (held), and the other
-  runs refused to start. 49 s later Elgato's audio control server crashed and restarted; the owner was recording a
-  course on the second screen at the time. Not shown to be the cause. **Next:** after the owner's recording, rerun all
-  of them (2 silent, 3 `--pages`, 2 `--pages-keep`, 3 `drive-locked-update.mjs`), on screen one; if 0.0.1 again does
-  not close, find out why before any release. The rest of 8.07 (the record of tested versions, hardware,
+  update tests on these two builds passed after the owner's recording (all 10 runs; `docs/phase-08-evidence.md`,
+  8.06). A first run during the recording failed when 0.0.1 did not close (cause not shown); if that happens again,
+  find out why before a release. The rest of 8.07 (the record of tested versions, hardware,
   fixture results and known limits, and signing) still waits for the owner.
 - **Local test branches and tags:** the update tests' branches (`update-test-0.0.2` to `update-test-0.0.2e`) and
   tags (`v0.0.1-test.1` to `.6`, `v0.0.2-test.1` to `.5`) were deleted on 2026-12-06 at the owner's word. The commits
