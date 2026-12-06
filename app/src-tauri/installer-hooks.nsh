@@ -9,8 +9,15 @@
 ; way and is not checked.
 ;
 ; Tauri writes the entry in Settings, Apps (with the new version) before this hook runs, so when the update fails the
-; entry is set back to the version of the program file that is still installed: Settings must not say the update
-; happened. (Checked by tools/dev/drive-locked-update.mjs.)
+; entry is set back to the version it showed before: Settings must not say the update happened. That version is read
+; before anything is installed (NSIS_HOOK_PREINSTALL), because the old program file itself may not be readable when it
+; cannot be written. (Checked by tools/dev/drive-locked-update.mjs.)
+Var NarrateVersionBefore
+
+!macro NSIS_HOOK_PREINSTALL
+  ReadRegStr $NarrateVersionBefore SHCTX "${UNINSTKEY}" "DisplayVersion"
+!macroend
+
 !macro NSIS_HOOK_POSTINSTALL
   !getdllversion "${MAINBINARYSRCPATH}" NarrateBuilt_
   StrCpy $R8 0
@@ -32,9 +39,9 @@
     SetOverwrite on
     Goto narrate_check_version
   narrate_version_failed:
-    ; The version read last is the old program's (unless it could not be read at all).
-    IfErrors +2
-    WriteRegStr SHCTX "${UNINSTKEY}" "DisplayVersion" "$R2.$R3.$R4"
+    ; Settings, Apps shows the version it showed before (none when the older version was uninstalled first).
+    StrCmp $NarrateVersionBefore "" +2
+    WriteRegStr SHCTX "${UNINSTKEY}" "DisplayVersion" $NarrateVersionBefore
     IfSilent +2
     MessageBox MB_ICONSTOP|MB_OK "OpenStage Narrate could not be updated: Windows is still using the old program file. Restart the computer, then run this installer again. Your books are not affected."
     SetErrorLevel 2

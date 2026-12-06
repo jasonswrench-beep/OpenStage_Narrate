@@ -133,7 +133,7 @@ try {
   for (const answer of ["Ignore", "Abort"]) {
     await fresh();
     denyWrite(true);
-    const p = await installByPages(newSetup, { keepOld: true, limit: 150000, answer: { "Error opening file for writing": answer, "could not be updated": "OK" } });
+    const p = await installByPages(newSetup, { keepOld: true, limit: 150000, answer: { "Error opening file for writing": answer, "could not be updated": "OK", "Installation Aborted": "Cancel" } });
     denyWrite(false);
     const v4 = fileVersion();
     const asked = p.pages.some((x) => x.texts.some((w) => w.includes("Error opening file for writing")));
