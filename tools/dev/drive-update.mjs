@@ -15,10 +15,12 @@ import { basename, join } from "node:path";
 //   node tools/dev/drive-update.mjs OLD-SETUP NEW-SETUP OLD-VERSION NEW-VERSION PROJECT PORT REPORT.json [--open]
 // With --open, the newer version is installed while the older one is open on the book, a change just made and every
 // section being mastered (a book of an hour or more, so mastering is still running): the installer closes the
-// program, and the book must come through with that change, its takes, and its finished masters whole.
+// program, and the book must come through with that change, its takes, and its finished masters whole. With
+// --open-idle, nothing is running when the update starts: the program must save the book as the installer closes it.
 
 const [oldSetup, newSetup, oldVersion, newVersion, project, port, out, flag] = process.argv.slice(2);
-const open = flag === "--open";
+const open = flag === "--open" || flag === "--open-idle";
+const idle = flag === "--open-idle";
 const installDir = join(process.env.LOCALAPPDATA, "OpenStage Narrate");
 const exe = join(installDir, "openstage-narrate.exe");
 const appData = join(process.env.APPDATA, "com.openstageauthor.narrate");
@@ -171,6 +173,7 @@ try {
   const m1 = await openBook();
   const chapter = m1.sections.find((s) => s.spoken_heading.startsWith("Chapter"));
   const place = { section: chapter.id, block: chapter.blocks[Math.min(2, chapter.blocks.length - 1)], offset: 0 };
+  const lastPlace = { section: chapter.id, block: chapter.blocks[Math.min(4, chapter.blocks.length - 1)], offset: 0 };
   await inv("book_apply", { op: { op: "add_note", kind: { kind: "general" }, applies_to: { to: "book" }, text: NOTE, reference: null, link: null } });
   await inv("book_apply", { op: { op: "set_reading", position: place } });
   const before = (await inv("book_view")).project.manifest;
@@ -195,13 +198,20 @@ try {
     // A silent install closes it through Windows' Restart Manager, by force if it does not close by itself.
     await inv("book_apply", { op: { op: "add_note", kind: { kind: "general" }, applies_to: { to: "book" }, text: NOTE_OPEN, reference: null, link: null } });
     recentAfterOld = readFileSync(recentFile, "utf8");
-    await click("Master and deliver");
-    await until(`!!document.querySelector(".deliver")`, 10000);
-    await ev(`(window.__TAURI_INTERNALS__.invoke("deliver_master", { section: null }).catch(() => {}), true)`);
-    const masters = join(project, "masters");
-    for (let i = 0; i < 100 && walk(masters).length === 0; i++) await wait(100);
-    await wait(1500);
-    check(`${oldVersion}: mastering is under way when the update starts`, walk(masters).length > 0, `${walk(masters).length} file(s) in masters/`);
+    if (!idle) {
+      await click("Master and deliver");
+      await until(`!!document.querySelector(".deliver")`, 10000);
+      await ev(`(window.__TAURI_INTERNALS__.invoke("deliver_master", { section: null }).catch(() => {}), true)`);
+      const masters = join(project, "masters");
+      for (let i = 0; i < 100 && walk(masters).length === 0; i++) await wait(100);
+      await wait(1500);
+      check(`${oldVersion}: mastering is under way when the update starts`, walk(masters).length > 0, `${walk(masters).length} file(s) in masters/`);
+    } else {
+      // Moving the reading place is the one change saved only every few moves: until then it is in the journal alone.
+      await inv("book_apply", { op: { op: "set_reading", position: lastPlace } });
+      const journal = join(project, "project.journal");
+      check(`${oldVersion}: the reading place just moved is in the journal, not yet saved`, existsSync(journal) && statSync(journal).size > 0, `journal ${existsSync(journal) ? statSync(journal).size : 0} bytes`);
+    }
     const pid = proc.pid;
     s2 = install(newSetup);
     for (let i = 0; i < 100 && proc.exitCode === null && proc.signalCode === null; i++) await wait(100);
@@ -215,6 +225,12 @@ try {
     try {
       ws.close();
     } catch {}
+    if (idle) {
+      const journal = join(project, "project.journal");
+      const savedNow = readFileSync(join(project, "project.json"), "utf8");
+      const readingNow = JSON.parse(savedNow).reading;
+      check(`${oldVersion}: closed by the installer, it saved the book first (the journal empty, the reading place in project.json)`, (!existsSync(journal) || statSync(journal).size === 0) && JSON.stringify(readingNow) === JSON.stringify(lastPlace), `journal ${existsSync(journal) ? statSync(journal).size : 0} bytes`);
+    }
   }
   check(`${newVersion} installs over ${oldVersion} silently${open ? ", with the program open" : ""}`, existsSync(exe), `${s2.toFixed(1)} s`);
   // Read at once, then for up to 15 s: an installer that returned before its files were in place shows here.
@@ -238,8 +254,8 @@ try {
     check(`${newVersion}: the note and the reading place made in ${oldVersion} are there`, after.notes.some((n) => n.text === NOTE) && JSON.stringify(after.reading) === JSON.stringify(place));
     check(`${newVersion}: nothing replayed, recovered or missing on opening`, !!r && r.replayed === 0 && r.recovered_takes.length === 0 && r.missing.length === 0 && !r.leftover_temp, JSON.stringify(r));
   } else {
-    check(`${newVersion}: both notes and the reading place made in ${oldVersion} are there, the last made just before the update`, after.notes.some((n) => n.text === NOTE) && after.notes.some((n) => n.text === NOTE_OPEN) && JSON.stringify(after.reading) === JSON.stringify(place));
-    check(`${newVersion}: the book opens with nothing recovered or missing`, !!r && r.recovered_takes.length === 0 && r.missing.length === 0, JSON.stringify(r));
+    check(`${newVersion}: both notes and the reading place made in ${oldVersion} are there, the last made just before the update`, after.notes.some((n) => n.text === NOTE) && after.notes.some((n) => n.text === NOTE_OPEN) && JSON.stringify(after.reading) === JSON.stringify(idle ? lastPlace : place));
+    check(`${newVersion}: the book opens with nothing recovered or missing${idle ? ", and nothing to replay" : ""}`, !!r && r.recovered_takes.length === 0 && r.missing.length === 0 && (!idle || r.replayed === 0), JSON.stringify(r));
     const recorded = after.masters ?? [];
     const whole = recorded.every((x) => existsSync(join(project, x.file)) && sha(join(project, x.file)) === x.sha256);
     const files = walk(join(project, "masters")).length;

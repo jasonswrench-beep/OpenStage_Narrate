@@ -665,7 +665,46 @@ pub fn run() {
         proof::proof_view, proof::proof_play, proof::proof_export,
         deliver::deliver_view, deliver::deliver_master, deliver::deliver_suggest, deliver::deliver_suggest_split, deliver::deliver_listen, deliver::deliver_cover, deliver::deliver_run, deliver::deliver_cancel, deliver::deliver_open_folder
     ]);
-    builder.run(tauri::generate_context!()).expect("OpenStage Narrate could not start");
+    let app = builder.build(tauri::generate_context!()).expect("OpenStage Narrate could not start");
+    app.run(|app, event| {
+        // The program can end without its window being closed: Windows' Restart Manager (an installer updating the
+        // program, Windows shutting down or signing out) and, on macOS, Quit. The window library then reports only
+        // that the program is ending, just before it exits. Finish any take and save the book here too.
+        if let tauri::RunEvent::Exit = event {
+            finish_on_exit(app, std::time::Duration::from_secs(2));
+        }
+    });
+}
+
+/// Finishes any take and saves the open book as the program ends, waiting at most `wait` for each. Something long
+/// may hold the book (mastering, making the package); then the book is left as it is: every change is already in its
+/// journal and is replayed when it is next opened, and a take still open is recovered then. Harmless when the window's
+/// own close has already done it.
+fn finish_on_exit(app: &AppHandle, wait: std::time::Duration) {
+    finish(&app.state::<BoothState>(), &app.state::<BookState>(), wait);
+}
+
+fn finish(booth: &BoothState, book: &BookState, wait: std::time::Duration) {
+    fn lock_within<'a, T>(m: &'a std::sync::Mutex<T>, wait: std::time::Duration) -> Option<std::sync::MutexGuard<'a, T>> {
+        let until = std::time::Instant::now() + wait;
+        loop {
+            match m.try_lock() {
+                Ok(g) => return Some(g),
+                Err(std::sync::TryLockError::Poisoned(e)) => return Some(e.into_inner()),
+                Err(std::sync::TryLockError::WouldBlock) if std::time::Instant::now() < until => std::thread::sleep(std::time::Duration::from_millis(20)),
+                Err(std::sync::TryLockError::WouldBlock) => return None,
+            }
+        }
+    }
+    // Booth first, then book, as everywhere else.
+    let mut bo = lock_within(booth, wait);
+    let mut b = lock_within(book, wait);
+    if let Some(bo) = bo.as_mut() {
+        bo.shut(b.as_mut().and_then(|b| b.project.as_mut()));
+    }
+    if let Some(b) = b.as_mut() {
+        let _ = b.close();
+    }
 }
 
 #[cfg(test)]
@@ -674,5 +713,64 @@ mod tests {
     fn self_test_passes() {
         let t = super::self_test().unwrap();
         assert!(t.passed, "measured {} / {}", t.measured_rms_db, t.measured_peak_db);
+    }
+
+    use crate::book::{Book, BookState};
+    use crate::booth::{Booth, BoothState};
+    use narrate_core::project::*;
+    use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
+
+    /// A book open on a new project with one change only in its journal, as the program holds it between saves.
+    fn open_book(name: &str) -> (BookState, std::path::PathBuf) {
+        let d = std::env::temp_dir().join(format!("narrate-exit-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let mut b = Book::default();
+        b.create(&d, "Exit").unwrap();
+        let p = b.project.as_mut().unwrap();
+        p.apply(Op::AddNote { kind: NoteKind::General, applies_to: NoteTarget::Book, text: "made just before the end".into(), reference: None, link: None }).unwrap();
+        let root = p.root().to_path_buf();
+        assert!(std::fs::metadata(root.join("project.journal")).unwrap().len() > 0, "the change is in the journal, not yet saved");
+        (Mutex::new(b), root)
+    }
+
+    #[test]
+    fn ending_the_program_saves_the_open_book() {
+        let (book, root) = open_book("saves");
+        let booth: BoothState = Mutex::new(Booth::default());
+        super::finish(&booth, &book, Duration::from_secs(2));
+        assert!(book.lock().unwrap().project.is_none(), "the book is closed");
+        assert_eq!(std::fs::metadata(root.join("project.journal")).map(|m| m.len()).unwrap_or(0), 0, "the journal is empty: the change was saved");
+        let saved = std::fs::read_to_string(root.join("project.json")).unwrap();
+        assert!(saved.contains("made just before the end"));
+        // A second time (the window's own close came first) does nothing and does not fail.
+        super::finish(&booth, &book, Duration::from_secs(2));
+    }
+
+    #[test]
+    fn ending_while_something_holds_the_book_does_not_wait_for_it() {
+        let (book, root) = open_book("held");
+        let book = Arc::new(book);
+        let booth: BoothState = Mutex::new(Booth::default());
+        let (held_tx, held_rx) = std::sync::mpsc::channel();
+        let (go_tx, go_rx) = std::sync::mpsc::channel::<()>();
+        let holder = {
+            let book = Arc::clone(&book);
+            std::thread::spawn(move || {
+                let _g = book.lock().unwrap();
+                held_tx.send(()).unwrap();
+                let _ = go_rx.recv_timeout(Duration::from_secs(10));
+            })
+        };
+        held_rx.recv().unwrap();
+        let t = Instant::now();
+        super::finish(&booth, &book, Duration::from_millis(200));
+        assert!(t.elapsed() < Duration::from_secs(2), "it gave up after its wait, {:?}", t.elapsed());
+        go_tx.send(()).unwrap();
+        holder.join().unwrap();
+        // Nothing was saved or closed, and the change is still in the journal, to be replayed on opening.
+        assert!(book.lock().unwrap().project.is_some());
+        assert!(std::fs::metadata(root.join("project.journal")).unwrap().len() > 0);
     }
 }
