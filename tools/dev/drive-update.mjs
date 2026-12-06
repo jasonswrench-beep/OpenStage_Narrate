@@ -27,6 +27,9 @@ const appData = join(process.env.APPDATA, "com.openstageauthor.narrate");
 const recentFile = join(appData, "recent-projects.json");
 const recentBefore = existsSync(recentFile) ? readFileSync(recentFile) : null;
 const webview = join(process.env.TEMP, `narrate-update-webview-${process.pid}`);
+// Each start gets its own DevTools port and WebView2 folder: a closed program's web view can outlive it for a moment,
+// and the script must never talk to that one.
+let starts = 0;
 const desktopLink = join(process.env.USERPROFILE, "Desktop", "OpenStage Narrate.lnk");
 const startLink = join(process.env.APPDATA, "Microsoft", "Windows", "Start Menu", "Programs", "OpenStage Narrate.lnk");
 const NOTE = "Added by the update test in the older version.";
@@ -98,12 +101,14 @@ async function start() {
   mkdirSync(appData, { recursive: true });
   const list = existsSync(recentFile) ? JSON.parse(readFileSync(recentFile, "utf8")).filter((p) => p !== project) : [];
   writeFileSync(recentFile, JSON.stringify([project, ...list], null, 2));
-  proc = spawn(exe, [], { env: { ...process.env, WEBVIEW2_USER_DATA_FOLDER: webview, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` }, stdio: "ignore" });
+  const thisPort = Number(port) + starts;
+  const folder = join(webview, String(starts++));
+  proc = spawn(exe, [], { env: { ...process.env, WEBVIEW2_USER_DATA_FOLDER: folder, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${thisPort}` }, stdio: "ignore" });
   ps(`Add-Type 'using System; using System.Runtime.InteropServices; public static class W { [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f); }'; $p = Get-Process -Id ${proc.pid}; for ($i = 0; $i -lt 100 -and $p.MainWindowHandle -eq 0; $i++) { Start-Sleep -Milliseconds 100; $p.Refresh() }; [W]::SetWindowPos($p.MainWindowHandle, [IntPtr]::Zero, 47, -1040, 1200, 860, 0x0014) | Out-Null`);
   let targets = [];
   for (let i = 0; i < 120 && !targets.some((t) => t.type === "page"); i++) {
     try {
-      targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+      targets = await (await fetch(`http://127.0.0.1:${thisPort}/json`)).json();
     } catch {}
     await wait(250);
   }
