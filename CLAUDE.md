@@ -82,7 +82,8 @@ on `ROADMAP.md` is agreed with the owner first. The product proposal is `docs/so
   unplugged during a take, both ways, and while listening; any drive) and `drive-booth-room.mjs` (the booth's
   time left, with the test signal), both on the small drive only, `drive-update.mjs` (the installer: one version
   installed, a book changed, the next installed over it, the book opened again, uninstalled; refuses if the program is
-  installed; start installers from Node or PowerShell, never Git Bash, which turns `/S` into a path),
+  installed; `--open` installs the update while the program is open and mastering; start installers from Node or
+  PowerShell, never Git Bash, which turns `/S` into a path),
   `drive-scenarios.mjs` (cancel, a changed file, playback; PASS or
   FAIL), `snapshot-page.mjs` (a standalone HTML copy for `openstage-a11y check`), `read-window.mjs`, `shot-window.mjs`,
   `small-disk.ps1` (a small virtual drive for the full-disk test; needs one administrator prompt the owner approves).

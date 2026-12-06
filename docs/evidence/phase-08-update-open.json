@@ -1,0 +1,146 @@
+{
+  "when": "2026-12-06T00:57:15.300Z",
+  "mode": "open",
+  "oldVersion": "0.0.1",
+  "newVersion": "0.0.2",
+  "oldSetup": {
+    "name": "OpenStage Narrate_0.0.1_x64-setup.exe",
+    "sha256": "0c7b19cf8ff7d2afb42965124636dc9fa857af91342605c8194b9571d17a4a2e"
+  },
+  "newSetup": {
+    "name": "OpenStage Narrate_0.0.2_x64-setup.exe",
+    "sha256": "fa9942a48becd323fbbd1da1d9f213a9f9d4263b4a8c08837ab53102ce3fe525"
+  },
+  "results": [
+    {
+      "name": "0.0.1 installs silently, per user",
+      "ok": true,
+      "detail": "0.9 s"
+    },
+    {
+      "name": "0.0.1: the program and its files",
+      "ok": true,
+      "detail": "LAME-COPYING.txt, LAME-SOURCE.txt, LICENSE.txt, NOTICE.txt, libmp3lame.dll, openstage-narrate.exe, uninstall.exe"
+    },
+    {
+      "name": "0.0.1: the program's own version",
+      "ok": true,
+      "detail": "0.0.1"
+    },
+    {
+      "name": "0.0.1: one entry in Settings, Apps, with its version",
+      "ok": true,
+      "detail": "[{\"DisplayName\":\"OpenStage Narrate\",\"DisplayVersion\":\"0.0.1\",\"Publisher\":\"Jason S. Wrench\",\"UninstallString\":\"\\\"%LOCALAPPDATA%\\\\OpenStage Narrate\\\\uninstall.exe\\\"\"}]"
+    },
+    {
+      "name": "0.0.1: Start menu and desktop shortcuts to the program",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "0.0.1: the book opens and takes a note and a reading place",
+      "ok": true,
+      "detail": "5 sections, 5 takes"
+    },
+    {
+      "name": "0.0.1: the encoder beside the program is found",
+      "ok": true,
+      "detail": "{\"found\":true,\"version\":\"3.100\",\"problem\":null}"
+    },
+    {
+      "name": "0.0.1: mastering is under way when the update starts",
+      "ok": true,
+      "detail": "5 file(s) in masters/"
+    },
+    {
+      "name": "0.0.1: the installer closed the running program",
+      "ok": true,
+      "detail": "exit code 0"
+    },
+    {
+      "name": "0.0.2 installs over 0.0.1 silently, with the program open",
+      "ok": true,
+      "detail": "1.2 s"
+    },
+    {
+      "name": "0.0.2: the program's own version, as soon as the installer returns",
+      "ok": true,
+      "detail": "0.0.2"
+    },
+    {
+      "name": "0.0.2: the program's files, nothing left over",
+      "ok": true,
+      "detail": "Handing the book to ACX.html, Keeping a book safe.html, LAME-COPYING.txt, LAME-SOURCE.txt, LICENSE.txt, NOTICE.txt, libmp3lame.dll, openstage-narrate.exe, uninstall.exe"
+    },
+    {
+      "name": "0.0.2: still one entry in Settings, Apps, now with the new version",
+      "ok": true,
+      "detail": "[{\"DisplayName\":\"OpenStage Narrate\",\"DisplayVersion\":\"0.0.2\",\"Publisher\":\"Jason S. Wrench\",\"UninstallString\":\"\\\"%LOCALAPPDATA%\\\\OpenStage Narrate\\\\uninstall.exe\\\"\"}]"
+    },
+    {
+      "name": "0.0.2: the shortcuts still lead to the program",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "0.0.2: the saved settings (the recent books) were kept",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "0.0.2: the start screen offers the book from the recent list",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "0.0.2: both notes and the reading place made in 0.0.1 are there, the last made just before the update",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "0.0.2: the book opens with nothing recovered or missing",
+      "ok": true,
+      "detail": "{\"replayed\":1,\"discarded_partial_line\":false,\"missing\":[],\"leftover_temp\":false,\"recovered_takes\":[],\"not_saved\":null}"
+    },
+    {
+      "name": "0.0.2: every master the stopped mastering recorded is whole",
+      "ok": true,
+      "detail": "1 recorded, 5 file(s) in masters/ (the rest half made, unrecorded)"
+    },
+    {
+      "name": "0.0.2: mastering again finishes every section",
+      "ok": true,
+      "detail": "Opening Credits: current, Chapter 1: current, Chapter 2: current, Closing Credits: current, Retail Sample: current"
+    },
+    {
+      "name": "0.0.2: every take is byte for byte as it was",
+      "ok": true,
+      "detail": "5 take files"
+    },
+    {
+      "name": "0.0.2: the encoder beside the program is found",
+      "ok": true,
+      "detail": "{\"found\":true,\"version\":\"3.100\",\"problem\":null}"
+    },
+    {
+      "name": "0.0.2: the program closes",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "uninstalled: the program folder, the shortcuts and the Settings entry are gone",
+      "ok": true,
+      "detail": "2.9 s; left: {\"folder\":[],\"startLink\":false,\"desktopLink\":false,\"entries\":0}"
+    },
+    {
+      "name": "uninstalled: the saved settings are kept",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "uninstalled: the book is still there",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}

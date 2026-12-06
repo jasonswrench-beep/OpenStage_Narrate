@@ -12,9 +12,13 @@ import { basename, join } from "node:path";
 // fresh WebView2 data folder (the page cannot remember an open booth; no input device is listed) and a DevTools port,
 // on the second screen. Nothing is played. The script refuses to run if the program is already installed, and puts
 // the owner's recent list back at the end.
-//   node tools/dev/drive-update.mjs OLD-SETUP NEW-SETUP OLD-VERSION NEW-VERSION PROJECT PORT REPORT.json
+//   node tools/dev/drive-update.mjs OLD-SETUP NEW-SETUP OLD-VERSION NEW-VERSION PROJECT PORT REPORT.json [--open]
+// With --open, the newer version is installed while the older one is open on the book, a change just made and every
+// section being mastered (a book of an hour or more, so mastering is still running): the installer closes the
+// program, and the book must come through with that change, its takes, and its finished masters whole.
 
-const [oldSetup, newSetup, oldVersion, newVersion, project, port, out] = process.argv.slice(2);
+const [oldSetup, newSetup, oldVersion, newVersion, project, port, out, flag] = process.argv.slice(2);
+const open = flag === "--open";
 const installDir = join(process.env.LOCALAPPDATA, "OpenStage Narrate");
 const exe = join(installDir, "openstage-narrate.exe");
 const appData = join(process.env.APPDATA, "com.openstageauthor.narrate");
@@ -24,6 +28,7 @@ const webview = join(process.env.TEMP, `narrate-update-webview-${process.pid}`);
 const desktopLink = join(process.env.USERPROFILE, "Desktop", "OpenStage Narrate.lnk");
 const startLink = join(process.env.APPDATA, "Microsoft", "Windows", "Start Menu", "Programs", "OpenStage Narrate.lnk");
 const NOTE = "Added by the update test in the older version.";
+const NOTE_OPEN = "Added by the update test just before the update, with the program open.";
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const results = [];
 const check = (name, ok, detail = "") => {
@@ -172,16 +177,46 @@ try {
   check(`${oldVersion}: the book opens and takes a note and a reading place`, before.notes.some((n) => n.text === NOTE) && JSON.stringify(before.reading) === JSON.stringify(place), `${before.sections.length} sections, ${before.takes.length} takes`);
   const d1 = await inv("deliver_view");
   check(`${oldVersion}: the encoder beside the program is found`, d1.encoder?.found && d1.encoder?.version === "3.100", JSON.stringify(d1.encoder));
-  check(`${oldVersion}: the program closes`, await quit());
-
-  const recentAfterOld = readFileSync(recentFile, "utf8");
-  // The book as the older version saved it on closing: what the newer one must open.
-  const saved = JSON.parse(readFileSync(join(project, "project.json"), "utf8"));
-  const bookBefore = hashes(project);
-
-  // The newer version, installed over it with the program closed.
-  const s2 = install(newSetup);
-  check(`${newVersion} installs over ${oldVersion} silently`, existsSync(exe), `${s2.toFixed(1)} s`);
+  const takesBefore = Object.entries(hashes(project)).filter(([f]) => f.startsWith("takes"));
+  let saved = null;
+  let bookBefore = null;
+  let recentAfterOld;
+  let s2;
+  if (!open) {
+    check(`${oldVersion}: the program closes`, await quit());
+    recentAfterOld = readFileSync(recentFile, "utf8");
+    // The book as the older version saved it on closing: what the newer one must open.
+    saved = JSON.parse(readFileSync(join(project, "project.json"), "utf8"));
+    bookBefore = hashes(project);
+    // The newer version, installed over it with the program closed.
+    s2 = install(newSetup);
+  } else {
+    // The newer version installed while the older one is open, a change just made, and mastering every section.
+    // A silent install closes it through Windows' Restart Manager, by force if it does not close by itself.
+    await inv("book_apply", { op: { op: "add_note", kind: { kind: "general" }, applies_to: { to: "book" }, text: NOTE_OPEN, reference: null, link: null } });
+    recentAfterOld = readFileSync(recentFile, "utf8");
+    await click("Master and deliver");
+    await until(`!!document.querySelector(".deliver")`, 10000);
+    await ev(`(window.__TAURI_INTERNALS__.invoke("deliver_master", { section: null }).catch(() => {}), true)`);
+    const masters = join(project, "masters");
+    for (let i = 0; i < 100 && walk(masters).length === 0; i++) await wait(100);
+    await wait(1500);
+    check(`${oldVersion}: mastering is under way when the update starts`, walk(masters).length > 0, `${walk(masters).length} file(s) in masters/`);
+    const pid = proc.pid;
+    s2 = install(newSetup);
+    for (let i = 0; i < 100 && proc.exitCode === null && proc.signalCode === null; i++) await wait(100);
+    let alive = true;
+    try {
+      process.kill(pid, 0);
+    } catch {
+      alive = false;
+    }
+    check(`${oldVersion}: the installer closed the running program`, !alive, `exit code ${proc.exitCode}`);
+    try {
+      ws.close();
+    } catch {}
+  }
+  check(`${newVersion} installs over ${oldVersion} silently${open ? ", with the program open" : ""}`, existsSync(exe), `${s2.toFixed(1)} s`);
   // Read at once, then for up to 15 s: an installer that returned before its files were in place shows here.
   const atOnce = fileVersion(exe);
   const t2 = Date.now();
@@ -192,16 +227,29 @@ try {
   check(`${newVersion}: still one entry in Settings, Apps, now with the new version`, e2.length === 1 && e2[0].DisplayVersion === newVersion, JSON.stringify(e2));
   check(`${newVersion}: the shortcuts still lead to the program`, existsSync(startLink) && existsSync(desktopLink) && linkTarget(startLink) === exe && linkTarget(desktopLink) === exe);
   check(`${newVersion}: the saved settings (the recent books) were kept`, existsSync(recentFile) && readFileSync(recentFile, "utf8") === recentAfterOld);
-  check("the installer did not touch the book", JSON.stringify(hashes(project)) === JSON.stringify(bookBefore), `${Object.keys(bookBefore).length} files`);
+  if (!open) check("the installer did not touch the book", JSON.stringify(hashes(project)) === JSON.stringify(bookBefore), `${Object.keys(bookBefore).length} files`);
 
   await start();
   check(`${newVersion}: the start screen offers the book from the recent list`, await ev(`[...document.querySelectorAll("button")].some(b => b.textContent.trim().startsWith(${JSON.stringify(`Open ${basename(project)}`)}))`));
   const after = await openBook();
-  check(`${newVersion}: the book opens with everything as it was (sections, passages, takes, edits)`, JSON.stringify(after) === JSON.stringify(saved), `${after.sections.length} sections, ${after.takes.length} takes`);
-  check(`${newVersion}: the note and the reading place made in ${oldVersion} are there`, after.notes.some((n) => n.text === NOTE) && JSON.stringify(after.reading) === JSON.stringify(place));
   const r = (await inv("book_view")).project.openReport;
-  check(`${newVersion}: nothing replayed, recovered or missing on opening`, !!r && r.replayed === 0 && r.recovered_takes.length === 0 && r.missing.length === 0 && !r.leftover_temp, JSON.stringify(r));
-  const takesBefore = Object.entries(bookBefore).filter(([f]) => f.startsWith("takes"));
+  if (!open) {
+    check(`${newVersion}: the book opens with everything as it was (sections, passages, takes, edits)`, JSON.stringify(after) === JSON.stringify(saved), `${after.sections.length} sections, ${after.takes.length} takes`);
+    check(`${newVersion}: the note and the reading place made in ${oldVersion} are there`, after.notes.some((n) => n.text === NOTE) && JSON.stringify(after.reading) === JSON.stringify(place));
+    check(`${newVersion}: nothing replayed, recovered or missing on opening`, !!r && r.replayed === 0 && r.recovered_takes.length === 0 && r.missing.length === 0 && !r.leftover_temp, JSON.stringify(r));
+  } else {
+    check(`${newVersion}: both notes and the reading place made in ${oldVersion} are there, the last made just before the update`, after.notes.some((n) => n.text === NOTE) && after.notes.some((n) => n.text === NOTE_OPEN) && JSON.stringify(after.reading) === JSON.stringify(place));
+    check(`${newVersion}: the book opens with nothing recovered or missing`, !!r && r.recovered_takes.length === 0 && r.missing.length === 0, JSON.stringify(r));
+    const recorded = after.masters ?? [];
+    const whole = recorded.every((x) => existsSync(join(project, x.file)) && sha(join(project, x.file)) === x.sha256);
+    const files = walk(join(project, "masters")).length;
+    check(`${newVersion}: every master the stopped mastering recorded is whole`, whole, `${recorded.length} recorded, ${files} file(s) in masters/ (the rest half made, unrecorded)`);
+    await click("Master and deliver");
+    await until(`!!document.querySelector(".deliver")`, 10000);
+    const d = await inv("deliver_master", { section: null });
+    const rows = d.sections.filter((x) => x.hasEdit);
+    check(`${newVersion}: mastering again finishes every section`, rows.length > 0 && rows.every((x) => x.state === "current"), rows.map((x) => `${x.heading}: ${x.state}`).join(", "));
+  }
   const now = hashes(project);
   check(`${newVersion}: every take is byte for byte as it was`, takesBefore.length > 0 && takesBefore.every(([f, h]) => now[f] === h), `${takesBefore.length} take files`);
   const d2 = await inv("deliver_view");
@@ -229,6 +277,6 @@ try {
 }
 
 const failed = results.filter((r) => !r.ok).length;
-writeFileSync(out, JSON.stringify({ when: new Date().toISOString(), oldVersion, newVersion, oldSetup: { name: basename(oldSetup), sha256: sha(oldSetup) }, newSetup: { name: basename(newSetup), sha256: sha(newSetup) }, results }, null, 2));
+writeFileSync(out, JSON.stringify({ when: new Date().toISOString(), mode: open ? "open" : "closed", oldVersion, newVersion, oldSetup: { name: basename(oldSetup), sha256: sha(oldSetup) }, newSetup: { name: basename(newSetup), sha256: sha(newSetup) }, results }, null, 2));
 console.log(`${results.length - failed} of ${results.length} passed`);
 process.exit(failed ? 1 : 0);

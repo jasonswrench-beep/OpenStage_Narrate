@@ -119,9 +119,29 @@ the first try stopped because Windows held the previous installer file open, the
 this computer: the nine files, both pages byte for byte the ones built; uninstalled silently: the folder, the Settings
 entry and the shortcuts gone. Not tried: an update from an installer without the guides to one with them.
 
-Not covered by the update test: installing an update while the program is open (Tauri's installer offers to close it), an update across
-a change to the project format (there has been none), and an update through the installer's own pages rather than
-silently.
+### An update with the program open, and to a version with the guides (2026-12-05)
+
+A second 0.0.2, with the guides (`f7cbb43`, tag `v0.0.2-test.2` on the local branch `update-test-0.0.2b`, never
+merged; installer SHA-256 `FA9942A4…02CE3FE525`), installed over 0.0.1 without them (`v0.0.1-test.3`).
+
+- **Program closed** (`drive-update.mjs`, as before): 25 of 25. The two guides arrive with the update; nothing else
+  changes (`docs/evidence/phase-08-update.json`).
+- **Program open** (`drive-update.mjs --open`, a one-hour generated book): 0.0.1 open on the book, a note added just
+  before, and every section being mastered when the 0.0.2 installer runs silently. 26 of 26, twice
+  (`docs/evidence/phase-08-update-open.json`).
+  - Tauri's installer finds the running program through Windows' Restart Manager and closes it (by force if it does
+    not close; a non-silent install asks first, "OpenStage Narrate is running! Click OK to kill it"). Here the program
+    ended with exit code 0, but without its own close: the book was not saved and mastering stopped part way.
+  - 0.0.2 then opened the book with both notes, the last replayed from the journal (`replayed: 1`), nothing missing
+    and nothing to recover; every take byte for byte as it was. One master had been recorded and was whole; four
+    files in `masters/` were half made and unrecorded, as after a crash. Mastering again finished all five sections.
+
+So an update over an open program loses nothing, but it is a crash as far as the book is concerned. The guide tells a
+person to close the program first.
+
+Not covered: an update across a change to the project format (there has been none), an update through the
+installer's own pages rather than silently, and an update during a recording (the release program cannot record
+without a microphone; the take would be recovered as after any crash, `docs/phase-08-evidence.md` 8.03).
 
 ## 8.02 (part): a long book, timed in the release program
 

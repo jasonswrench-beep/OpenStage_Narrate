@@ -1,5 +1,6 @@
 {
-  "when": "2026-12-05T23:25:49.105Z",
+  "when": "2026-12-06T00:54:56.709Z",
+  "mode": "closed",
   "oldVersion": "0.0.1",
   "newVersion": "0.0.2",
   "oldSetup": {
@@ -8,13 +9,13 @@
   },
   "newSetup": {
     "name": "OpenStage Narrate_0.0.2_x64-setup.exe",
-    "sha256": "3fd2dc6ee386d77472d823e9cf81528b6724c0004eb1b9391765d375f65a071e"
+    "sha256": "fa9942a48becd323fbbd1da1d9f213a9f9d4263b4a8c08837ab53102ce3fe525"
   },
   "results": [
     {
       "name": "0.0.1 installs silently, per user",
       "ok": true,
-      "detail": "0.7 s"
+      "detail": "2.2 s"
     },
     {
       "name": "0.0.1: the program and its files",
@@ -54,17 +55,17 @@
     {
       "name": "0.0.2 installs over 0.0.1 silently",
       "ok": true,
-      "detail": "0.8 s"
+      "detail": "2.7 s"
     },
     {
       "name": "0.0.2: the program's own version, as soon as the installer returns",
       "ok": true,
-      "detail": "at once 0.0.2; 0.0.2 after 0.8 s more"
+      "detail": "0.0.2"
     },
     {
-      "name": "0.0.2: the same files, nothing left over",
+      "name": "0.0.2: the program's files, nothing left over",
       "ok": true,
-      "detail": "LAME-COPYING.txt, LAME-SOURCE.txt, LICENSE.txt, NOTICE.txt, libmp3lame.dll, openstage-narrate.exe, uninstall.exe"
+      "detail": "Handing the book to ACX.html, Keeping a book safe.html, LAME-COPYING.txt, LAME-SOURCE.txt, LICENSE.txt, NOTICE.txt, libmp3lame.dll, openstage-narrate.exe, uninstall.exe"
     },
     {
       "name": "0.0.2: still one entry in Settings, Apps, now with the new version",
@@ -124,7 +125,7 @@
     {
       "name": "uninstalled: the program folder, the shortcuts and the Settings entry are gone",
       "ok": true,
-      "detail": "2.3 s; left: {\"folder\":[],\"startLink\":false,\"desktopLink\":false,\"entries\":0}"
+      "detail": "4.7 s; left: {\"folder\":[],\"startLink\":false,\"desktopLink\":false,\"entries\":0}"
     },
     {
       "name": "uninstalled: the saved settings are kept",

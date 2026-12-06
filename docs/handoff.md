@@ -111,7 +111,8 @@ fresh session can resume. Detail for each phase is in `docs/phase-NN-evidence.md
 6. **The owner tries the 2026-12-03 features** in the real program on their book (pacing, the steps panel, the
    credits), and installs the program by hand with the keyboard and NVDA (`TESTING-TODO.md`, phase 08).
 
-**Last done (2026-12-05):** 8.06 in part, the release documents: `docs/backup-and-recovery.md` and
+**Last verified task (2026-12-05):** 8.06 in part, an update installed with the program open and mastering, and to a
+version with the guides (`drive-update.mjs --open`, 26 of 26 twice; closed, 25 of 25). Before it, the release documents: `docs/backup-and-recovery.md` and
 `docs/acx-upload.md`, each claim checked against the code (`docs/phase-08-evidence.md`), shipped beside the program
 as web pages made at build time (`app/src/guides.ts`; installed and uninstalled from `v0.0.1-test.4`); not yet read by
 a narrator. Before it, **last verified task:** 8.06 in part, a version update of the installed program (0.0.1 to 0.0.2,
@@ -131,7 +132,7 @@ tests and every integration file, page tests, type check, window Rust all 0). Be
 installer, at `492c385`.
 
 **Next unblocked task for code:** the booth's accessibility checks (`drive-a11y.mjs --booth`, the test
-signal; ask the owner first), and an update installed while the program is open; the rest of 8.05 is the owner's (NVDA, keyboard-only session, Windows text size and high contrast:
+signal; ask the owner first), (an update installed with the program open passed on 2026-12-05: `drive-update.mjs --open`); the rest of 8.05 is the owner's (NVDA, keyboard-only session, Windows text size and high contrast:
 `TESTING-TODO.md`). Possible follow-ups the owner has
 not asked for: suggesting every level at once (95 s, one section at a time), and checking each file as soon as it is
 encoded. Ask the owner before anything that opens the booth. Builds and test runs need the short PATH for the process
