@@ -1,6 +1,6 @@
 {
   "project": "(narrate-project demo-book, in a scratch folder)",
-  "when": "2026-12-05T16:29:48.916Z",
+  "when": "2026-12-06T14:15:27.787Z",
   "results": [
     {
       "name": "checker-start: the checker finds no failure",
@@ -61,6 +61,11 @@
       "name": "checker-results: at 400%, nothing wider than the window and no words cut off",
       "ok": true,
       "detail": ""
+    },
+    {
+      "name": "checker-results: drawn again when the window comes back, the focus stays where it was",
+      "ok": true,
+      "detail": "button “Hide the checks for t-17.wav” → button “Hide the checks for t-17.wav”"
     },
     {
       "name": "the checker's verdict is not left on the status line over the book",
@@ -268,6 +273,46 @@
       "detail": "button “Master and deliver”"
     },
     {
+      "name": "booth: on the test signal, listening and not recording",
+      "ok": true,
+      "detail": "Listening, not recording."
+    },
+    {
+      "name": "booth: the checker finds no failure",
+      "ok": true,
+      "detail": "0 failure(s), 1 to review; review: keyboard-reach at html/body/header[1]/div[1]/button[2]: This tab has been taken out of the Tab order (tabindex -1)."
+    },
+    {
+      "name": "booth: Tab goes round every control and back (no trap)",
+      "ok": true,
+      "detail": "38 stops"
+    },
+    {
+      "name": "booth: every control the keyboard reaches shows where it is",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "booth: no control left out of the Tab order",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "booth: at 200%, nothing wider than the window and no words cut off",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "booth: at 400%, nothing wider than the window and no words cut off",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "focus after closing the booth: on its button or the manuscript, not lost",
+      "ok": true,
+      "detail": "button “Open the recording booth”"
+    },
+    {
       "name": "import-preview: the checker finds no failure",
       "ok": true,
       "detail": "0 failure(s), 1 to review; review: keyboard-reach at html/body/header[1]/div[1]/button[2]: This tab has been taken out of the Tab order (tabindex -1)."
@@ -297,5 +342,6 @@
       "ok": true,
       "detail": ""
     }
-  ]
+  ],
+  "booth": "--booth, the generated test signal"
 }

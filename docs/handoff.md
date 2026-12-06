@@ -2,8 +2,8 @@
 
 OpenStage Narrate follows `ROADMAP.md` (phases 00 to 11). This memo says what is left and in what order, so a fresh
 session can resume. What was done, and how it was checked, is in `docs/phase-NN-evidence.md`; checks only a person can
-do are in `TESTING-TODO.md`. The last commit is `ea5ffd7` (2026-12-05); the tree is clean and `RUN TESTS.bat` passed
-before it.
+do are in `TESTING-TODO.md`. The last work commit is the booth's accessibility checks (2026-12-06; see "Last verified
+task"); the tree is clean and `RUN TESTS.bat` passed before it.
 
 ## Where it stands, in one paragraph
 
@@ -12,26 +12,24 @@ booth, the editor, proofing and pickups, mastering and ACX delivery. Every test 
 gate from phase 04 on stays open until real hardware and a person listening have been used. Phase 08 (Windows pilot and
 release) is about half done in code: the installer, version updates (with the program closed, open and idle, and open
 and mastering), a long book timed and made faster, recovery after kills, full disks and an unplugged input with the
-test signal, accessibility by script on every screen but the booth, and the two guides that ship beside the program.
+test signal, accessibility by script on every screen (the booth included), and the two guides that ship beside the program.
 Phases 09 to 11 have not started. Nothing has been pushed (there is no remote) and nothing has been signed.
 
 ## 1. Code work that can be done now
 
 In this order. Each needs `RUN TESTS.bat` before its commit, and window changes need a build and a look.
 
-1. **The booth's accessibility checks** (`tools/dev/drive-a11y.mjs --booth`, with the test signal). Opening the booth
-   lists the input devices, so **ask the owner first**. The rest of 8.05 is the owner's (section 2).
-2. **Half-made masters** left in `masters/` when mastering is stopped part way (a kill, an update over the open
+1. **Half-made masters** left in `masters/` when mastering is stopped part way (a kill, an update over the open
    program): today they stay, never written over, as phase 07 decided. **The owner decides** whether the program
    clears them away; if yes, build it then.
-3. **The installer's remaining checks that need no person** (8.06): an update across a change to the project format,
+2. **The installer's remaining checks that need no person** (8.06): an update across a change to the project format,
    when there is one; an update through the installer's own pages instead of silently (driving its pages); a program
    file the installer cannot replace for 30 seconds (the message and exit code 2 in `installer-hooks.nsh` have never
    been seen).
-4. **Before a release (8.07):** a release tag, built from a clean tagged commit by `tools/build-installer.ps1`, with
+3. **Before a release (8.07):** a release tag, built from a clean tagged commit by `tools/build-installer.ps1`, with
    the tested versions, the hardware, the fixture results and the known limits recorded. Signing waits for the
    owner's decision on a certificate. Any open data-loss or incorrect-export issue must be fixed before it.
-5. **Possible follow-ups the owner has not asked for:** suggesting every level at once (95 s now, one section at a
+4. **Possible follow-ups the owner has not asked for:** suggesting every level at once (95 s now, one section at a
    time), and checking each file as soon as it is encoded. Ask before starting either.
 
 ## 2. The owner's checks (need a person or real hardware, not code)
@@ -120,7 +118,8 @@ Narrate has no section there and no open requests to it.
 
 ## Last verified task
 
-2026-12-05: the program saves the book however it ends, including when the installer closes it (`84d1d4a`), and the
-installer checks it replaced the program file (`44195ea`). An update over the open, idle program now leaves nothing to
-recover (27 of 27, twice); open and mastering, nothing lost (26 of 26); closed, 25 of 25. Recorded in `ea5ffd7`
-(`docs/phase-08-evidence.md`). **Next unblocked task:** the booth's accessibility checks, after asking the owner.
+2026-12-06: the booth's accessibility checks by script (8.05), with the owner's go-ahead and the generated test signal:
+the booth passes the suite's checker, the keyboard, text at 200% and 400% and the focus after closing; one fault
+fixed on the way (the file checker lost the keyboard's place when it drew its results again). 68 of 68, three runs in
+a row (`docs/phase-08-evidence.md`). **Next unblocked task:** the installer's remaining checks that need no person
+(section 1, item 2); the half-made masters wait for the owner's decision.

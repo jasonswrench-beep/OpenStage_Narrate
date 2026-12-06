@@ -2,8 +2,8 @@ import { spawn, execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-// Checklist 8.05, the parts a script can measure, on every screen of the window (the booth apart: it opens an input,
-// so it is run only with the owner's go-ahead, with --booth and the generated test signal):
+// Checklist 8.05, the parts a script can measure, on every screen of the window (the booth apart: opening it lists the
+// inputs, so it is run only with the owner's go-ahead, with --booth and the generated test signal):
 //   1. the suite's accessibility checker (openstage-a11y, A11Y-1) on a standalone copy of the page;
 //   2. the keyboard: Tab goes round every control and back to the start (no trap), each control the keyboard reaches
 //      shows where it is, and none that can be used is left out;
@@ -82,15 +82,19 @@ async function snapshot(name) {
 // ---- 2. The keyboard ----------------------------------------------------------------------------------------------
 
 async function keyboard(name) {
-  await ev(`(() => { document.activeElement?.blur?.(); window.scrollTo(0, 0); document.querySelectorAll("[data-a11y]").forEach(e => e.removeAttribute("data-a11y")); })()`);
+  await ev(`(() => { document.activeElement?.blur?.(); window.scrollTo(0, 0); })()`);
+  // Each control is known by its key, id or words, which survive the page being drawn again during the walk.
+  // Two controls with the same words are told apart by their order on the page.
+  const SIG = `(e) => { const base = (x) => x.dataset.key ? "key " + x.dataset.key : x.id ? "id " + x.id : x.tagName.toLowerCase() + " " + (x.getAttribute("aria-label") || x.textContent || "").trim().replace(/\\s+/g, " ").slice(0, 80); const b = base(e); return b + " #" + [...document.querySelectorAll(e.tagName)].filter(x => base(x) === b).indexOf(e); }`;
   // From the top of the page, Tab round until the first control comes back.
   const seen = [];
+  const names = [];
   const noRing = [];
   let first = null;
   let cycled = false;
   for (let i = 0; i < 600; i++) {
     await press("Tab");
-    const r = await ev(`(() => { const e = document.activeElement; if (!e || e === document.body) return null; if (!e.dataset.a11y) e.dataset.a11y = String(document.querySelectorAll("[data-a11y]").length + 1); const s = getComputedStyle(e); const ring = (s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0) || (s.boxShadow && s.boxShadow !== "none"); return { n: e.dataset.a11y, ring, what: ${FOCUSED} }; })()`);
+    const r = await ev(`(() => { const e = document.activeElement; if (!e || e === document.body) return null; const s = getComputedStyle(e); const ring = (s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0) || (s.boxShadow && s.boxShadow !== "none"); return { n: (${SIG})(e), ring, what: ${FOCUSED} }; })()`);
     if (!r) continue;
     if (first === null) first = r.n;
     else if (r.n === first) {
@@ -99,12 +103,13 @@ async function keyboard(name) {
     }
     if (!seen.includes(r.n)) {
       seen.push(r.n);
+      names.push(r.what);
       if (!r.ring) noRing.push(r.what);
     }
   }
-  check(`${name}: Tab goes round every control and back (no trap)`, cycled, `${seen.length} stops`);
+  check(`${name}: Tab goes round every control and back (no trap)`, cycled, `${seen.length} stops${cycled ? "" : ": " + names.join(", ").slice(0, 600)}`);
   check(`${name}: every control the keyboard reaches shows where it is`, noRing.length === 0, noRing.slice(0, 8).join(", "));
-  const missed = await ev(`[...document.querySelectorAll("button, input, select, textarea, a[href], summary, [tabindex]")].filter(e => { if (e.disabled || e.dataset.a11y) return false; if (e.getAttribute("tabindex") === "-1") return false; if (e.closest("[hidden], [inert]")) return false; if (e.tagName !== "SUMMARY" && e.closest("details:not([open])")) return false; if (e.type === "radio" && !e.checked && document.querySelector('input[type=radio][name="' + e.name + '"]:checked')) return false; const r = e.getBoundingClientRect(); if (r.width === 0 && r.height === 0) return false; const s = getComputedStyle(e); return s.visibility !== "hidden" && s.display !== "none"; }).map(e => { const n = (e.getAttribute("aria-label") || e.textContent || e.id || "").trim().replace(/\\s+/g, " ").slice(0, 40); return e.tagName.toLowerCase() + (n ? " “" + n + "”" : ""); })`);
+  const missed = await ev(`(() => { const seen = new Set(${JSON.stringify(seen)}); return [...document.querySelectorAll("button, input, select, textarea, a[href], summary, [tabindex]")].filter(e => { if (e.disabled || seen.has((${SIG})(e))) return false; if (e.getAttribute("tabindex") === "-1") return false; if (e.closest("[hidden], [inert]")) return false; if (e.tagName !== "SUMMARY" && e.closest("details:not([open])")) return false; if (e.type === "radio" && !e.checked && document.querySelector('input[type=radio][name="' + e.name + '"]:checked')) return false; const r = e.getBoundingClientRect(); if (r.width === 0 && r.height === 0) return false; const s = getComputedStyle(e); return s.visibility !== "hidden" && s.display !== "none"; }).map(e => { const n = (e.getAttribute("aria-label") || e.textContent || e.id || "").trim().replace(/\\s+/g, " ").slice(0, 40); return e.tagName.toLowerCase() + (n ? " “" + n + "”" : ""); }); })()`);
   check(`${name}: no control left out of the Tab order`, missed.length === 0, missed.slice(0, 8).join(", "));
 }
 
@@ -209,6 +214,13 @@ try {
   await until(`[...document.querySelectorAll("button")].some(b => b.textContent.trim() === "Check again" && b.offsetParent !== null)`, 60000);
   await wait(1000);
   await screen("checker-results");
+  // The window coming back into focus draws the results again (a file may have changed): the keyboard's place is kept.
+  await ev(`[...document.querySelectorAll("button")].find(b => b.textContent.trim().startsWith("Hide the checks for") && b.offsetParent !== null)?.focus()`);
+  const before = await ev(FOCUSED);
+  await ev(`window.dispatchEvent(new Event("focus"))`);
+  await wait(1000);
+  const after = await ev(FOCUSED);
+  check("checker-results: drawn again when the window comes back, the focus stays where it was", before !== "the page" && before === after, `${before} → ${after}`);
 
   // The book's start screen, then the book.
   await ev(`document.getElementById("tab-book").click()`);
@@ -243,9 +255,15 @@ try {
     await click("Open the recording booth");
     await until(`!!document.getElementById("booth-heading")`, 10000);
     await inv("dev_booth_test_signal");
-    await until(`document.getElementById("booth-state")?.textContent === "Listening, not recording."`, 10000);
+    const listening = await until(`document.getElementById("booth-state")?.textContent === "Listening, not recording."`, 10000);
+    check("booth: on the test signal, listening and not recording", listening, await ev(`document.getElementById("booth-state")?.textContent ?? "no booth state"`));
+    if (!listening) throw new Error("the booth did not take the test signal");
     await screen("booth");
     await click("Close the booth");
+    await until(`[...document.querySelectorAll("button")].some(b => b.textContent.trim() === "Open the recording booth" && b.offsetParent !== null)`, 10000);
+    // Opened again by the keyboard, the booth only lists the inputs (nothing is armed until one is chosen); closed, it
+    // disarms.
+    await focusReturn("the booth", "Open the recording booth", "Close the booth", "booth-toggle");
   }
 
   // The import preview (a revised manuscript), last: it is left without importing.

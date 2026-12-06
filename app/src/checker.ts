@@ -95,7 +95,12 @@ function render(): void {
     else if (session.unchecked.length && !session.running) parts.push(cancelledSection());
   }
   parts.push(aboutSection());
+  // Drawing again (the window coming back into focus, a file changed) keeps the focus where it was, unless something
+  // asked for it to move.
+  const active = document.activeElement as HTMLElement | null;
+  const kept = active && main.contains(active) ? active.dataset.key : undefined;
   main.replaceChildren(...(parts.filter(Boolean) as Node[]));
+  if (!focusAfter && kept) focusAfter = kept;
   if (focusAfter) {
     const target = main.querySelector<HTMLElement>(`[data-key="${CSS.escape(focusAfter)}"]`);
     focusAfter = null;
@@ -185,12 +190,12 @@ function filesSection(): HTMLElement {
       pkg && unassigned > 0 && button("Mark the rest as sections", () => {
         focusAfter = "check";
         void call<SessionView>("mark_rest_as_sections").then((s) => s && apply(s));
-      }, { disabled: session.running }),
+      }, { disabled: session.running, "data-key": "rest-sections" }),
       button("Add more files...", addFiles, { disabled: session.running, "data-key": "add-again" }),
       button("Clear the list", () => {
         focusAfter = "welcome-files";
         void call<SessionView>("clear_files").then((s) => s && apply(s));
-      }, { disabled: session.running }),
+      }, { disabled: session.running, "data-key": "clear" }),
     ),
   );
 }
@@ -218,7 +223,7 @@ function cancelledSection(): HTMLElement {
       "div",
       { class: "callout callout--warning" },
       el("p", {}, `The check was cancelled before ${session.unchecked.length} file(s), before any was finished: ${session.unchecked.join(", ")}. Nothing was changed.`),
-      button("Check again", startCheck, { class: "button button--primary" }),
+      button("Check again", startCheck, { class: "button button--primary", "data-key": "check-again-cancelled" }),
     ),
   );
 }
@@ -227,10 +232,10 @@ function resultsSection(r: Report): HTMLElement {
   const blocked = session.stale.length > 0 || session.unchecked.length > 0;
   const banners: Child[] = [];
   if (session.stale.length) {
-    banners.push(el("div", { class: "callout callout--warning" }, el("p", {}, `${session.stale.join(", ")} changed, or was replaced or moved, since it was checked. These results may no longer be true.`), button("Check again", startCheck, { class: "button button--primary" })));
+    banners.push(el("div", { class: "callout callout--warning" }, el("p", {}, `${session.stale.join(", ")} changed, or was replaced or moved, since it was checked. These results may no longer be true.`), button("Check again", startCheck, { class: "button button--primary", "data-key": "check-again-stale" })));
   }
   if (session.unchecked.length) {
-    banners.push(el("div", { class: "callout callout--warning" }, el("p", {}, `The check was cancelled before ${session.unchecked.length} file(s): ${session.unchecked.join(", ")}. The results below are only for the files it reached${r.package ? ", checked as single files" : ""}.`), button("Check all again", startCheck, { class: "button button--primary" })));
+    banners.push(el("div", { class: "callout callout--warning" }, el("p", {}, `The check was cancelled before ${session.unchecked.length} file(s): ${session.unchecked.join(", ")}. The results below are only for the files it reached${r.package ? ", checked as single files" : ""}.`), button("Check all again", startCheck, { class: "button button--primary", "data-key": "check-all-again" })));
   }
   const mode = r.package ? "as one book, with roles and order" : "each file on its own";
   return el(
@@ -242,8 +247,8 @@ function resultsSection(r: Report): HTMLElement {
     el(
       "div",
       { class: "actions" },
-      button("Save the report as PDF...", () => exportReport("pdf"), { class: "button button--primary", disabled: blocked }),
-      button("Save as JSON...", () => exportReport("json"), { disabled: blocked }),
+      button("Save the report as PDF...", () => exportReport("pdf"), { class: "button button--primary", disabled: blocked, "data-key": "save-pdf" }),
+      button("Save as JSON...", () => exportReport("json"), { disabled: blocked, "data-key": "save-json" }),
       playing && button("Stop playback", () => void call("stop_playback"), { "data-key": "stop" }),
     ),
     blocked && el("p", { class: "muted" }, "Saving is available once every file has been checked as it is now."),
@@ -287,7 +292,7 @@ function fileResult(f: FileReport, index: number): HTMLElement {
       "div",
       { class: "actions" },
       toggle,
-      f.duration_seconds ? button("Play from the start", () => play(index, 0, 30, f.file), { class: "button button--small", "aria-label": `Play the first 30 seconds of ${f.file}` }) : null,
+      f.duration_seconds ? button("Play from the start", () => play(index, 0, 30, f.file), { class: "button button--small", "aria-label": `Play the first 30 seconds of ${f.file}`, "data-key": `play-${index}` }) : null,
     ),
     // The region is always in the page (hidden when closed), so the toggle's aria-controls always points at it.
     el(

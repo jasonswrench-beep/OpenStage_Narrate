@@ -496,10 +496,10 @@ cpal reports it). That stays with the owner (`TESTING-TODO.md`, phase 04).
 
 ## 8.05 (part): accessibility, the parts a script can measure
 
-**State: every screen but the booth checked by script on a development build (2026-12-05): the suite's checker, the
-keyboard, text at 200% and 400%, and the focus after closing a panel; three faults fixed. Not yet: the booth (it opens
-an input, so it waits for the owner's go-ahead), and everything only a person can judge: NVDA, a keyboard-only
-session, Windows high contrast and text size.**
+**State: every screen checked by script on a development build: all but the booth on 2026-12-05, the booth on
+2026-12-06 with the owner's go-ahead and the generated test signal. The suite's checker, the keyboard, text at 200% and
+400%, and the focus after closing a panel; four faults fixed. Not yet: everything only a person can judge: NVDA, a
+keyboard-only session, Windows high contrast and text size.**
 
 `tools/dev/drive-a11y.mjs` starts a development build on the demo book (generated audio; nothing played, no input
 opened) and goes through nine screens: the file checker before and after a check, the book's start screen, the book,
@@ -532,10 +532,34 @@ purpose (read by screen readers) as cut off, and once walked the checker's resul
 drawn; each was corrected and the run repeated. Results: 59 of 59, three runs in a row
 (`docs/evidence/phase-08-a11y.json`; at 200%: `phase-08-a11y-book-200.png`, `-deliver-200.png`, `-checker-200.png`).
 
+### The booth (2026-12-06)
+
+With the owner's go-ahead, `drive-a11y.mjs --booth` opens the booth on the demo book, puts it on the generated test
+signal (`dev_booth_test_signal`; opening the booth lists the inputs, and no microphone is opened or recorded) and
+checks that it says "Listening, not recording." before the same four checks. The booth: **0 failures** from the
+suite's checker (the one item to review is the inactive tab, as on every screen); Tab round 38 stops and back, each
+with a focus ring, none left out; at 200% and 400% nothing wider than the window and no words cut off
+(`docs/evidence/phase-08-a11y-booth-200.png`). Closed and opened again by the keyboard, the focus is back on "Open the
+recording booth".
+
+Found and fixed on the way, in the file checker:
+
+- **Drawing the results again lost the keyboard's place.** The checker draws its page again when the window comes
+  back into focus (a file may have changed, checklist 2.04) and when the session changes, and the redraw dropped the
+  focus to the top of the page: someone working through the results by keyboard who switched to another window and
+  back started again from the top. The Book tab already kept the focus across a redraw; the checker now does the
+  same, and its last unnamed buttons (clear the list, mark the rest as sections, check again, save the report, play
+  from the start) have keys so the focus can find them again. A new check puts the focus on "Hide the checks for
+  t-17.wav", brings the window back and finds the focus still there; on the build before the fix it fell to the page.
+
+The first booth runs also showed why the walk had once failed on the checker's results: that redraw cleared the marks
+the script put on each control as it went, so the first never came back. The walk now knows a control by its key, id
+or words (and its order among controls with the same words), which survive a redraw; it lists its stops when it
+fails. Results: **68 of 68, three runs in a row**, and again on the final build (`docs/evidence/phase-08-a11y.json`), the stop counts on every other
+screen as before.
+
 ### Not yet checked
 
-- **The booth** with the same checks (`--booth`, the generated test signal; the setup lists the inputs, none is
-  opened): waits for the owner's go-ahead.
 - **For a person** (`TESTING-TODO.md`, phase 08): a whole session with NVDA and the keyboard alone, from opening a
   book to the package; Windows' own text size at 200% and high contrast; the status during recording and export as
   heard, not only as written.
