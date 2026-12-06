@@ -82,8 +82,13 @@ on `ROADMAP.md` is agreed with the owner first. The product proposal is `docs/so
   unplugged during a take, both ways, and while listening; any drive) and `drive-booth-room.mjs` (the booth's
   time left, with the test signal), both on the small drive only, `drive-update.mjs` (the installer: one version
   installed, a book changed, the next installed over it, the book opened again, uninstalled; refuses if the program is
-  installed; `--open` installs the update while the program is open and mastering; start installers from Node or
-  PowerShell, never Git Bash, which turns `/S` into a path),
+  installed; `--open` installs the update while the program is open and mastering; `--pages` and `--pages-keep`
+  install it through the installer's own pages; start installers from Node or PowerShell, never Git Bash, which turns
+  `/S` into a path), `drive-locked-update.mjs` (an update whose program file is held by another program or cannot be
+  written), `installer-pages.ps1` and `installer-pages.mjs` (read and press an installer's pages). Test windows go on
+  the second screen; `NARRATE_TEST_SCREEN=1` puts them on the first, when the owner is recording on the second.
+  A helper process that holds a file the installer replaces must have a console of its own: the installer closes
+  it by closing its console, with everything sharing it,
   `drive-scenarios.mjs` (cancel, a changed file, playback; PASS or
   FAIL), `snapshot-page.mjs` (a standalone HTML copy for `openstage-a11y check`), `read-window.mjs`, `shot-window.mjs`,
   `small-disk.ps1` (a small virtual drive for the full-disk test; needs one administrator prompt the owner approves).

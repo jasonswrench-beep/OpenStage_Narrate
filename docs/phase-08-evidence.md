@@ -175,7 +175,61 @@ In every run the new program's version was right as soon as the installer return
 
 Not covered: a take being recorded when the program is ended (needs a microphone); Windows shutting down or signing
 out (the same message as the installer's, not tried); a version file that cannot be replaced for 30 seconds (the
-message and exit code 2 were not seen).
+message and exit code 2 were not seen; checked on 2026-12-06, below).
+
+### An update through the installer's pages, and a program file that cannot be replaced (2026-12-06)
+
+**State: verified on the development computer; one fault found and fixed.** The windows were on the first screen
+(`NARRATE_TEST_SCREEN=1`), the second being in use. The first tries put the installer on the second screen, where the
+owner, recording there, clicked through it by hand twice; those runs are not counted.
+
+**Through the pages.** `drive-update.mjs --pages` installs 0.0.2 over 0.0.1 with the program closed through the
+installer's own pages instead of silently: `installer-pages.ps1` reads each page's words, buttons and boxes (plain
+Win32 controls; UI Automation sees them only as panes) and presses one button, and every page is recorded. Each
+choice is left as offered, but for "Run OpenStage Narrate" on the last page, unticked because the script starts the
+program itself; the program's own licence (Apache 2.0) is accepted with "I Agree". The pages a person sees:
+
+1. Welcome → Next. 2. Licence Agreement → I Agree. 3. **Already Installed**: "Uninstall before installing" (chosen
+by default) or "Do not uninstall" → Next. 4. With the default, **the older version's uninstaller** opens in its
+own window, with "Delete the application data" unticked → Uninstall, then Close. 5. Choose Install Location → Next.
+6. Installation Complete → Next. 7. Completing: "Run OpenStage Narrate" and "Create desktop shortcut", both ticked →
+Finish.
+
+The same 26 checks as the silent update (the program, its files, Settings, the shortcuts, the saved settings, the
+book opened in 0.0.2 exactly as 0.0.1 saved it, every take byte for byte, the encoder, the uninstall): **26 of 26,
+three runs in a row** with "Uninstall before installing" (about 65 s, most of it the uninstall in between), and
+**26 of 26, twice** with "Do not uninstall" (`--pages-keep`), installers `v0.0.1-test.6` and `v0.0.2-test.3`
+(`docs/evidence/phase-08-update-pages.json`, `-pages-keep.json`). The guide now says what the "Already Installed"
+page and the uninstaller's box mean for a person's books and settings (`docs/backup-and-recovery.md`).
+
+**A program file that cannot be replaced** (`tools/dev/drive-locked-update.mjs`):
+
+- **Held by another program.** Tauri's installer asks Windows' Restart Manager which programs hold the program file
+  and closes them (by force; a normal install first asks "…is running! Click OK to kill it", naming OpenStage
+  Narrate whatever the program is). So a program holding the file never blocks an update: a helper holding it open
+  was closed and 0.0.2 installed in about 2 s. A console program is closed with its console: the test's first
+  helper shared the test's console, and the test and the shell running it went too. The helper now has its own.
+- **A file that cannot be written and no program to close** (as with a virus scanner's lock), made by denying this
+  account writing and deleting the file (`icacls`; a read-only file is no test, the installer replaces it).
+  Silently, the hook tried for 31.3 to 31.4 s, ended with **exit code 2**, and 0.0.1 stayed. With the denial taken away
+  after 5 s instead, the hook's copy went through about 5 s in.
+- **Through the pages**, NSIS's own copy fails first, with its standard question: "Error opening file for writing …
+  Click Abort to stop the installation, Retry to try again, or Ignore to skip this file". That comes from Tauri's
+  template, before our hook, and is not ours to reword without replacing the template. With **Ignore**, the hook
+  tries for 30 s and shows its message ("OpenStage Narrate could not be updated: Windows is still using the old
+  program file. Restart the computer, then run this installer again. Your books are not affected.") and the
+  installer ends with exit code 2. With **Abort** it stops at once (exit code 2). Either way 0.0.1 stays.
+
+**Found and fixed:** after a refused update, **Settings, Apps said 0.0.2** while 0.0.1 was installed: Tauri writes
+the entry before the hook runs. The hook now records what Settings showed before installing (`NSIS_HOOK_PREINSTALL`)
+and writes it back when it gives up. (A first fix wrote back the old program file's own version, but that file
+cannot be read while it cannot be written, so Settings stayed at 0.0.2; built and caught as `v0.0.2-test.4`.)
+With the fix (`e10688e`; 0.0.2 built from `v0.0.2-test.5`, `86b1e8b` on the local branch `update-test-0.0.2e`, never
+merged; installer SHA-256 `39E6B8FF…29959C9E4`): **18 of 18, three runs in a row**
+(`docs/evidence/phase-08-update-locked.json`).
+
+Not covered: the Retry answer (it asks again for as long as the file cannot be written); a real virus scanner's
+lock; a standard account and a clean computer (still open above).
 
 ## 8.02 (part): a long book, timed in the release program
 

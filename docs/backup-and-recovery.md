@@ -119,6 +119,13 @@ The disk is full (above). Your changes are kept and will be saved.
   made in an older version opens in a newer one; a newer version can change a book's format when it opens it, and an
   older version then refuses it rather than misreading it. Back up before updating. Tested from 0.0.1 to 0.0.2
   (`docs/phase-08-evidence.md`, 8.06).
+- **The version already installed**: the installer asks what to do with it. Either choice keeps your books. With
+  "Uninstall before installing", the older version's uninstaller opens first: leave "Delete the application data"
+  unticked to keep your list of recent books and booth settings (your books are not affected either way).
+- **If the update fails**: when the installer says OpenStage Narrate could not be updated, the old program is still
+  in place and works, and Settings, Apps still shows its version. Restart the computer, then run the installer
+  again. If it first asks to Abort, Retry or Ignore because a file could not be written, Ignore lets it try again
+  for half a minute and then explain; Abort stops at once. Neither touches your books.
 - **Uninstalling** removes the program, its shortcuts and its entry in Settings, Apps. It keeps your books and your
   settings (in `%APPDATA%\com.openstageauthor.narrate`). Delete that folder too only if you want the recent list
   and booth settings gone.

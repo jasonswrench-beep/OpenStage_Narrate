@@ -1,0 +1,351 @@
+{
+  "when": "2026-12-06T15:24:44.796Z",
+  "mode": "closed, through the installer's pages",
+  "pages": [
+    {
+      "by": "installer",
+      "window": "OpenStage Narrate Setup",
+      "texts": [
+        "Welcome to OpenStage Narrate Setup",
+        "Setup will guide you through the installation of OpenStage Narrate.\r\n\r\nIt is recommended that you close all other applications before starting Setup. This will make it possible to update relevant system files without having to reboot your computer.\r\n\r\nClick Next to continue."
+      ],
+      "buttons": [
+        "Next >",
+        "Cancel"
+      ],
+      "options": [],
+      "pressed": "Next"
+    },
+    {
+      "by": "installer",
+      "window": "OpenStage Narrate Setup",
+      "texts": [
+        "Copyright 2026 Jason S. Wrench and the OpenStage Narrate contributors ",
+        "Copyright 2026 Jason S. Wrench and the OpenStage Narrate contributors",
+        "License Agreement",
+        "Please review the license terms before installing OpenStage Narrate.",
+        "Press Page Down to see the rest of the agreement.",
+        "                                 Apache License\r\n                           Version 2.0, January 2004\r\n                  … (11558 characters)",
+        "If you accept the terms of the agreement, click I Agree to continue. You must accept the agreement to install OpenStage Narrate."
+      ],
+      "buttons": [
+        "< Back",
+        "I Agree",
+        "Cancel"
+      ],
+      "options": [],
+      "pressed": "I Agree"
+    },
+    {
+      "by": "installer",
+      "window": "OpenStage Narrate Setup",
+      "texts": [
+        "Copyright 2026 Jason S. Wrench and the OpenStage Narrate contributors ",
+        "Copyright 2026 Jason S. Wrench and the OpenStage Narrate contributors",
+        "Already Installed",
+        "Choose how you want to install OpenStage Narrate.",
+        "An older version of OpenStage Narrate is installed on your system. It's recommended that you uninstall the current version before installing. Select the operation you want to perform and click Next to continue."
+      ],
+      "buttons": [
+        "< Back",
+        "Next >",
+        "Cancel"
+      ],
+      "options": [
+        {
+          "kind": "radio",
+          "name": "Uninstall before installing",
+          "on": true,
+          "enabled": true
+        },
+        {
+          "kind": "radio",
+          "name": "Do not uninstall",
+          "on": false,
+          "enabled": true
+        }
+      ],
+      "pressed": "Next"
+    },
+    {
+      "by": "a program it started",
+      "window": "OpenStage Narrate Uninstall",
+      "texts": [
+        "Copyright 2026 Jason S. Wrench and the OpenStage Narrate contributors ",
+        "Copyright 2026 Jason S. Wrench and the OpenStage Narrate contributors",
+        "Uninstall OpenStage Narrate",
+        "Remove OpenStage Narrate from your computer.",
+        "Uninstalling from:",
+        "[field] C:\\Users\\<user>\\AppData\\Local\\OpenStage Narrate",
+        "OpenStage Narrate will be uninstalled from the following folder. Click Uninstall to start the uninstallation."
+      ],
+      "buttons": [
+        "Uninstall",
+        "Cancel"
+      ],
+      "options": [
+        {
+          "kind": "check",
+          "name": "Delete the application data",
+          "on": false,
+          "enabled": true
+        }
+      ],
+      "pressed": "Uninstall"
+    },
+    {
+      "by": "a program it started",
+      "window": "OpenStage Narrate Uninstall",
+      "texts": [
+        "Copyright 2026 Jason S. Wrench and the OpenStage Narrate contributors ",
+        "Copyright 2026 Jason S. Wrench and the OpenStage Narrate contributors",
+        "Uninstallation Complete",
+        "Uninstall was completed successfully.",
+        "[progress]",
+        "Completed"
+      ],
+      "buttons": [
+        "Close",
+        "Show details"
+      ],
+      "options": [],
+      "pressed": "Close"
+    },
+    {
+      "by": "installer",
+      "window": "OpenStage Narrate Setup",
+      "texts": [
+        "Copyright 2026 Jason S. Wrench and the OpenStage Narrate contributors ",
+        "Copyright 2026 Jason S. Wrench and the OpenStage Narrate contributors",
+        "Choose Install Location",
+        "Choose the folder in which to install OpenStage Narrate.",
+        "[field] C:\\Users\\<user>\\AppData\\Local\\OpenStage Narrate",
+        "Space available: 261.6 GB",
+        "Space required: 23.2 MB",
+        "Setup will install OpenStage Narrate in the following folder. To install in a different folder, click Browse and select another folder. Click Next to continue.",
+        "Destination Folder"
+      ],
+      "buttons": [
+        "< Back",
+        "Next >",
+        "Cancel",
+        "Browse..."
+      ],
+      "options": [],
+      "pressed": "Next"
+    },
+    {
+      "by": "installer",
+      "window": "OpenStage Narrate Setup",
+      "texts": [
+        "Copyright 2026 Jason S. Wrench and the OpenStage Narrate contributors ",
+        "Copyright 2026 Jason S. Wrench and the OpenStage Narrate contributors",
+        "Installation Complete",
+        "Setup was completed successfully.",
+        "[progress]",
+        "Completed"
+      ],
+      "buttons": [
+        "Next >",
+        "Show details"
+      ],
+      "options": [],
+      "pressed": "Next"
+    },
+    {
+      "by": "installer",
+      "window": "OpenStage Narrate Setup",
+      "texts": [
+        "Completing OpenStage Narrate Setup",
+        "OpenStage Narrate has been installed on your computer.\r\n\r\nClick Finish to close Setup."
+      ],
+      "buttons": [
+        "Finish"
+      ],
+      "options": [
+        {
+          "kind": "check",
+          "name": "Run OpenStage Narrate",
+          "on": true,
+          "enabled": true
+        },
+        {
+          "kind": "check",
+          "name": "Create desktop shortcut",
+          "on": true,
+          "enabled": true
+        }
+      ],
+      "pressed": null,
+      "unticked": "Run OpenStage Narrate"
+    },
+    {
+      "by": "installer",
+      "window": "OpenStage Narrate Setup",
+      "texts": [
+        "Completing OpenStage Narrate Setup",
+        "OpenStage Narrate has been installed on your computer.\r\n\r\nClick Finish to close Setup."
+      ],
+      "buttons": [
+        "Finish"
+      ],
+      "options": [
+        {
+          "kind": "check",
+          "name": "Run OpenStage Narrate",
+          "on": false,
+          "enabled": true
+        },
+        {
+          "kind": "check",
+          "name": "Create desktop shortcut",
+          "on": true,
+          "enabled": true
+        }
+      ],
+      "pressed": "Finish"
+    }
+  ],
+  "oldVersion": "0.0.1",
+  "newVersion": "0.0.2",
+  "oldSetup": {
+    "name": "OpenStage Narrate_0.0.1_x64-setup.exe",
+    "sha256": "31f8e54500450aede0d7fb09a4eb289ea8f612e879cf74410d5f283806ac35bb"
+  },
+  "newSetup": {
+    "name": "OpenStage Narrate_0.0.2_x64-setup.exe",
+    "sha256": "f1840180e73023c30839f8761593f57f365fe3ff8bc50e3ffc4a8c0dfd670440"
+  },
+  "results": [
+    {
+      "name": "0.0.1 installs silently, per user",
+      "ok": true,
+      "detail": "0.8 s"
+    },
+    {
+      "name": "0.0.1: the program and its files",
+      "ok": true,
+      "detail": "Handing the book to ACX.html, Keeping a book safe.html, LAME-COPYING.txt, LAME-SOURCE.txt, LICENSE.txt, NOTICE.txt, libmp3lame.dll, openstage-narrate.exe, uninstall.exe"
+    },
+    {
+      "name": "0.0.1: the program's own version",
+      "ok": true,
+      "detail": "0.0.1"
+    },
+    {
+      "name": "0.0.1: one entry in Settings, Apps, with its version",
+      "ok": true,
+      "detail": "[{\"DisplayName\":\"OpenStage Narrate\",\"DisplayVersion\":\"0.0.1\",\"Publisher\":\"Jason S. Wrench\",\"UninstallString\":\"\\\"C:\\\\Users\\\\<user>\\\\AppData\\\\Local\\\\OpenStage Narrate\\\\uninstall.exe\\\"\"}]"
+    },
+    {
+      "name": "0.0.1: Start menu and desktop shortcuts to the program",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "0.0.1: the book opens and takes a note and a reading place",
+      "ok": true,
+      "detail": "5 sections, 5 takes"
+    },
+    {
+      "name": "0.0.1: the encoder beside the program is found",
+      "ok": true,
+      "detail": "{\"found\":true,\"version\":\"3.100\",\"problem\":null}"
+    },
+    {
+      "name": "0.0.1: the program closes",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "0.0.2: the installer's pages go through to the end, and it ends with success",
+      "ok": true,
+      "detail": "exit code 0; pages: “Welcome to OpenStage Narrate Setup” → Next; “License Agreement” → I Agree; “Already Installed” → Ne … (442 characters)"
+    },
+    {
+      "name": "0.0.2 installs over 0.0.1 through its pages",
+      "ok": true,
+      "detail": "53.3 s"
+    },
+    {
+      "name": "0.0.2: the program's own version, as soon as the installer returns",
+      "ok": true,
+      "detail": "0.0.2"
+    },
+    {
+      "name": "0.0.2: the program's files, nothing left over",
+      "ok": true,
+      "detail": "Handing the book to ACX.html, Keeping a book safe.html, LAME-COPYING.txt, LAME-SOURCE.txt, LICENSE.txt, NOTICE.txt, libmp3lame.dll, openstage-narrate.exe, uninstall.exe"
+    },
+    {
+      "name": "0.0.2: still one entry in Settings, Apps, now with the new version",
+      "ok": true,
+      "detail": "[{\"DisplayName\":\"OpenStage Narrate\",\"DisplayVersion\":\"0.0.2\",\"Publisher\":\"Jason S. Wrench\",\"UninstallString\":\"\\\"C:\\\\Users\\\\<user>\\\\AppData\\\\Local\\\\OpenStage Narrate\\\\uninstall.exe\\\"\"}]"
+    },
+    {
+      "name": "0.0.2: the shortcuts still lead to the program",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "0.0.2: the saved settings (the recent books) were kept",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the installer did not touch the book",
+      "ok": true,
+      "detail": "9 files"
+    },
+    {
+      "name": "0.0.2: the start screen offers the book from the recent list",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "0.0.2: the book opens with everything as it was (sections, passages, takes, edits)",
+      "ok": true,
+      "detail": "5 sections, 5 takes"
+    },
+    {
+      "name": "0.0.2: the note and the reading place made in 0.0.1 are there",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "0.0.2: nothing replayed, recovered or missing on opening",
+      "ok": true,
+      "detail": "{\"replayed\":0,\"discarded_partial_line\":false,\"missing\":[],\"leftover_temp\":false,\"recovered_takes\":[],\"not_saved\":null}"
+    },
+    {
+      "name": "0.0.2: every take is byte for byte as it was",
+      "ok": true,
+      "detail": "5 take files"
+    },
+    {
+      "name": "0.0.2: the encoder beside the program is found",
+      "ok": true,
+      "detail": "{\"found\":true,\"version\":\"3.100\",\"problem\":null}"
+    },
+    {
+      "name": "0.0.2: the program closes",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "uninstalled: the program folder, the shortcuts and the Settings entry are gone",
+      "ok": true,
+      "detail": "1.4 s; left: {\"folder\":[],\"startLink\":false,\"desktopLink\":false,\"entries\":0}"
+    },
+    {
+      "name": "uninstalled: the saved settings are kept",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "uninstalled: the book is still there",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}

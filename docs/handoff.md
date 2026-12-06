@@ -22,10 +22,9 @@ In this order. Each needs `RUN TESTS.bat` before its commit, and window changes 
 1. **Half-made masters** left in `masters/` when mastering is stopped part way (a kill, an update over the open
    program): today they stay, never written over, as phase 07 decided. **The owner decides** whether the program
    clears them away; if yes, build it then.
-2. **The installer's remaining checks that need no person** (8.06): an update across a change to the project format,
-   when there is one; an update through the installer's own pages instead of silently (driving its pages); a program
-   file the installer cannot replace for 30 seconds (the message and exit code 2 in `installer-hooks.nsh` have never
-   been seen).
+2. **The installer: an update across a change to the project format**, when there is one (there has been none).
+   The update through the installer's pages and a program file that cannot be replaced were checked on 2026-12-06
+   (`docs/phase-08-evidence.md`, 8.06).
 3. **Before a release (8.07):** a release tag, built from a clean tagged commit by `tools/build-installer.ps1`, with
    the tested versions, the hardware, the fixture results and the known limits recorded. Signing waits for the
    owner's decision on a certificate. Any open data-loss or incorrect-export issue must be fixed before it.
@@ -81,8 +80,8 @@ From `TESTING-TODO.md`, grouped by what each unblocks.
   the same code as `main`). The 0.0.2 one is a test build from a side branch: **never give it to anyone.** Rebuild from
   a tagged `main` before the owner installs by hand.
 - **Local test branches and tags, never merged or pushed:** branches `update-test-0.0.2`, `update-test-0.0.2b`,
-  `update-test-0.0.2c` (version 0.0.2 for the update tests only); tags `v0.0.1-test.1` to `v0.0.1-test.6` and
-  `v0.0.2-test.1` to `v0.0.2-test.3`. They can be deleted once the update tests are no longer needed; nothing depends
+  `update-test-0.0.2c`, `update-test-0.0.2d`, `update-test-0.0.2e` (version 0.0.2 for the update tests only); tags
+  `v0.0.1-test.1` to `v0.0.1-test.6` and `v0.0.2-test.1` to `v0.0.2-test.5`. They can be deleted once the update tests are no longer needed; nothing depends
   on them. The test installers they made are in the session's temporary folder and may be gone.
 - **PATH:** the owner's PATH is longer than the command shell allows. Builds and tests run with a short PATH for the
   process: `$env:PATH = "C:\Program Files\nodejs;$env:USERPROFILE\.cargo\bin;" +
@@ -118,8 +117,9 @@ Narrate has no section there and no open requests to it.
 
 ## Last verified task
 
-2026-12-06: the booth's accessibility checks by script (8.05), with the owner's go-ahead and the generated test signal:
-the booth passes the suite's checker, the keyboard, text at 200% and 400% and the focus after closing; one fault
-fixed on the way (the file checker lost the keyboard's place when it drew its results again). 68 of 68, three runs in
-a row (`docs/phase-08-evidence.md`). **Next unblocked task:** the installer's remaining checks that need no person
-(section 1, item 2); the half-made masters wait for the owner's decision.
+2026-12-06: the installer's remaining checks that need no person (8.06). An update through the installer's pages,
+both answers to "Already Installed" (26 of 26, three and two runs), and a program file that cannot be replaced (held
+by another program: the installer closes it; not writable: exit code 2 after 30 s, the old program stays). Fixed:
+Settings, Apps showed the new version after a refused update (`e10688e`; 18 of 18, three runs). Before that, the
+booth's accessibility checks (8.05, `dabd56a`). **Next unblocked task:** before a release (8.07, section 1 item 3),
+once the owner decides on the release and signing; the half-made masters wait for the owner's decision.

@@ -1,0 +1,441 @@
+{
+  "when": "2026-12-06T16:11:08.822Z",
+  "oldVersion": "0.0.1",
+  "newVersion": "0.0.2",
+  "oldSetup": "OpenStage Narrate_0.0.1_x64-setup.exe",
+  "newSetup": "OpenStage Narrate_0.0.2_x64-setup.exe",
+  "results": [
+    {
+      "name": "held by another program, silent: 0.0.2 installs",
+      "ok": true,
+      "detail": "exit code 0 after 0.8 s, version 0.0.2"
+    },
+    {
+      "name": "held by another program, silent: the installer closed that program",
+      "ok": true,
+      "detail": "closed"
+    },
+    {
+      "name": "writing denied, silent: 0.0.2 gives up with exit code 2",
+      "ok": true,
+      "detail": "exit code 2 after 31.3 s"
+    },
+    {
+      "name": "writing denied, silent: it tried for about 30 s first",
+      "ok": true,
+      "detail": "31.3 s"
+    },
+    {
+      "name": "writing denied, silent: the program file is still 0.0.1",
+      "ok": true,
+      "detail": "0.0.1"
+    },
+    {
+      "name": "writing denied, silent: Settings, Apps still has one entry, showing 0.0.1 (the update did not happen)",
+      "ok": true,
+      "detail": "the version it shows: 0.0.1"
+    },
+    {
+      "name": "with the denial taken away, run again: 0.0.2 installs",
+      "ok": true,
+      "detail": "exit code 0, version 0.0.2, Settings 0.0.2"
+    },
+    {
+      "name": "writing denied for 5 s, silent: 0.0.2 installs, the copy tried again until the file could be written",
+      "ok": true,
+      "detail": "exit code 0 after 5.2 s, version 0.0.2"
+    },
+    {
+      "name": "writing denied for 5 s, silent: it waited about 5 s, not 30",
+      "ok": true,
+      "detail": "5.2 s"
+    },
+    {
+      "name": "writing denied for 5 s, silent: Settings, Apps shows 0.0.2",
+      "ok": true,
+      "detail": "0.0.2"
+    },
+    {
+      "name": "writing denied, through the pages, Ignore: the copy's error is shown and answered with Ignore",
+      "ok": true,
+      "detail": "Welcome to OpenStage Narrate Setup → Next; License Agreement → I Agree; Already Installed → nothing; Already Installed → … (590 characters)"
+    },
+    {
+      "name": "writing denied, through the pages, Ignore: then the installer says the program could not be updated",
+      "ok": true,
+      "detail": "OpenStage Narrate could not be updated: Windows is still using the old program file. Restart the computer, then run this installer again. Your books are not affected."
+    },
+    {
+      "name": "writing denied, through the pages, Ignore: it ends with an error, not success",
+      "ok": true,
+      "detail": "exit code 2 after 65.1 s"
+    },
+    {
+      "name": "writing denied, through the pages, Ignore: the program file is still 0.0.1, and Settings, Apps says 0.0.1",
+      "ok": true,
+      "detail": "file 0.0.1, Settings 0.0.1"
+    },
+    {
+      "name": "the pages, writing denied, Ignore",
+      "pages": [
+        {
+          "by": "installer",
+          "window": "OpenStage Narrate Setup",
+          "texts": [
+            "Welcome to OpenStage Narrate Setup",
+            "Setup will guide you through the installation of OpenStage Narrate.\r\n\r\nIt is recommended that you close all other applications before starting Setup. This will make it possible to update relevant system files without having to reboot your computer.\r\n\r\nClick Next to continue."
+          ],
+          "buttons": [
+            "Next >",
+            "Cancel"
+          ],
+          "options": [],
+          "pressed": "Next"
+        },
+        {
+          "by": "installer",
+          "window": "OpenStage Narrate Setup",
+          "texts": [
+            "Copyright 2026 Jason S. Wrench and the OpenStage Narrate contributors ",
+            "Copyright 2026 Jason S. Wrench and the OpenStage Narrate contributors",
+            "License Agreement",
+            "Please review the license terms before installing OpenStage Narrate.",
+            "Press Page Down to see the rest of the agreement.",
+            "                                 Apache License\r\n                           Version 2.0, January 2004\r\n                  … (11558 characters)",
+            "If you accept the terms of the agreement, click I Agree to continue. You must accept the agreement to install OpenStage Narrate."
+          ],
+          "buttons": [
+            "< Back",
+            "I Agree",
+            "Cancel"
+          ],
+          "options": [],
+          "pressed": "I Agree"
+        },
+        {
+          "by": "installer",
+          "window": "OpenStage Narrate Setup",
+          "texts": [
+            "Copyright 2026 Jason S. Wrench and the OpenStage Narrate contributors ",
+            "Copyright 2026 Jason S. Wrench and the OpenStage Narrate contributors",
+            "Already Installed",
+            "Choose how you want to install OpenStage Narrate.",
+            "An older version of OpenStage Narrate is installed on your system. It's recommended that you uninstall the current version before installing. Select the operation you want to perform and click Next to continue."
+          ],
+          "buttons": [
+            "< Back",
+            "Next >",
+            "Cancel"
+          ],
+          "options": [
+            {
+              "kind": "radio",
+              "name": "Uninstall before installing",
+              "on": true,
+              "enabled": true
+            },
+            {
+              "kind": "radio",
+              "name": "Do not uninstall",
+              "on": false,
+              "enabled": true
+            }
+          ],
+          "pressed": null,
+          "chose": "Do not uninstall"
+        },
+        {
+          "by": "installer",
+          "window": "OpenStage Narrate Setup",
+          "texts": [
+            "Copyright 2026 Jason S. Wrench and the OpenStage Narrate contributors ",
+            "Copyright 2026 Jason S. Wrench and the OpenStage Narrate contributors",
+            "Already Installed",
+            "Choose how you want to install OpenStage Narrate.",
+            "An older version of OpenStage Narrate is installed on your system. It's recommended that you uninstall the current version before installing. Select the operation you want to perform and click Next to continue."
+          ],
+          "buttons": [
+            "< Back",
+            "Next >",
+            "Cancel"
+          ],
+          "options": [
+            {
+              "kind": "radio",
+              "name": "Uninstall before installing",
+              "on": false,
+              "enabled": true
+            },
+            {
+              "kind": "radio",
+              "name": "Do not uninstall",
+              "on": true,
+              "enabled": true
+            }
+          ],
+          "pressed": "Next"
+        },
+        {
+          "by": "installer",
+          "window": "OpenStage Narrate Setup",
+          "texts": [
+            "Copyright 2026 Jason S. Wrench and the OpenStage Narrate contributors ",
+            "Copyright 2026 Jason S. Wrench and the OpenStage Narrate contributors",
+            "Choose Install Location",
+            "Choose the folder in which to install OpenStage Narrate.",
+            "[field] C:\\Users\\<user>\\AppData\\Local\\OpenStage Narrate",
+            "Space available: 258.6 GB",
+            "Space required: 23.2 MB",
+            "Setup will install OpenStage Narrate in the following folder. To install in a different folder, click Browse and select another folder. Click Next to continue.",
+            "Destination Folder"
+          ],
+          "buttons": [
+            "< Back",
+            "Next >",
+            "Cancel",
+            "Browse..."
+          ],
+          "options": [],
+          "pressed": "Next"
+        },
+        {
+          "by": "installer",
+          "window": "OpenStage Narrate Setup",
+          "texts": [
+            "Error opening file for writing: \r\n\r\nC:\\Users\\<user>\\AppData\\Local\\OpenStage Narrate\\openstage-narrate.exe\r\n\r\nClick Abort to stop the installation,\r\nRetry to try again, or\r\nIgnore to skip this file."
+          ],
+          "buttons": [
+            "Abort",
+            "Retry",
+            "Ignore"
+          ],
+          "options": [],
+          "pressed": "Ignore"
+        },
+        {
+          "by": "installer",
+          "window": "OpenStage Narrate Setup",
+          "texts": [
+            "Copyright 2026 Jason S. Wrench and the OpenStage Narrate contributors ",
+            "Copyright 2026 Jason S. Wrench and the OpenStage Narrate contributors",
+            "Installing",
+            "Please wait while OpenStage Narrate is being installed.",
+            "[progress]",
+            "Skipped: openstage-narrate.exe"
+          ],
+          "buttons": [
+            "Show details"
+          ],
+          "options": [],
+          "pressed": null
+        },
+        {
+          "by": "installer",
+          "window": "OpenStage Narrate Setup",
+          "texts": [
+            "OpenStage Narrate could not be updated: Windows is still using the old program file. Restart the computer, then run this installer again. Your books are not affected."
+          ],
+          "buttons": [
+            "OK"
+          ],
+          "options": [],
+          "pressed": "OK"
+        },
+        {
+          "by": "installer",
+          "window": "OpenStage Narrate Setup",
+          "texts": [
+            "Copyright 2026 Jason S. Wrench and the OpenStage Narrate contributors ",
+            "Copyright 2026 Jason S. Wrench and the OpenStage Narrate contributors",
+            "Installation Aborted",
+            "Setup was not completed successfully.",
+            "[progress]"
+          ],
+          "buttons": [
+            "Cancel",
+            "Show details"
+          ],
+          "options": [],
+          "pressed": "Cancel"
+        }
+      ]
+    },
+    {
+      "name": "writing denied, through the pages, Abort: the copy's error is shown and answered with Abort",
+      "ok": true,
+      "detail": "Welcome to OpenStage Narrate Setup → Next; License Agreement → I Agree; Already Installed → nothing; Already Installed → Next; Choose Install Location → Next; Error opening file for writing: \r\n\r\nC:\\Users\\<user>\\AppData\\Local\\OpenStage Narrate\\openstage-narrate.exe\r\n\r\nClick Abort to stop the installation,\r\nRetry to try again, or\r\nIgnore to skip this file. → Abort; Installation Aborted → Cancel"
+    },
+    {
+      "name": "writing denied, through the pages, Abort: it ends with an error, not success",
+      "ok": true,
+      "detail": "exit code 2 after 31.8 s"
+    },
+    {
+      "name": "writing denied, through the pages, Abort: the program file is still 0.0.1, and Settings, Apps says 0.0.1",
+      "ok": true,
+      "detail": "file 0.0.1, Settings 0.0.1"
+    },
+    {
+      "name": "the pages, writing denied, Abort",
+      "pages": [
+        {
+          "by": "installer",
+          "window": "OpenStage Narrate Setup",
+          "texts": [
+            "Welcome to OpenStage Narrate Setup",
+            "Setup will guide you through the installation of OpenStage Narrate.\r\n\r\nIt is recommended that you close all other applications before starting Setup. This will make it possible to update relevant system files without having to reboot your computer.\r\n\r\nClick Next to continue."
+          ],
+          "buttons": [
+            "Next >",
+            "Cancel"
+          ],
+          "options": [],
+          "pressed": "Next"
+        },
+        {
+          "by": "installer",
+          "window": "OpenStage Narrate Setup",
+          "texts": [
+            "Copyright 2026 Jason S. Wrench and the OpenStage Narrate contributors ",
+            "Copyright 2026 Jason S. Wrench and the OpenStage Narrate contributors",
+            "License Agreement",
+            "Please review the license terms before installing OpenStage Narrate.",
+            "Press Page Down to see the rest of the agreement.",
+            "                                 Apache License\r\n                           Version 2.0, January 2004\r\n                  … (11558 characters)",
+            "If you accept the terms of the agreement, click I Agree to continue. You must accept the agreement to install OpenStage Narrate."
+          ],
+          "buttons": [
+            "< Back",
+            "I Agree",
+            "Cancel"
+          ],
+          "options": [],
+          "pressed": "I Agree"
+        },
+        {
+          "by": "installer",
+          "window": "OpenStage Narrate Setup",
+          "texts": [
+            "Copyright 2026 Jason S. Wrench and the OpenStage Narrate contributors ",
+            "Copyright 2026 Jason S. Wrench and the OpenStage Narrate contributors",
+            "Already Installed",
+            "Choose how you want to install OpenStage Narrate.",
+            "An older version of OpenStage Narrate is installed on your system. It's recommended that you uninstall the current version before installing. Select the operation you want to perform and click Next to continue."
+          ],
+          "buttons": [
+            "< Back",
+            "Next >",
+            "Cancel"
+          ],
+          "options": [
+            {
+              "kind": "radio",
+              "name": "Uninstall before installing",
+              "on": true,
+              "enabled": true
+            },
+            {
+              "kind": "radio",
+              "name": "Do not uninstall",
+              "on": false,
+              "enabled": true
+            }
+          ],
+          "pressed": null,
+          "chose": "Do not uninstall"
+        },
+        {
+          "by": "installer",
+          "window": "OpenStage Narrate Setup",
+          "texts": [
+            "Copyright 2026 Jason S. Wrench and the OpenStage Narrate contributors ",
+            "Copyright 2026 Jason S. Wrench and the OpenStage Narrate contributors",
+            "Already Installed",
+            "Choose how you want to install OpenStage Narrate.",
+            "An older version of OpenStage Narrate is installed on your system. It's recommended that you uninstall the current version before installing. Select the operation you want to perform and click Next to continue."
+          ],
+          "buttons": [
+            "< Back",
+            "Next >",
+            "Cancel"
+          ],
+          "options": [
+            {
+              "kind": "radio",
+              "name": "Uninstall before installing",
+              "on": false,
+              "enabled": true
+            },
+            {
+              "kind": "radio",
+              "name": "Do not uninstall",
+              "on": true,
+              "enabled": true
+            }
+          ],
+          "pressed": "Next"
+        },
+        {
+          "by": "installer",
+          "window": "OpenStage Narrate Setup",
+          "texts": [
+            "Copyright 2026 Jason S. Wrench and the OpenStage Narrate contributors ",
+            "Copyright 2026 Jason S. Wrench and the OpenStage Narrate contributors",
+            "Choose Install Location",
+            "Choose the folder in which to install OpenStage Narrate.",
+            "[field] C:\\Users\\<user>\\AppData\\Local\\OpenStage Narrate",
+            "Space available: 258.5 GB",
+            "Space required: 23.2 MB",
+            "Setup will install OpenStage Narrate in the following folder. To install in a different folder, click Browse and select another folder. Click Next to continue.",
+            "Destination Folder"
+          ],
+          "buttons": [
+            "< Back",
+            "Next >",
+            "Cancel",
+            "Browse..."
+          ],
+          "options": [],
+          "pressed": "Next"
+        },
+        {
+          "by": "installer",
+          "window": "OpenStage Narrate Setup",
+          "texts": [
+            "Error opening file for writing: \r\n\r\nC:\\Users\\<user>\\AppData\\Local\\OpenStage Narrate\\openstage-narrate.exe\r\n\r\nClick Abort to stop the installation,\r\nRetry to try again, or\r\nIgnore to skip this file."
+          ],
+          "buttons": [
+            "Abort",
+            "Retry",
+            "Ignore"
+          ],
+          "options": [],
+          "pressed": "Abort"
+        },
+        {
+          "by": "installer",
+          "window": "OpenStage Narrate Setup",
+          "texts": [
+            "Copyright 2026 Jason S. Wrench and the OpenStage Narrate contributors ",
+            "Copyright 2026 Jason S. Wrench and the OpenStage Narrate contributors",
+            "Installation Aborted",
+            "Setup was not completed successfully.",
+            "[progress]",
+            "Can't write: C:\\Users\\<user>\\AppData\\Local\\OpenStage Narrate\\openstage-narrate.exe"
+          ],
+          "buttons": [
+            "Cancel",
+            "Show details"
+          ],
+          "options": [],
+          "pressed": "Cancel"
+        }
+      ]
+    },
+    {
+      "name": "at the end, nothing is left installed",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}
