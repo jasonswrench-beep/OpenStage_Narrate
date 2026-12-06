@@ -19,16 +19,13 @@ Phases 09 to 11 have not started. Nothing has been pushed (there is no remote) a
 
 In this order. Each needs `RUN TESTS.bat` before its commit, and window changes need a build and a look.
 
-1. **Half-made masters** left in `masters/` when mastering is stopped part way (a kill, an update over the open
-   program): today they stay, never written over, as phase 07 decided. **The owner decides** whether the program
-   clears them away; if yes, build it then.
-2. **The installer: an update across a change to the project format**, when there is one (there has been none).
+1. **The installer: an update across a change to the project format**, when there is one (there has been none).
    The update through the installer's pages and a program file that cannot be replaced were checked on 2026-12-06
    (`docs/phase-08-evidence.md`, 8.06).
-3. **Before a release (8.07):** a release tag, built from a clean tagged commit by `tools/build-installer.ps1`, with
+2. **Before a release (8.07):** a release tag, built from a clean tagged commit by `tools/build-installer.ps1`, with
    the tested versions, the hardware, the fixture results and the known limits recorded. Signing waits for the
    owner's decision on a certificate. Any open data-loss or incorrect-export issue must be fixed before it.
-4. **Possible follow-ups the owner has not asked for:** suggesting every level at once (95 s now, one section at a
+3. **Possible follow-ups the owner has not asked for:** suggesting every level at once (95 s now, one section at a
    time), and checking each file as soon as it is encoded. Ask before starting either.
 
 ## 2. The owner's checks (need a person or real hardware, not code)
@@ -121,5 +118,6 @@ Narrate has no section there and no open requests to it.
 both answers to "Already Installed" (26 of 26, three and two runs), and a program file that cannot be replaced (held
 by another program: the installer closes it; not writable: exit code 2 after 30 s, the old program stays). Fixed:
 Settings, Apps showed the new version after a refused update (`e10688e`; 18 of 18, three runs). Before that, the
-booth's accessibility checks (8.05, `dabd56a`). **Next unblocked task:** before a release (8.07, section 1 item 3),
-once the owner decides on the release and signing; the half-made masters wait for the owner's decision.
+booth's accessibility checks (8.05, `dabd56a`). **Next unblocked task:** before a release (8.07, section 1 item 2),
+once the owner decides on the release and signing. The owner decided on 2026-12-06 that half-made masters stay
+where they are (decision D10).

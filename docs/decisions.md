@@ -98,3 +98,10 @@ decodes cleanly, so the checker called a good file damaged. nanomp3 0.2.0 (a bit
 MIT or Apache-2.0) decoded every file in agreement with FFmpeg and seeks to the exact sample. It replaces Symphonia in
 the engine (measurement version narrate-measure-2), which also removes the program's only MPL component. Because it
 skips non-frame bytes silently, our own frame scanner remains the judge of damage.
+
+## D10. Half-made masters stay where they are (decided by the owner, 2026-12-06)
+
+When mastering is stopped part way (a kill, a crash, an update over the open program), the file it was writing stays
+in `masters/` under its own name. It is never recorded in the book, never used and never written over; mastering again
+makes the missing masters under new names. The program does not clear these files away. The backup guide tells the
+narrator they may delete them by hand, with the book closed, if the space is needed.
