@@ -1,7 +1,7 @@
 {
   "name": "openstage-narrate-app",
   "private": true,
-  "version": "0.0.1",
+  "version": "0.0.2",
   "type": "module",
   "description": "The OpenStage Narrate window: a Tauri shell around a web page; the audio work is in the Rust engine (../core).",
   "license": "Apache-2.0",
