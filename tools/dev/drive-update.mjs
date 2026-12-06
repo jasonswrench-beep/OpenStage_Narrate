@@ -2,6 +2,10 @@ import { spawn, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import { installByPages } from "./installer-pages.mjs";
+
+// Test windows go on the second screen, or on the first with NARRATE_TEST_SCREEN=1 (when the second is in use).
+const SCREEN = process.env.NARRATE_TEST_SCREEN === "1" ? "100, 60" : "47, -1040";
 
 // Checklist 8.06: a version update of the installed program. Installs the older installer (silently, per user),
 // opens a book in it and changes it, closes it, installs the newer installer over it, and checks that the program,
@@ -17,9 +21,15 @@ import { basename, join } from "node:path";
 // section being mastered (a book of an hour or more, so mastering is still running): the installer closes the
 // program, and the book must come through with that change, its takes, and its finished masters whole. With
 // --open-idle, nothing is running when the update starts: the program must save the book as the installer closes it.
+// With --pages, the newer version is installed with the program closed, through the installer's own pages instead of
+// silently (installer-pages.ps1 reads and presses them, the window on the second screen); the pages are recorded.
+// "Already Installed" is left at "Uninstall before installing", or with --pages-keep set to "Do not uninstall".
 
 const [oldSetup, newSetup, oldVersion, newVersion, project, port, out, flag] = process.argv.slice(2);
 const open = flag === "--open" || flag === "--open-idle";
+const byPages = flag === "--pages" || flag === "--pages-keep";
+const keepOld = flag === "--pages-keep";
+let pagesSeen = null;
 const idle = flag === "--open-idle";
 const installDir = join(process.env.LOCALAPPDATA, "OpenStage Narrate");
 const exe = join(installDir, "openstage-narrate.exe");
@@ -104,7 +114,7 @@ async function start() {
   const thisPort = Number(port) + starts;
   const folder = join(webview, String(starts++));
   proc = spawn(exe, [], { env: { ...process.env, WEBVIEW2_USER_DATA_FOLDER: folder, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${thisPort}` }, stdio: "ignore" });
-  ps(`Add-Type 'using System; using System.Runtime.InteropServices; public static class W { [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f); }'; $p = Get-Process -Id ${proc.pid}; for ($i = 0; $i -lt 100 -and $p.MainWindowHandle -eq 0; $i++) { Start-Sleep -Milliseconds 100; $p.Refresh() }; [W]::SetWindowPos($p.MainWindowHandle, [IntPtr]::Zero, 47, -1040, 1200, 860, 0x0014) | Out-Null`);
+  ps(`Add-Type 'using System; using System.Runtime.InteropServices; public static class W { [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f); }'; $p = Get-Process -Id ${proc.pid}; for ($i = 0; $i -lt 100 -and $p.MainWindowHandle -eq 0; $i++) { Start-Sleep -Milliseconds 100; $p.Refresh() }; [W]::SetWindowPos($p.MainWindowHandle, [IntPtr]::Zero, ${SCREEN}, 1200, 860, 0x0014) | Out-Null`);
   let targets = [];
   for (let i = 0; i < 120 && !targets.some((t) => t.type === "page"); i++) {
     try {
@@ -196,8 +206,13 @@ try {
     // The book as the older version saved it on closing: what the newer one must open.
     saved = JSON.parse(readFileSync(join(project, "project.json"), "utf8"));
     bookBefore = hashes(project);
-    // The newer version, installed over it with the program closed.
-    s2 = install(newSetup);
+    // The newer version, installed over it with the program closed: silently, or through its pages.
+    if (byPages) {
+      const p = await installByPages(newSetup, { keepOld });
+      pagesSeen = p.pages;
+      s2 = p.seconds;
+      check(`${newVersion}: the installer's pages go through to the end, and it ends with success`, p.code === 0, `exit code ${p.code}; pages: ${p.pages.map((x) => `“${x.texts.find((w) => !w.startsWith("Copyright")) ?? x.window}” → ${x.pressed ?? "nothing"}${x.by === "installer" ? "" : ` (${x.by})`}${x.unticked ? ` (unticked “${x.unticked}”)` : ""}${x.chose ? ` (chose “${x.chose}”)` : ""}`).join("; ")}`);
+    } else s2 = install(newSetup);
   } else {
     // The newer version installed while the older one is open, a change just made, and mastering every section.
     // A silent install closes it through Windows' Restart Manager, by force if it does not close by itself.
@@ -237,7 +252,7 @@ try {
       check(`${oldVersion}: closed by the installer, it saved the book first (the journal empty, the reading place in project.json)`, (!existsSync(journal) || statSync(journal).size === 0) && JSON.stringify(readingNow) === JSON.stringify(lastPlace), `journal ${existsSync(journal) ? statSync(journal).size : 0} bytes`);
     }
   }
-  check(`${newVersion} installs over ${oldVersion} silently${open ? ", with the program open" : ""}`, existsSync(exe), `${s2.toFixed(1)} s`);
+  check(`${newVersion} installs over ${oldVersion} ${byPages ? "through its pages" : "silently"}${open ? ", with the program open" : ""}`, existsSync(exe), `${s2.toFixed(1)} s`);
   // Read at once, then for up to 15 s: an installer that returned before its files were in place shows here.
   const atOnce = fileVersion(exe);
   const t2 = Date.now();
@@ -298,6 +313,6 @@ try {
 }
 
 const failed = results.filter((r) => !r.ok).length;
-writeFileSync(out, JSON.stringify({ when: new Date().toISOString(), mode: open ? "open" : "closed", oldVersion, newVersion, oldSetup: { name: basename(oldSetup), sha256: sha(oldSetup) }, newSetup: { name: basename(newSetup), sha256: sha(newSetup) }, results }, null, 2));
+writeFileSync(out, JSON.stringify({ when: new Date().toISOString(), mode: byPages ? "closed, through the installer's pages" : open ? "open" : "closed", pages: pagesSeen, oldVersion, newVersion, oldSetup: { name: basename(oldSetup), sha256: sha(oldSetup) }, newSetup: { name: basename(newSetup), sha256: sha(newSetup) }, results }, null, 2));
 console.log(`${results.length - failed} of ${results.length} passed`);
 process.exit(failed ? 1 : 0);

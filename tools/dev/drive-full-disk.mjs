@@ -3,6 +3,9 @@ import { createHash } from "node:crypto";
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, statfsSync, writeFileSync, writeSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
+// Test windows go on the second screen, or on the first with NARRATE_TEST_SCREEN=1 (when the second is in use).
+const SCREEN = process.env.NARRATE_TEST_SCREEN === "1" ? "100, 60" : "47, -1040";
+
 // Checklists 8.02 and 8.03 through the window: the warnings when the disk is nearly full (the book's page, the
 // delivery panel), then the disk really fills while the program changes a book, closes and opens it, masters it and
 // makes its package. Run on the small virtual drive (tools/dev/small-disk.ps1), never on a disk in use:
@@ -93,7 +96,7 @@ async function start() {
   writeFileSync(recentFile, JSON.stringify([project, ...list], null, 2));
   proc = spawn(exe, [], { env: { ...process.env, NARRATE_THREADS: "2", WEBVIEW2_USER_DATA_FOLDER: webview, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` }, stdio: "ignore" });
   // The window on the second screen.
-  execFileSync("powershell", ["-NoProfile", "-Command", `Add-Type 'using System; using System.Runtime.InteropServices; public static class W { [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f); }'; $p = Get-Process -Id ${proc.pid}; for ($i = 0; $i -lt 100 -and $p.MainWindowHandle -eq 0; $i++) { Start-Sleep -Milliseconds 100; $p.Refresh() }; [W]::SetWindowPos($p.MainWindowHandle, [IntPtr]::Zero, 47, -1040, 1200, 860, 0x0014) | Out-Null`]);
+  execFileSync("powershell", ["-NoProfile", "-Command", `Add-Type 'using System; using System.Runtime.InteropServices; public static class W { [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f); }'; $p = Get-Process -Id ${proc.pid}; for ($i = 0; $i -lt 100 -and $p.MainWindowHandle -eq 0; $i++) { Start-Sleep -Milliseconds 100; $p.Refresh() }; [W]::SetWindowPos($p.MainWindowHandle, [IntPtr]::Zero, ${SCREEN}, 1200, 860, 0x0014) | Out-Null`]);
   let targets = [];
   for (let i = 0; i < 120 && !targets.some((t) => t.type === "page"); i++) {
     try {

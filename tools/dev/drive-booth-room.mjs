@@ -2,6 +2,9 @@ import { spawn, execFileSync } from "node:child_process";
 import { closeSync, fsyncSync, openSync, rmSync, statfsSync, writeFileSync, writeSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+// Test windows go on the second screen, or on the first with NARRATE_TEST_SCREEN=1 (when the second is in use).
+const SCREEN = process.env.NARRATE_TEST_SCREEN === "1" ? "100, 60" : "47, -1040";
+
 // Checklist 8.02 in the booth: the recording time left on a disk that is nearly full, with the generated test signal
 // in place of a microphone (nobody is recorded; inputs are listed by the booth's setup, never opened). Run on the
 // small virtual drive (tools/dev/small-disk.ps1) only: the script fills it with `filler.bin` beside the project and
@@ -79,7 +82,7 @@ const state = () => ev(`document.getElementById("booth-state")?.textContent ?? "
 try {
   if (statfsSync(dirname(project)).blocks * statfsSync(dirname(project)).bsize > 4 * 2 ** 30) throw new Error("this drive is larger than 4 GB: run it on the small virtual drive only");
   proc = spawn(exe, [], { env: { ...process.env, WEBVIEW2_USER_DATA_FOLDER: webview, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` }, stdio: "ignore" });
-  execFileSync("powershell", ["-NoProfile", "-Command", `Add-Type 'using System; using System.Runtime.InteropServices; public static class W { [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f); }'; $p = Get-Process -Id ${proc.pid}; for ($i = 0; $i -lt 100 -and $p.MainWindowHandle -eq 0; $i++) { Start-Sleep -Milliseconds 100; $p.Refresh() }; [W]::SetWindowPos($p.MainWindowHandle, [IntPtr]::Zero, 47, -1040, 1200, 860, 0x0014) | Out-Null`]);
+  execFileSync("powershell", ["-NoProfile", "-Command", `Add-Type 'using System; using System.Runtime.InteropServices; public static class W { [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f); }'; $p = Get-Process -Id ${proc.pid}; for ($i = 0; $i -lt 100 -and $p.MainWindowHandle -eq 0; $i++) { Start-Sleep -Milliseconds 100; $p.Refresh() }; [W]::SetWindowPos($p.MainWindowHandle, [IntPtr]::Zero, ${SCREEN}, 1200, 860, 0x0014) | Out-Null`]);
   let targets = [];
   for (let i = 0; i < 120 && !targets.some((t) => t.type === "page"); i++) {
     try {

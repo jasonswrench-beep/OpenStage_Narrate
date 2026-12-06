@@ -7,6 +7,10 @@
 ; copied again every half second for up to 30 seconds. If it still cannot be replaced, the installer says so and ends
 ; with an error (exit code 2) rather than reporting success. A reinstall of the same version cannot be told apart this
 ; way and is not checked.
+;
+; Tauri writes the entry in Settings, Apps (with the new version) before this hook runs, so when the update fails the
+; entry is set back to the version of the program file that is still installed: Settings must not say the update
+; happened. (Checked by tools/dev/drive-locked-update.mjs.)
 !macro NSIS_HOOK_POSTINSTALL
   !getdllversion "${MAINBINARYSRCPATH}" NarrateBuilt_
   StrCpy $R8 0
@@ -28,6 +32,9 @@
     SetOverwrite on
     Goto narrate_check_version
   narrate_version_failed:
+    ; The version read last is the old program's (unless it could not be read at all).
+    IfErrors +2
+    WriteRegStr SHCTX "${UNINSTKEY}" "DisplayVersion" "$R2.$R3.$R4"
     IfSilent +2
     MessageBox MB_ICONSTOP|MB_OK "OpenStage Narrate could not be updated: Windows is still using the old program file. Restart the computer, then run this installer again. Your books are not affected."
     SetErrorLevel 2
