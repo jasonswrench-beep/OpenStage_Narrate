@@ -114,6 +114,11 @@ goes to its page, a link to a file that does not ship keeps only its words. `app
 conversion and that no Markdown is left in either page. The suite's checker (`openstage-a11y` 0.1.0, A11Y-1): 0
 failures and nothing to review on both pages.
 
+Built by `tools/build-installer.ps1` at `c1b5e2b` (tag `v0.0.1-test.4`, local; installer SHA-256 `B45B5601…792C4A13`;
+the first try stopped because Windows held the previous installer file open, the second built), installed silently on
+this computer: the nine files, both pages byte for byte the ones built; uninstalled silently: the folder, the Settings
+entry and the shortcuts gone. Not tried: an update from an installer without the guides to one with them.
+
 Not covered by the update test: installing an update while the program is open (Tauri's installer offers to close it), an update across
 a change to the project format (there has been none), and an update through the installer's own pages rather than
 silently.
