@@ -70,9 +70,9 @@ From `TESTING-TODO.md`, grouped by what each unblocks.
 
 ## 4. Housekeeping on this computer
 
-- **Test books on D:** `D:\Claude\narrate-recovery-2h` and `D:\Claude\narrate-recovery-2h copy` (about 3 GB
-  together) can be deleted, with the owner's word. `D:\Claude\narrate-long-book-8h` is the owner's remade eight-hour
-  book for 8.02; keep it.
+- **Test books on D:** `D:\Claude\narrate-recovery-2h` and its copy (the generated test book, about 5.4 GB) were
+  moved to the Recycle Bin on 2026-12-06 at the owner's word. `D:\Claude\narrate-long-book-8h` is the owner's remade
+  eight-hour book for 8.02; keep it.
 - **Installers in `app\src-tauri\target\release\bundle\nsis\`:** the 0.0.1 one is from the deleted tag `v0.0.1-test.6`
   (`44195ea`, the same code as `main` then).
   The 0.0.2 one is a test build from a side branch: **never give it to anyone.** Rebuild from a tagged `main` before
