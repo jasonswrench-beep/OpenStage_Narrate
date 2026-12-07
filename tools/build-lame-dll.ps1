@@ -45,16 +45,19 @@ $files = @(
     "libmp3lame/version.c", "libmp3lame/mpglib_interface.c",
     "mpglib/common.c", "mpglib/dct64_i386.c", "mpglib/decode_i386.c", "mpglib/interface.c", "mpglib/layer1.c",
     "mpglib/layer2.c", "mpglib/layer3.c", "mpglib/tabinit.c"
-) | ForEach-Object { '"' + (Join-Path $Source $_) + '"' }
+) | ForEach-Object { '"' + $_.Replace('/', '\') + '"' }
 
 $defines = "/DTAKEHIRO_IEEE754_HACK /DFLOAT8=float /DREAL_IS_FLOAT=1 /DBS_FORMAT=BINARY /DHAVE_CONFIG_H /DHAVE_MPGLIB"
-$includes = "/I`"$Source\include`" /I`"$obj`" /I`"$Source\libmp3lame`" /I`"$Source\mpglib`""
+# The sources and LAME's own headers are named relative to $Source, and cl runs from there: the compiler writes each
+# file's name as given into the DLL (assert messages), and an absolute name would ship the builder's folders.
+$includes = "/Iinclude /I`"$obj`" /Ilibmp3lame /Impglib"
 $dll = Join-Path $Out "libmp3lame.dll"
 $def = Join-Path $Source "include\lame.def"
 # The arguments go in a response file: together they are longer than a command line may be.
 $rsp = Join-Path $obj "cl.rsp"
 "/nologo /O2 /MT /W0 /LD $defines $includes /Fo`"$obj\\`" $($files -join ' ') /Fe`"$dll`" /link /DEF:`"$def`"" | Set-Content $rsp -Encoding ascii
-& $cl "@$rsp"
+Push-Location $Source
+try { & $cl "@$rsp" } finally { Pop-Location }
 if ($LASTEXITCODE -ne 0) { throw "The build failed (exit $LASTEXITCODE)." }
 
 Copy-Item (Join-Path $Source "COPYING") (Join-Path $Out "LAME-COPYING.txt") -Force
