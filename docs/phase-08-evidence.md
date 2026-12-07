@@ -250,6 +250,24 @@ tags on `main`, at the owner's word, not signed: 0.0.1 from `v0.0.1` (built at `
 
 Not shown: why 0.0.1 did not close in the first run. If it happens again, it is to be found before a release.
 
+### The first signed build: 0.0.3 (2026-12-06)
+
+**State: built and signed on the development computer; the signed installer itself not yet installed or tested.**
+The owner ran `BUILD SIGNED NARRATE RELEASE.bat` from his desktop. It built the tag `v0.0.3` (commit `313222e`) in
+the clean release checkout (`git describe --exact-match --tags HEAD` prints `v0.0.3`; `git status --porcelain` prints
+nothing), signed in to Azure, signed and checked every file, signed out, and ended with IT WORKED.
+
+- `OpenStage-Narrate-0.0.3-Setup.exe`: 4,882,040 bytes, SHA-256 `70A06F73CA0F206CF8A5030392BB64C90B66A8B2214B956530B22F4DEC0BFC49`,
+  file and product version 0.0.3. Signature valid, signer Jason Wrench (issuer Microsoft ID Verified CS EOC CA 04),
+  timestamped by Microsoft's public time stamping authority.
+- Unpacked with 7-Zip and checked file by file: `openstage-narrate.exe`, `libmp3lame.dll`, `uninstall.exe` and the
+  four installer plug-in DLLs are signed by Jason Wrench and timestamped; the WebView2 bootstrapper is Microsoft's.
+  The suite's `check_signatures.py` agrees ("Every program is signed and timestamped as it should be", exit 0). No
+  file inside names the user folder or the build checkout.
+
+Not yet done with the signed installer: an install, the update tests (those above ran on unsigned 0.0.1 and 0.0.2),
+and a check of what Windows SmartScreen says to a new download.
+
 ## 8.02 (part): a long book, timed in the release program
 
 **State: an eight-hour book of generated audio timed in the release program; verified in a test that files made

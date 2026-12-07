@@ -33,7 +33,9 @@ In this order. Each needs `RUN TESTS.bat` before its commit, and window changes 
    encoder DLL, the uninstaller and the setup (timestamped), checks every signature, signs out, and keeps the setup in
    `target\release-signed\v<version>\`. Narrate has no update key, so it asks no password. Tested on 2026-12-06 with
    `NARRATE_RELEASE_CHECK_ONLY=1` (every check, stopping before the sign-in): passes on `v0.0.2`, refuses a dirty
-   checkout. Not yet run for real. **Ready to build signed: `v0.0.3`** (`313222e`, on the branch `release/0.0.3`,
+   checkout. **Signed 0.0.3 built on 2026-12-06** by the owner with the .bat: `target\release-signed\v0.0.3\`, SHA-256
+   `70A06F73…F4DEC0BFC49`, every file inside signed and timestamped (`docs/phase-08-evidence.md`, 8.06); not yet
+   installed or update-tested as signed. **`v0.0.3`** (`313222e`, on the branch `release/0.0.3`,
    merged into `main` by `709162a`; the tag is not pushed), version 0.0.3 with the security review's fix (`9181097`: a
    project's manifest cannot reach files outside its folder), the LAME DLL built from relative file names (`5f61fac`)
    and the engine reporting 0.0.3 in reports and delivery manifests (`313222e`, the same change as `5ca0abd` on
@@ -148,6 +150,9 @@ Narrate has no section there and no open requests to it.
 - **Downloads:** ask the owner first.
 
 ## Last verified task
+
+2026-12-06, last: the first signed build, 0.0.3 from `v0.0.3` (`313222e`), every file signed and timestamped (8.06).
+Next: install the signed 0.0.3 and run the update tests on it, then the rest of 8.07 with the owner.
 
 2026-12-06: the installer's remaining checks that need no person (8.06). An update through the installer's pages,
 both answers to "Already Installed" (26 of 26, three and two runs), and a program file that cannot be replaced (held
