@@ -18,7 +18,7 @@ Waits on the owner:
 - Review the 8 videos in Studio's Review page, and decide the 23 flags (all the shared demo folder `C:\Users\Public\Documents\Narrate demo`); listen to video 7 near its start for the word "minus" (the course's `HANDOFF.md`).
 - The Hub catalog (needs the hub key's password): 1. double-click `C:\Dev\OpenStage-Hub\Update OpenStage Catalog.bat`; 2. check that its table lists OpenStage Narrate 0.0.3 as stable, from `OpenStage-Narrate-0.0.3-Setup.exe`, signed by Jason Wrench (Narrate's entry is already in `brands/openstage/apps.json`, nothing to change there); 3. type the hub key's password when asked; 4. let it sign, check and upload; 5. open OpenStage Hub and see Narrate's row offer Install 0.0.3.
 - SmartScreen on a fresh download: download the setup from the release page in a browser, run it, and note whether Windows warns.
-- Wording in the program, for a later version: the start page says "Pick an empty folder" though the book gets its own folder inside it; "About this build" on Check files still says checker preview; the window has no link to the guides.
+- Wording in the program: fixed on main after 0.0.3, in the next release. The start page now says the book gets its own folder inside the one picked; "About this build" no longer says checker preview; a **Guides** button in the navy bar opens the quick start, the user guide and the two other guides, which now all ship with the program.
 
 ## Where it stands, in one paragraph
 

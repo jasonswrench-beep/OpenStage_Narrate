@@ -125,7 +125,7 @@ function startScreen(): HTMLElement {
       el(
         "ol",
         {},
-        el("li", {}, "Type the book's title and choose Make a new project. Pick an empty folder: the project keeps the manuscript, the takes and the edits there."),
+        el("li", {}, "Type the book's title and choose Make a new project. Pick the folder to keep it in, such as Documents: the program makes a folder for the book inside it, named after the title, and keeps the manuscript, the takes and the edits there."),
         el("li", {}, "Import the manuscript: Word (.docx), EPUB, Markdown or plain text. An older Word .doc: open it in Word and save it as .docx first. A PDF cannot be read reliably: use the file it was made from."),
         el("li", {}, "Check how it was read: a row for each chapter, each with its role. Then Import."),
         el("li", {}, "The book's page then lists what is left before recording: the author and narrator, the credits, locking the text, room tone, and a take of each section."),

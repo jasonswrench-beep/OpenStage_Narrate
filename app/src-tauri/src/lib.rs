@@ -83,6 +83,31 @@ fn engine_check() -> Result<EngineCheck, String> {
     })
 }
 
+/// The guides installed with the program, in the order of GUIDES in src/guides.ts (its test checks the two agree).
+const GUIDE_PAGES: [&str; 4] = ["Quick start.html", "User guide.html", "Keeping a book safe.html", "Handing the book to ACX.html"];
+
+/// Opens a guide in the computer's web browser. The page names it by its place in the list, never by a path. The
+/// guides are with the program's resources (beside it on Windows, in `Contents/Resources` on a Mac) and, in
+/// development builds, also where build.mjs makes them.
+#[tauri::command]
+fn open_guide(index: usize) -> Result<(), String> {
+    let name = GUIDE_PAGES.get(index).ok_or("There is no such guide.")?;
+    let exe_dir = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.to_path_buf()));
+    #[cfg(target_os = "macos")]
+    let exe_dir = exe_dir.map(|d| d.join("../Resources"));
+    let path = exe_dir.map(|d| d.join(name)).filter(|p| p.is_file());
+    #[cfg(debug_assertions)]
+    let path = path.or_else(|| Some(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/guides").join(name)).filter(|p| p.is_file()));
+    let path = path.ok_or_else(|| format!("The guide \"{}\" is missing from the program's folder. Installing the program again puts it back.", name.trim_end_matches(".html")))?;
+    #[cfg(windows)]
+    std::process::Command::new("explorer").arg(&path).spawn().map_err(|e| format!("The guide could not be opened: {e}"))?;
+    #[cfg(target_os = "macos")]
+    std::process::Command::new("open").arg(&path).spawn().map_err(|e| format!("The guide could not be opened: {e}"))?;
+    #[cfg(not(any(windows, target_os = "macos")))]
+    std::process::Command::new("xdg-open").arg(&path).spawn().map_err(|e| format!("The guide could not be opened: {e}"))?;
+    Ok(())
+}
+
 fn changed(app: &AppHandle) {
     let _ = app.emit("session-changed", ());
 }
@@ -645,7 +670,7 @@ pub fn run() {
         });
     #[cfg(debug_assertions)]
     let builder = builder.invoke_handler(tauri::generate_handler![
-        engine_check, get_session, add_files, add_folder, remove_file, move_file, set_role, mark_rest_as_sections, set_mode, clear_files,
+        engine_check, open_guide, get_session, add_files, add_folder, remove_file, move_file, set_role, mark_rest_as_sections, set_mode, clear_files,
         start_check, cancel_check, get_report, export_report, play, stop_playback, dev_add_paths,
         book_view, book_set_active, book_new, book_open, book_open_recent, book_close, book_apply, book_import, book_preview_edit,
         book_import_commit, book_import_cancel, book_attach_clip, book_play_clip, dev_book_open_path, dev_book_import_path, dev_book_attach_path,
@@ -657,7 +682,7 @@ pub fn run() {
     ]);
     #[cfg(not(debug_assertions))]
     let builder = builder.invoke_handler(tauri::generate_handler![
-        engine_check, get_session, add_files, add_folder, remove_file, move_file, set_role, mark_rest_as_sections, set_mode, clear_files,
+        engine_check, open_guide, get_session, add_files, add_folder, remove_file, move_file, set_role, mark_rest_as_sections, set_mode, clear_files,
         start_check, cancel_check, get_report, export_report, play, stop_playback,
         book_view, book_set_active, book_new, book_open, book_open_recent, book_close, book_apply, book_import, book_preview_edit,
         book_import_commit, book_import_cancel, book_attach_clip, book_play_clip,

@@ -76,8 +76,9 @@ const fileVersion = (path) => ps(`(Get-Item '${path.replace(/'/g, "''")}').Versi
 const linkTarget = (path) => ps(`(New-Object -ComObject WScript.Shell).CreateShortcut('${path.replace(/'/g, "''")}').TargetPath`);
 const installed = () => (existsSync(installDir) ? readdirSync(installDir).sort() : []);
 const EXPECTED = ["LAME-COPYING.txt", "LAME-SOURCE.txt", "LICENSE.txt", "NOTICE.txt", "libmp3lame.dll", "openstage-narrate.exe", "uninstall.exe"];
-// The two guides ship from 2026-12-05 on (app/src/guides.ts); an installer from before has only the files above.
-const GUIDES = ["Handing the book to ACX.html", "Keeping a book safe.html"];
+// Guides ship from 2026-12-05 on (app/src/guides.ts), the quick start and user guide after 0.0.3; an installer from
+// before has only the files above.
+const GUIDES = ["Handing the book to ACX.html", "Keeping a book safe.html", "Quick start.html", "User guide.html"];
 const asExpected = () => EXPECTED.every((f) => installed().includes(f)) && installed().every((f) => EXPECTED.includes(f) || GUIDES.includes(f));
 
 // ---- The program --------------------------------------------------------------------------------------------------

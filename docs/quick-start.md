@@ -93,12 +93,12 @@ with, **Approve** the chapter under **Signoff**.
 4. **Make the package**. It makes the MP3s (44.1 kHz, 192 kbps, mono) and checks each file it wrote.
 
 When it says **Ready to upload**, **Open the folder**. The files are numbered in listening order. Upload them to ACX
-exactly as they are; the guide **Handing the book to ACX**, beside the program, says how.
+exactly as they are; the guide **Handing the book to ACX**, installed with the program, says how.
 
 ## Keep it safe
 
 Close the book and copy its whole folder to another drive now and then. The takes are the part you cannot make again.
-**Keeping a book safe**, beside the program, says more.
+**Keeping a book safe**, installed with the program, says more.
 
 ## Already have finished files?
 

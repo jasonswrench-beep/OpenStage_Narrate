@@ -62,9 +62,10 @@ To check the signature: right-click the file, Properties, Digital Signatures.
 
 Open **OpenStage Narrate** from the Start menu or the desktop.
 
-Two guides are installed beside the program, as web pages in its folder
-(`%LOCALAPPDATA%\OpenStage Narrate`): **Keeping a book safe** and **Handing the book to ACX**. The window has no link
-to them yet; open them from that folder.
+Guides are installed with the program, as web pages in its folder (`%LOCALAPPDATA%\OpenStage Narrate`): **Keeping a
+book safe** and **Handing the book to ACX**, and in versions after 0.0.3 also this guide and the quick start. After
+0.0.3, the **Guides** button at the right of the navy bar lists them, on either tab, and opens each one in your web
+browser. In 0.0.3, open them from that folder.
 
 To update, run the newer setup: your books and settings stay where they are. To remove the program, use Settings,
 Apps, Installed apps. Your books are not removed.
@@ -477,7 +478,7 @@ Each package is a new numbered folder in `exports\delivery`, holding the MP3s (`
 the cover, the check report (as text and JSON) and a manifest listing every file and checksum. An unchanged chapter is
 copied exactly into a new package, and an earlier package is never changed. **Open the folder** shows it.
 
-For uploading to ACX, read **Handing the book to ACX**, beside the program: upload the MP3s exactly as they are, the
+For uploading to ACX, read **Handing the book to ACX**, installed with the program: upload the MP3s exactly as they are, the
 opening credits first, then the sections in order, the closing credits, the sample and the cover. Opening and saving
 an MP3 in another program encodes it again and undoes the check.
 
@@ -550,7 +551,7 @@ within about 0.1 dB of a limit as on the limit.
 **To move a book**, close it and move the folder. Everything inside is found by its place in the folder, so it opens
 as it was. Open it once from its new place so the recent list follows it.
 
-The **Keeping a book safe** guide, beside the program, says more.
+The **Keeping a book safe** guide, installed with the program, says more.
 
 ## When something goes wrong
 
@@ -591,7 +592,7 @@ Not built, and not in this version:
 - More than one narrator in a book.
 - Importing a PDF manuscript; spectral repair.
 - A Mac version of this release.
-- A link from the window to the two guides, and a Settings screen.
+- A Settings screen. (A link from the window to the guides, the **Guides** button, comes after 0.0.3.)
 
 Built and tested by the program's own tests with generated audio, but **not yet tried by a person**:
 

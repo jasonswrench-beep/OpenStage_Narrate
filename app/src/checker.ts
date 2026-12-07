@@ -343,7 +343,7 @@ function findingList(findings: Finding[], fileIndex: number | null, fileName: st
 }
 
 function aboutSection(): HTMLElement {
-  const details = el("details", { class: "about" }, el("summary", {}, "About this build"), el("p", {}, `OpenStage Narrate ${VERSION}, checker preview. Works offline; nothing is sent anywhere.`), el("p", { class: "muted", id: "engine-result" }, "Checking the audio engine..."));
+  const details = el("details", { class: "about" }, el("summary", {}, "About this build"), el("p", {}, `OpenStage Narrate ${VERSION}. Works offline; nothing is sent anywhere.`), el("p", { class: "muted", id: "engine-result" }, "Checking the audio engine..."));
   details.addEventListener("toggle", () => {
     if (details.open) void engineCheck(details.querySelector("#engine-result")!);
   }, { once: true });

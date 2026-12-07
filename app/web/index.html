@@ -18,6 +18,14 @@
     <span class="shell-spacer"></span>
     <button type="button" class="shell-button" id="add-files" data-tab="checker" aria-keyshortcuts="Control+O">Add files...</button>
     <button type="button" class="shell-button" id="add-folder" data-tab="checker" aria-keyshortcuts="Control+Shift+O">Add a folder...</button>
+    <div class="guides">
+      <button type="button" class="shell-button" id="guides-button" aria-expanded="false" aria-controls="guides-panel">Guides</button>
+      <div class="guides-panel" id="guides-panel" role="group" aria-labelledby="guides-heading" hidden>
+        <h2 id="guides-heading">Guides</h2>
+        <p class="muted">Each opens in your web browser. They are installed with the program and work offline.</p>
+        <ul id="guides-list"></ul>
+      </div>
+    </div>
   </header>
   <main id="main" tabindex="-1">
     <div id="book-view" role="tabpanel" aria-labelledby="tab-book"></div>

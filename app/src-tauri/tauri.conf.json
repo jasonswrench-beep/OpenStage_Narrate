@@ -39,6 +39,8 @@
       "../../NOTICE": "NOTICE.txt",
       "../../target/lame/LAME-COPYING.txt": "LAME-COPYING.txt",
       "../../target/lame/LAME-SOURCE.txt": "LAME-SOURCE.txt",
+      "../../target/guides/Quick start.html": "Quick start.html",
+      "../../target/guides/User guide.html": "User guide.html",
       "../../target/guides/Keeping a book safe.html": "Keeping a book safe.html",
       "../../target/guides/Handing the book to ACX.html": "Handing the book to ACX.html"
     },

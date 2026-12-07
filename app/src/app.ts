@@ -6,6 +6,8 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { startBook } from "./book.ts";
 import { startChecker } from "./checker.ts";
+import { button, el, say, warn } from "./dom.ts";
+import { GUIDES } from "./guides.ts";
 
 type Tab = "book" | "checker";
 
@@ -42,6 +44,43 @@ for (const [name, t] of Object.entries(tabs) as [Tab, (typeof tabs)[Tab]][]) {
     }
   });
 }
+
+// The Guides button, on every tab: a list that opens each guide installed with the program in the web browser.
+// Escape, or opening a guide, closes the list and puts the focus back on the button.
+const guidesButton = document.getElementById("guides-button") as HTMLButtonElement;
+const guidesPanel = document.getElementById("guides-panel")!;
+function showGuides(open: boolean, refocus = false): void {
+  guidesPanel.hidden = !open;
+  guidesButton.setAttribute("aria-expanded", String(open));
+  if (open) guidesPanel.querySelector<HTMLButtonElement>("button")?.focus();
+  else if (refocus) guidesButton.focus();
+}
+document.getElementById("guides-list")!.replaceChildren(
+  ...GUIDES.map((g, index) =>
+    el(
+      "li",
+      {},
+      button(g.title, () => {
+        showGuides(false, true);
+        if (!isTauri()) return say("The guides open from the OpenStage Narrate program.");
+        invoke("open_guide", { index }).then(
+          () => say(`Opened ${g.title} in your web browser.`),
+          (e) => warn(String(e)),
+        );
+      }, { class: "button button--link", "data-key": `guide-${index}` }),
+    ),
+  ),
+);
+guidesButton.addEventListener("click", () => showGuides(guidesPanel.hidden));
+guidesPanel.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    e.preventDefault();
+    showGuides(false, true);
+  }
+});
+document.addEventListener("click", (e) => {
+  if (!guidesPanel.hidden && !(e.target as Element).closest(".guides")) showGuides(false);
+});
 
 choose(localStorage.getItem("narrate-tab") === "checker" ? "checker" : "book");
 // The booth can send a take to the checker (its checkpoint excerpt, checklist 4.09).

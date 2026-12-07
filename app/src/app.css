@@ -88,6 +88,27 @@ html {
 .shell-button:hover:not(:disabled) { background: var(--os-shell-hover); }
 .shell-button:disabled { color: var(--os-on-shell-muted); cursor: default; }
 .shell-button:focus-visible { outline-color: var(--os-focus-halo); box-shadow: 0 0 0 4px var(--os-focus); }
+.shell-button[aria-expanded="true"] { background: var(--os-shell-hover); }
+/* The Guides list: under its button, on the page's own colours (text #192a43 on #ffffff, 14.6:1). */
+.guides { position: relative; }
+.guides-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + var(--os-space-1));
+  z-index: 10;
+  width: min(24rem, calc(100vw - 2 * var(--os-space-3)));
+  padding: var(--os-space-3);
+  border: 1px solid var(--os-control-edge);
+  border-radius: var(--os-radius);
+  background: var(--os-surface);
+  color: var(--os-text);
+  box-shadow: var(--os-shadow-pop);
+}
+.guides-panel h2 { margin: 0 0 var(--os-space-1); font-size: var(--os-heading-size); }
+.guides-panel p { margin: 0 0 var(--os-space-2); }
+.guides-panel ul { list-style: none; margin: 0; padding: 0; }
+.guides-panel li { margin: 0 0 var(--os-space-1); }
+.guides-panel .button { white-space: normal; text-align: left; height: auto; min-height: var(--os-control-height); }
 
 .visually-hidden {
   position: absolute !important;
