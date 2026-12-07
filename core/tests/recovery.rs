@@ -471,17 +471,9 @@ impl Filler {
     }
 }
 
-/// The bytes free on the drive that holds `folder`, as Windows reports them to this user.
+/// The bytes free on the drive that holds `folder`, as the system reports them to this user.
 fn free_bytes(folder: &Path) -> u64 {
-    use std::os::windows::ffi::OsStrExt;
-    #[link(name = "kernel32")]
-    extern "system" {
-        fn GetDiskFreeSpaceExW(dir: *const u16, available: *mut u64, total: *mut u64, free: *mut u64) -> i32;
-    }
-    let wide: Vec<u16> = folder.as_os_str().encode_wide().chain([0]).collect();
-    let (mut available, mut total, mut free) = (0u64, 0u64, 0u64);
-    assert!(unsafe { GetDiskFreeSpaceExW(wide.as_ptr(), &mut available, &mut total, &mut free) } != 0);
-    available
+    narrate_core::space::free_bytes(folder).unwrap()
 }
 
 fn size_of(path: &Path) -> u64 {

@@ -10,6 +10,8 @@ mod playback;
 mod deliver;
 mod proof;
 mod session;
+#[cfg(target_os = "macos")]
+mod macos;
 
 use narrate_core::check::Role;
 use narrate_core::{fixtures, measure, wav};

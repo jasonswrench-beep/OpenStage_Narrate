@@ -2149,6 +2149,7 @@ dependencies = [
 name = "narrate-core"
 version = "0.0.1"
 dependencies = [
+ "libc",
  "libloading 0.8.9",
  "nanomp3",
  "quick-xml",
@@ -2539,6 +2540,8 @@ version = "0.0.3"
 dependencies = [
  "cpal",
  "narrate-core",
+ "objc2",
+ "objc2-foundation",
  "rtrb",
  "serde",
  "serde_json",

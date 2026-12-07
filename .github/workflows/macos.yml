@@ -1,0 +1,163 @@
+# Phase 11 (docs/macos-port.md): build and test on macOS from a clean checkout, and, for a release tag only, sign and
+# notarize the Mac program. Nothing here publishes: the signed disk image is kept as this run's artifact.
+name: macOS build and test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+# The workflow only reads the repository. Actions are pinned to the commit their tag named on 2026-12-06.
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - name: The MP3 encoder dylib (the delivery tests load it; decision D3)
+        run: |
+          # Building the prototype unpacks the LAME 3.100 source (mp3lame-sys) that tools/build-lame-dylib.sh compiles.
+          cargo build --release -p narrate-prototype
+          bash tools/build-lame-dylib.sh
+          test -f target/lame/libmp3lame.dylib
+          lipo -archs target/lame/libmp3lame.dylib
+      - name: Engine and prototypes
+        run: |
+          mkdir -p test-results
+          set -o pipefail
+          cargo test --release --workspace 2>&1 | tee test-results/engine.txt
+      - name: Window (TypeScript)
+        working-directory: app
+        run: |
+          set -o pipefail
+          npm ci
+          node build.mjs
+          npm test 2>&1 | tee ../test-results/window.txt
+          npx tsc --noEmit
+      - name: Window (Rust) and an unsigned program for both kinds of Mac
+        working-directory: app
+        run: |
+          set -o pipefail
+          (cd src-tauri && cargo test --release 2>&1 | tee ../../test-results/window-rust.txt)
+          npx tauri build --target universal-apple-darwin --bundles app --no-sign
+          app="src-tauri/target/universal-apple-darwin/release/bundle/macos/OpenStage Narrate.app"
+          lipo -archs "$app/Contents/MacOS/openstage-narrate"
+          ls -l "$app/Contents/Resources" | tee ../test-results/bundle.txt
+          test -f "$app/Contents/Resources/libmp3lame.dylib"
+          /usr/libexec/PlistBuddy -c 'Print :NSMicrophoneUsageDescription' "$app/Contents/Info.plist"
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: macos-test-results
+          path: test-results/
+
+  # A release: only for a version tag pushed to this repository (never a pull request, so never someone else's code
+  # with the signing secrets), and only after the tests pass on the same commit.
+  sign:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - name: The commit is the tagged one, and its version is the tag's
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          described="$(git describe --exact-match --tags HEAD)"
+          [ "$described" = "$TAG" ] || { echo "HEAD is $described, not $TAG: not signed"; exit 1; }
+          version="$(node -p "require('./app/src-tauri/tauri.conf.json').version")"
+          [ "v$version" = "$TAG" ] || { echo "The program says $version, the tag $TAG: not signed"; exit 1; }
+          [ -z "$(git status --porcelain)" ] || { git status --porcelain; echo "The checkout is not clean: not signed"; exit 1; }
+      - name: The Developer ID certificate, in a keychain of this run's own
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: |
+          keychain_password="$(openssl rand -base64 32)"
+          keychain="$RUNNER_TEMP/narrate-signing.keychain-db"
+          p12="$RUNNER_TEMP/certificate.p12"
+          printf '%s' "$APPLE_CERTIFICATE" | base64 --decode > "$p12"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$p12" -k "$keychain" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
+          rm -f "$p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          identity="$(security find-identity -v -p codesigning "$keychain" | grep -o '"Developer ID Application: [^"]*"' | head -1 | tr -d '"')"
+          [ -n "$identity" ] || { echo "No Developer ID Application identity in APPLE_CERTIFICATE"; exit 1; }
+          # The team is the last part of the identity's name: "Developer ID Application: Name (TEAMID)".
+          team="$(printf '%s' "$identity" | sed -E 's/.*\(([A-Z0-9]{10})\)$/\1/')"
+          [ ${#team} -eq 10 ] || { echo "No team ID in the identity's name"; exit 1; }
+          echo "Signing as: $identity"
+          echo "SIGNING_IDENTITY=$identity" >> "$GITHUB_ENV"
+          echo "SIGNING_TEAM=$team" >> "$GITHUB_ENV"
+          echo "SIGNING_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+      - name: The MP3 encoder, built and signed for the hardened runtime
+        run: |
+          cargo build --release -p narrate-prototype
+          bash tools/build-lame-dylib.sh
+          codesign --force --timestamp --options runtime --sign "$SIGNING_IDENTITY" target/lame/libmp3lame.dylib
+          codesign --verify --strict --verbose=2 target/lame/libmp3lame.dylib
+      - name: The program, signed and notarized for both kinds of Mac
+        working-directory: app
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ env.SIGNING_IDENTITY }}
+          APPLE_TEAM_ID: ${{ env.SIGNING_TEAM }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+        run: |
+          npm ci
+          npx tauri build --target universal-apple-darwin --bundles app,dmg
+      - name: The disk image, signed, notarized and stapled; every signature checked
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          bundle="app/src-tauri/target/universal-apple-darwin/release/bundle"
+          app="$bundle/macos/OpenStage Narrate.app"
+          dmg="$(ls "$bundle"/dmg/*.dmg | head -1)"
+          # Nothing the build made may change the checkout (CLAUDE.md, releases): checked again before signing.
+          [ -z "$(git status --porcelain)" ] || { git status --porcelain; echo "The build changed the checkout: not signed"; exit 1; }
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign --verify --strict --verbose=2 "$app/Contents/Resources/libmp3lame.dylib"
+          codesign -d --entitlements - --xml "$app" | grep -q 'com.apple.security.device.audio-input'
+          xcrun stapler validate "$app"
+          spctl --assess --type execute --verbose=2 "$app"
+          codesign --force --timestamp --sign "$SIGNING_IDENTITY" "$dmg"
+          xcrun notarytool submit "$dmg" --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$SIGNING_TEAM" --wait
+          xcrun stapler staple "$dmg"
+          xcrun stapler validate "$dmg"
+          spctl --assess --type open --context context:primary-signature --verbose=2 "$dmg"
+          mkdir -p release
+          cp "$dmg" "release/OpenStage-Narrate-${TAG#v}-macOS.dmg"
+          shasum -a 256 release/*.dmg | tee release/SHA256.txt
+      - name: Keep the signed disk image (not published)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: macos-release-${{ github.ref_name }}
+          path: release/
+          retention-days: 30
+      - name: Remove the keychain
+        if: always()
+        run: |
+          [ -z "${SIGNING_KEYCHAIN:-}" ] || security delete-keychain "$SIGNING_KEYCHAIN" || true

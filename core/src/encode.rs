@@ -43,8 +43,14 @@ const MODE_MONO: c_int = 3;
 const VBR_OFF: c_int = 0;
 
 impl Lame {
-    /// The DLL's usual name.
+    /// The library's usual name on this system: a DLL on Windows, a dylib on macOS (built by
+    /// tools/build-lame-dll.ps1 and tools/build-lame-dylib.sh), a shared object elsewhere.
+    #[cfg(windows)]
     pub const FILE: &'static str = "libmp3lame.dll";
+    #[cfg(target_os = "macos")]
+    pub const FILE: &'static str = "libmp3lame.dylib";
+    #[cfg(not(any(windows, target_os = "macos")))]
+    pub const FILE: &'static str = "libmp3lame.so";
 
     /// Loads LAME from a DLL. The error says, in words, what is missing.
     pub fn load(path: &Path) -> Result<Self, String> {

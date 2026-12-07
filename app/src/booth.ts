@@ -13,6 +13,7 @@ import { listen } from "@tauri-apps/api/event";
 import type { BookView, BoothSettings, BoothView, Checkpoint, Devices, Manifest, ProjectView, Review, RoomToneSetup, Section, Take, TakeInfo, TakeKind } from "./booktypes.ts";
 import { ACTION_WORDS, ACTIONS, actionFor, assign, audioFor, clock, db, formatWords, frameClock, headroomWords, isTyping, keyLabel, levelWords, markWords, meterFraction, newTrail, passageAt, readKeys, roomToneTakes, stateWords, takesOf, takeWords, trailAdd, trailColumns, trailWords, TRAIL_RATE, TRAIL_SECONDS, type Action, type Keys } from "./boothview.ts";
 import { button, el, say, type Child } from "./dom.ts";
+import { KEYS as PLATFORM } from "./keys.ts";
 import { editorStop, editorWantsStop } from "./editor.ts";
 import { paceControls, pacingHold, pacingStop, pacingToggle } from "./pacing.ts";
 
@@ -376,11 +377,11 @@ function setup(p: ProjectView): HTMLElement {
   const s: BoothSettings = bv?.settings ?? devices?.settings ?? { input: null, channel: 0, bits: 24, output: null };
   const inputs = devices?.inputs ?? [];
   const chosen = inputs.find((d) => d.name === s.input) ?? inputs.find((d) => d.isDefault);
-  const input = el("select", { id: "booth-input", disabled: recording() }, el("option", { value: "", selected: !s.input }, `The Windows default${inputs.find((d) => d.isDefault) ? ` (${inputs.find((d) => d.isDefault)!.name})` : ""}`), ...inputs.map((d) => el("option", { value: d.name, selected: d.name === s.input }, d.problem ? `${d.name} (cannot be used: ${d.problem})` : `${d.name}: ${d.rate.toLocaleString("en-US")} Hz, ${d.channels} channel(s)`)));
+  const input = el("select", { id: "booth-input", disabled: recording() }, el("option", { value: "", selected: !s.input }, `The ${PLATFORM.system} default${inputs.find((d) => d.isDefault) ? ` (${inputs.find((d) => d.isDefault)!.name})` : ""}`), ...inputs.map((d) => el("option", { value: d.name, selected: d.name === s.input }, d.problem ? `${d.name} (cannot be used: ${d.problem})` : `${d.name}: ${d.rate.toLocaleString("en-US")} Hz, ${d.channels} channel(s)`)));
   const channel = el("select", { id: "booth-channel", disabled: recording() }, ...Array.from({ length: Math.max(1, chosen?.channels ?? 1) }, (_, i) => el("option", { value: String(i), selected: i === s.channel }, `Channel ${i + 1}${i === 0 ? " (left, or the only one)" : i === 1 ? " (right)" : ""}`)));
   const bits = el("select", { id: "booth-bits", disabled: recording() }, el("option", { value: "24", selected: s.bits === 24 }, "24-bit (recommended)"), el("option", { value: "16", selected: s.bits === 16 }, "16-bit"));
   const outputs = devices?.outputs ?? [];
-  const output = el("select", { id: "booth-output" }, el("option", { value: "", selected: !s.output }, "The Windows default"), ...outputs.map((d) => el("option", { value: d.name, selected: d.name === s.output }, d.name)));
+  const output = el("select", { id: "booth-output" }, el("option", { value: "", selected: !s.output }, `The ${PLATFORM.system} default`), ...outputs.map((d) => el("option", { value: d.name, selected: d.name === s.output }, d.name)));
   input.addEventListener("change", () => {
     const d = inputs.find((x) => x.name === input.value) ?? inputs.find((x) => x.isDefault);
     channel.replaceChildren(...Array.from({ length: Math.max(1, d?.channels ?? 1) }, (_, i) => el("option", { value: String(i) }, `Channel ${i + 1}`)));

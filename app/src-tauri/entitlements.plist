@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- macOS only: what the signed program may do under the hardened runtime (tauri.macos.conf.json). Only the microphone.
+     No network, no library validation exception: the MP3 encoder is our own build, signed with the program. Whether a
+     narrator may put another build of LAME in its place on a Mac is decision D3 for macOS (docs/macos-port.md). -->
+<plist version="1.0">
+<dict>
+  <key>com.apple.security.device.audio-input</key>
+  <true/>
+</dict>
+</plist>

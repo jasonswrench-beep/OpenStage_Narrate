@@ -259,6 +259,9 @@ impl Booth {
         if self.live.is_some() {
             return Ok(());
         }
+        // On a Mac a refused microphone still opens and gives silence: say so before anything is opened.
+        #[cfg(target_os = "macos")]
+        crate::macos::microphone_allowed()?;
         let host = cpal::default_host();
         let device = find(&host, self.settings.input.as_deref(), true)?;
         let name = device.name().unwrap_or_default();

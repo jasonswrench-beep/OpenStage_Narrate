@@ -12,7 +12,8 @@ import { listen } from "@tauri-apps/api/event";
 import type { BookView, Edit, EditView, MarkLink, Op, ProjectView, PunchDone, Section, Tried } from "./booktypes.ts";
 import { frameClock } from "./boothview.ts";
 import { button, el, say, type Child } from "./dom.ts";
-import { bleedWords, follow, issueWords, joinNear, lengthChangeWords, linkSummary, moveFor, nearestPause, opening, placeWords, rippleWords, seconds, segmentAt, snapSelection, WAVE_KEYS, zoom, type Place, type Window } from "./editview.ts";
+import { commandHeld, KEYS } from "./keys.ts";
+import { bleedWords, follow, issueWords, joinNear, lengthChangeWords, linkSummary, moveFor, nearestPause, opening, placeWords, rippleWords, seconds, segmentAt, snapSelection, waveKeys, zoom, type Place, type Window } from "./editview.ts";
 
 export interface EditorHooks {
   setView(v: BookView): void;
@@ -303,7 +304,7 @@ function paint(canvas: HTMLCanvasElement, data: [number, number][]): void {
 function onWaveKey(e: KeyboardEvent): void {
   if (!ev) return;
   if ((e.ctrlKey || e.metaKey) && (e.key === "z" || e.key === "y")) return; // the panel handles undo and redo
-  const moved = moveFor(e.key, e.ctrlKey, e.shiftKey, place, ev, win);
+  const moved = moveFor(e.key, commandHeld(e), e.shiftKey, place, ev, win);
   if (moved) {
     e.preventDefault();
     e.stopPropagation();
@@ -634,12 +635,12 @@ export function editorPanel(p: ProjectView, s: Section): HTMLElement | null {
     el(
       "div",
       { class: "actions" },
-      button(v.undo ? `Undo: ${v.undo}` : "Nothing to undo", () => void undo(), { class: "button button--small", disabled: !v.undo || punching, "aria-keyshortcuts": "Control+Z", "data-key": "undo" }),
-      button(v.redo ? `Redo: ${v.redo}` : "Nothing to redo", () => void redo(), { class: "button button--small", disabled: !v.redo || punching, "aria-keyshortcuts": "Control+Y", "data-key": "redo" }),
+      button(v.undo ? `Undo: ${v.undo}` : "Nothing to undo", () => void undo(), { class: "button button--small", disabled: !v.undo || punching, "aria-keyshortcuts": `${KEYS.aria}+Z`, "data-key": "undo" }),
+      button(v.redo ? `Redo: ${v.redo}` : "Nothing to redo", () => void redo(), { class: "button button--small", disabled: !v.redo || punching, "aria-keyshortcuts": KEYS.redoAria, "data-key": "redo" }),
     ),
     wave,
     el("p", { id: "wave-place", class: "wave-place" }, placeWords(place, v, texts())),
-    el("p", { id: "wave-help", class: "muted small" }, `In the waveform: ${WAVE_KEYS.map(([k, w]) => `${k}, ${w}`).join("; ")}.`),
+    el("p", { id: "wave-help", class: "muted small" }, `In the waveform: ${waveKeys(KEYS).map(([k, w]) => `${k}, ${w}`).join("; ")}.`),
     el(
       "div",
       { class: "actions" },

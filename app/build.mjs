@@ -5,10 +5,16 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { GUIDES, page } from "./src/guides.ts";
 
-// The MP3 encoder ships beside the program (decision D3; tauri.conf.json's resources). Build it once if it is missing.
-if (process.platform === "win32" && !existsSync("../target/lame/LAME-SOURCE.txt")) {
+// The MP3 encoder ships with the program (decision D3; the resources in tauri.windows.conf.json and
+// tauri.macos.conf.json).
+// Build it once if it is missing.
+if (process.platform === "win32" && !existsSync("../target/lame/libmp3lame.dll")) {
   console.log("Building the MP3 encoder (tools/build-lame-dll.ps1)...");
   execFileSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "../tools/build-lame-dll.ps1"], { stdio: "inherit" });
+}
+if (process.platform === "darwin" && !existsSync("../target/lame/libmp3lame.dylib")) {
+  console.log("Building the MP3 encoder (tools/build-lame-dylib.sh)...");
+  execFileSync("bash", ["../tools/build-lame-dylib.sh"], { stdio: "inherit" });
 }
 
 // The version the window shows.

@@ -58,8 +58,11 @@ fn now() -> String {
 
 fn take_lock(root: &Path) -> Result<File, String> {
     let path = root.join(LOCK);
+    const ALREADY_OPEN: &str = "this project is already open in another window or program";
     let mut o = OpenOptions::new();
-    o.read(true).write(true).create(true).truncate(true);
+    // Not truncated on opening: on macOS and Linux the file is opened before it is locked, and another program's
+    // line in it is only replaced once the lock is ours.
+    o.read(true).write(true).create(true).truncate(false);
     #[cfg(windows)]
     {
         use std::os::windows::fs::OpenOptionsExt;
@@ -67,11 +70,29 @@ fn take_lock(root: &Path) -> Result<File, String> {
     }
     let mut f = o.open(&path).map_err(|e| {
         if e.raw_os_error() == Some(32) {
-            "this project is already open in another window or program".to_string()
+            ALREADY_OPEN.to_string()
         } else {
             io("could not lock the project", e)
         }
     })?;
+    // macOS and Linux have no share mode: an advisory lock on the open file, let go when the file is closed or the
+    // program ends, however it ends. Every copy of this program asks for it, so two never change one book at once.
+    #[cfg(unix)]
+    {
+        use std::os::unix::io::AsRawFd;
+        // SAFETY: flock on a descriptor this function owns and keeps open for as long as the lock is wanted.
+        if unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+            let e = std::io::Error::last_os_error();
+            match e.raw_os_error() {
+                Some(libc::EWOULDBLOCK) => return Err(ALREADY_OPEN.to_string()),
+                // A drive that cannot lock (some network shares): the book still opens, as on Windows over such a
+                // share, and only this program's other windows are kept out by its own state.
+                Some(n) if n == libc::ENOTSUP || n == libc::EOPNOTSUPP || n == libc::ENOLCK => {}
+                _ => return Err(io("could not lock the project", e)),
+            }
+        }
+    }
+    let _ = f.set_len(0);
     let _ = writeln!(f, "{} {}", std::process::id(), now());
     Ok(f)
 }
@@ -401,17 +422,12 @@ mod tests {
             // A crash: the program stops without saving (the lock is released by the OS; here, by forgetting the file).
             std::mem::forget(p);
         }
-        // Windows keeps the forgotten lock handle open in this process, so simulate its release.
-        #[cfg(windows)]
-        {
-            // The handle cannot be closed from here; copy the project as a crashed program would have left it.
-            let copy = dir("crash-copy");
-            copy_dir(&d, &copy);
-            let _ = fs::remove_file(copy.join(LOCK));
-            check_crash(&copy);
-        }
-        #[cfg(not(windows))]
-        check_crash(&d);
+        // The forgotten lock stays held in this process (Windows' share mode, flock elsewhere), so simulate its
+        // release: the handle cannot be closed from here; copy the project as a crashed program would have left it.
+        let copy = dir("crash-copy");
+        copy_dir(&d, &copy);
+        let _ = fs::remove_file(copy.join(LOCK));
+        check_crash(&copy);
     }
 
     fn check_crash(d: &Path) {

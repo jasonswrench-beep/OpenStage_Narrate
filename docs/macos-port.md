@@ -101,6 +101,31 @@ the encoder's packaging and signing, and the automated window tests are the larg
 5. A way to drive the Mac window for the automated tests; then real hardware for 11.01, including monitoring (11).
 6. The installer and update tests in their Mac form, and the guides' Mac wording (section 2).
 
+## Status (2026-12-06): the first Mac work, implemented, not verified
+
+The owner started phase 11 on 2026-12-06, ahead of phases 09 and 10, after adding the Apple signing secrets to the
+GitHub repository. **Nothing below has run on a Mac**: the engine was compiled for `aarch64-apple-darwin` on Windows
+(library and every test, no errors), and the Windows tests passed after the change. The window and the encoder
+script need a Mac even to compile; GitHub's macOS run (`.github/workflows/macos.yml`) is the first place they will.
+
+| Item | Done | Verified |
+|---|---|---|
+| 1, content policy | `tauri://localhost/...` beside `http://tauri.localhost/...` for the script, style sheet and logo | Windows: built; the window not yet looked at (the sandbox did not let it start) |
+| 2, encoder's name and place | `Lame::FILE` is `libmp3lame.dylib` on macOS; `lame_path` looks in `Contents/Resources` | No |
+| 3, release build | `tauri.windows.conf.json` and `tauri.macos.conf.json` each name their encoder; `build.mjs` builds the dylib on a Mac | Windows: the build still copies `libmp3lame.dll` |
+| 4, the book's lock | `flock` (exclusive, non-blocking) on macOS and Linux; a drive that cannot lock still opens the book; the crash test copies the project on every system | Windows tests pass; the "already open" test has not run on a Mac |
+| 5, free space | `statvfs` (`f_bavail` × `f_frsize`); its test runs on every system | Compiles for a Mac |
+| 6, test helper | uses `space::free_bytes` | Compiles for a Mac |
+| 7, "Open the folder" | `open` on a Mac (an application bundle is refused, as `open` would launch it), `xdg-open` elsewhere | No |
+| 8, microphone | `Info.plist` (`NSMicrophoneUsageDescription`), `entitlements.plist` (`audio-input` only), and `macos.rs`: AVFoundation is asked before the booth opens the input; denied or restricted is said in words | No. Not caught: a refusal the first time macOS asks, while the input is already open; *to verify* |
+| 10, keys and words | `keys.ts`: Cmd on a Mac (Cmd+O, Cmd+Shift+O, Cmd+Z, Cmd+Shift+Z, Cmd with arrows and Home, End), help lines and `aria-keyshortcuts` to match; "The macOS default" | Node tests (`keys.test.ts`) |
+| Encoder for a Mac | `tools/build-lame-dylib.sh`: LAME's configure, arm64 and x86_64, `lipo`, exports checked, `LAME-SOURCE.txt` without D3's "you may replace this file" until D3 is decided for macOS | No |
+| Packaging | `app` and `dmg`, universal, macOS 11 or later, hardened runtime, `icon.icns` | No |
+| Signing | `macos.yml`'s `sign` job, for a pushed `v*` tag only: refuses unless HEAD is exactly the tag, the program's version is the tag's and the checkout is clean (before and after the build); a keychain of the run's own; the encoder signed, the program signed and notarized by Tauri, the disk image signed, notarized and stapled; every signature and Gatekeeper checked; the disk image kept as the run's artifact for 30 days, **not published**. The team ID is read from the certificate's name, so no `APPLE_TEAM_ID` secret is needed | No |
+
+Still open: item 9 and 11 on a Mac; D3 for macOS; saving speed; driving the Mac window; the installer and update
+tests in their Mac form; the guides' Mac wording; real hardware (11.01).
+
 ## 4. What phase 11 needs from the owner (added 2026-12-06)
 
 - **A Mac**, Apple silicon by preference (an Intel one, or Rosetta, for the Intel half of the encoder), with Xcode's

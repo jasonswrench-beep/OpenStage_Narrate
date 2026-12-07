@@ -1,5 +1,5 @@
 // The checker (checklist phase 02), under the window's "Check files" tab: add files or a folder (button, Ctrl+O,
-// Ctrl+Shift+O or drop), choose how to check them, check, then read and listen to the findings and save the report.
+// Ctrl+Shift+O, Cmd on a Mac, or drop), choose how to check them, check, then read and listen to the findings and save the report.
 //
 // Accessibility: one h1; sections under h2; each file under h3. States always in words (colour only repeats them).
 // The status line says each result once. Focus goes to the results heading when a check ends, and stays on the
@@ -8,6 +8,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { selfTestWords, type EngineCheck } from "./engine.ts";
+import { commandHeld, KEYS } from "./keys.ts";
 import type { FileReport, Finding, Mode, Progress, Report, Role, SessionView } from "./types.ts";
 import { countsLine, facts, fileHeadline, listenRange, regionLabel, ROLE_WORDS, sortFindings, STATUS_WORDS, VERDICT_WORDS, worst } from "./view.ts";
 
@@ -412,10 +413,13 @@ function showing(): boolean {
 
 /** Starts the checker. Called once by app.ts. */
 export async function startChecker(): Promise<void> {
+  // The page names Ctrl (index.html); a Mac uses Command.
+  addFilesButton.setAttribute("aria-keyshortcuts", `${KEYS.aria}+O`);
+  addFolderButton.setAttribute("aria-keyshortcuts", `${KEYS.aria}+Shift+O`);
   addFilesButton.addEventListener("click", () => void addFiles());
   addFolderButton.addEventListener("click", () => void addFolder());
   document.addEventListener("keydown", (e) => {
-    if (showing() && e.ctrlKey && e.key.toLowerCase() === "o" && !session.running) {
+    if (showing() && commandHeld(e) && e.key.toLowerCase() === "o" && !session.running) {
       e.preventDefault();
       void (e.shiftKey ? addFolder() : addFiles());
     }

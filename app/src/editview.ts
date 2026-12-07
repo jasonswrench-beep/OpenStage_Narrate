@@ -3,6 +3,7 @@
 
 import type { Bleed, EditView, MarkLink, PassageLink, SegmentView } from "./booktypes.ts";
 import { frameClock } from "./boothview.ts";
+import type { Keys } from "./keys.ts";
 
 /** The part of the chapter the waveform shows, in frames. */
 export interface Window {
@@ -190,11 +191,11 @@ export function snapSelection(sel: [number, number], pauses: [number, number][])
   return a < b ? [a, b] : sel;
 }
 
-/** The editor's keys inside the waveform, for the help line and `aria-keyshortcuts`. */
-export const WAVE_KEYS: [string, string][] = [
-  ["Left, Right", "move a tenth of a second (with Ctrl, a second)"],
+/** The editor's keys inside the waveform, for the help line and `aria-keyshortcuts`, in the platform's words. */
+export const waveKeys = (k: Keys): [string, string][] => [
+  ["Left, Right", `move a tenth of a second (with ${k.mod}, a second)`],
   ["Page Up, Page Down", "move ten seconds"],
-  ["Home, End", "the start or end of the view (with Ctrl, of the chapter)"],
+  ["Home, End", `the start or end of the view (with ${k.mod}, of the chapter)`],
   ["[ and ]", "the previous or next join"],
   ["Shift with any of these", "select"],
   ["Space", "listen from the cursor, or to the selection; again to stop"],
@@ -203,5 +204,5 @@ export const WAVE_KEYS: [string, string][] = [
   ["S", "split here"],
   ["+ and −", "zoom in and out"],
   ["Escape", "clear the selection"],
-  ["Ctrl+Z, Ctrl+Y", "undo and redo"],
+  [`${k.mod}+Z, ${k.redo}`, "undo and redo"],
 ];

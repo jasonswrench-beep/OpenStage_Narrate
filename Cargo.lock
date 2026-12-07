@@ -528,6 +528,7 @@ dependencies = [
 name = "narrate-core"
 version = "0.0.1"
 dependencies = [
+ "libc",
  "libloading",
  "nanomp3",
  "quick-xml",

@@ -25,6 +25,11 @@ cpal = "0.15"
 # The ring between the microphone and the headphones when monitoring (the recorder has its own, in the engine).
 rtrb = "0.3"
 
+[target.'cfg(target_os = "macos")'.dependencies]
+# Asking AVFoundation whether the microphone is allowed before the booth opens it (src/macos.rs). MIT.
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString"] }
+
 [profile.release]
 codegen-units = 1
 lto = true

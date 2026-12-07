@@ -30,9 +30,25 @@ pub fn free_bytes(folder: &Path) -> Result<u64, String> {
     Ok(available)
 }
 
-#[cfg(not(windows))]
+/// The bytes free on the drive that holds `folder` for this user: blocks available to someone who is not the
+/// administrator (`f_bavail`), times the block size.
+#[cfg(unix)]
 pub fn free_bytes(folder: &Path) -> Result<u64, String> {
-    Err(format!("free space is read on Windows only ({})", folder.display()))
+    use std::os::unix::ffi::OsStrExt;
+    let c = std::ffi::CString::new(folder.as_os_str().as_bytes()).map_err(|_| format!("{} has a nul in its name", folder.display()))?;
+    // SAFETY: a zeroed statvfs is a valid value of the struct, and statvfs is given a nul-terminated path and a
+    // pointer to it.
+    let mut s: libc::statvfs = unsafe { std::mem::zeroed() };
+    if unsafe { libc::statvfs(c.as_ptr(), &mut s) } != 0 {
+        return Err(format!("could not read the free space of {}: {}", folder.display(), std::io::Error::last_os_error()));
+    }
+    #[allow(clippy::unnecessary_cast)] // the field types differ between macOS and Linux
+    Ok(s.f_bavail as u64 * s.f_frsize as u64)
+}
+
+#[cfg(not(any(windows, unix)))]
+pub fn free_bytes(folder: &Path) -> Result<u64, String> {
+    Err(format!("free space cannot be read on this system ({})", folder.display()))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -172,11 +188,13 @@ mod tests {
         assert_eq!(size_words(3 * 1024 * MB / 2), "1.5 GB");
     }
 
-    #[cfg(windows)]
     #[test]
     fn free_space_is_read() {
         let free = free_bytes(&std::env::temp_dir()).unwrap();
         assert!(free > 0);
+        #[cfg(windows)]
         assert!(free_bytes(Path::new("Q:\\no such drive\\at all")).is_err() || Path::new("Q:\\").exists());
+        #[cfg(unix)]
+        assert!(free_bytes(Path::new("/no such folder/at all")).is_err());
     }
 }

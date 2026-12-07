@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- macOS only: merged into the bundle's Info.plist by Tauri. macOS shows this when it first asks the narrator to
+     allow the microphone (docs/macos-port.md, item 8). -->
+<plist version="1.0">
+<dict>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>OpenStage Narrate records your narration from the microphone you choose in the booth. Nothing leaves this Mac.</string>
+</dict>
+</plist>

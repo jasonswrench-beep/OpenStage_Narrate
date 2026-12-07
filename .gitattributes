@@ -4,3 +4,5 @@
 tools/hooks/* text eol=lf
 # Fixtures the tests read byte for byte: LF on every computer, whatever core.autocrlf says.
 fixtures/benchmark/*.md text eol=lf
+# Shell scripts run on a Mac (tools/build-lame-dylib.sh, tools/macos/*): LF only.
+*.sh text eol=lf

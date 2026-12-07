@@ -41,10 +41,14 @@ fn project(b: &crate::book::Book) -> Result<&Project, String> {
     b.project.as_ref().ok_or_else(|| "Open a project first.".to_string())
 }
 
-/// Where the MP3 encoder is looked for: beside the program, and in development builds also where
-/// tools/build-lame-dll.ps1 puts it.
+/// Where the MP3 encoder is looked for: with the program's resources (beside the program on Windows; in the
+/// bundle's `Contents/Resources` on a Mac, the program being in `Contents/MacOS`), and in development builds also
+/// where tools/build-lame-dll.ps1 or tools/build-lame-dylib.sh puts it.
 fn lame_path() -> PathBuf {
-    let beside = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join(Lame::FILE)));
+    let exe_dir = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.to_path_buf()));
+    #[cfg(target_os = "macos")]
+    let exe_dir = exe_dir.map(|d| d.join("../Resources"));
+    let beside = exe_dir.map(|d| d.join(Lame::FILE));
     #[cfg(debug_assertions)]
     {
         if !beside.as_ref().is_some_and(|p| p.exists()) {
@@ -171,7 +175,8 @@ fn view(p: &Project, running: bool) -> Result<DeliverView, String> {
     })
 }
 
-/// Opens the latest delivery's folder (or, with `staging`, the package kept back after a failed check) in Explorer.
+/// Opens the latest delivery's folder (or, with `staging`, the package kept back after a failed check) in Explorer,
+/// or in the Finder on a Mac.
 #[tauri::command]
 pub fn deliver_open_folder(staging: bool, book: State<BookState>) -> Result<(), String> {
     let b = book.lock().unwrap();
@@ -179,7 +184,19 @@ pub fn deliver_open_folder(staging: bool, book: State<BookState>) -> Result<(), 
     let folder = if staging { Some(delivery::folder_in(p.root(), delivery::STAGING)).filter(|f| f.exists()) } else { delivery::latest(p.root()) };
     // Only ever a folder: Explorer runs a program it is handed, so a file in the package's place is refused.
     let folder = folder.filter(|f| f.is_dir()).ok_or("There is no such folder yet.")?;
+    #[cfg(windows)]
     std::process::Command::new("explorer").arg(&folder).spawn().map_err(|e| format!("Explorer could not be opened: {e}"))?;
+    #[cfg(target_os = "macos")]
+    {
+        // `open` launches an application bundle (a folder ending .app) instead of showing it: refuse one, as a file
+        // is refused above.
+        if folder.join("Contents/Info.plist").exists() || folder.extension().is_some_and(|e| e.eq_ignore_ascii_case("app")) {
+            return Err("There is no such folder yet.".into());
+        }
+        std::process::Command::new("open").arg(&folder).spawn().map_err(|e| format!("The Finder could not be opened: {e}"))?;
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    std::process::Command::new("xdg-open").arg(&folder).spawn().map_err(|e| format!("The folder could not be opened: {e}"))?;
     Ok(())
 }
 

@@ -75,10 +75,14 @@ From `TESTING-TODO.md`, grouped by what each unblocks.
    (section 5).
 2. **Phase 10, other retailers:** each verified against its own intake before it is offered. ACX stays the only tested
    destination until then.
-3. **Phase 11, macOS:** `docs/macos-port.md` lists what the code needs. The clean close on quit (item 9) is done on
-   Windows and needs checking with Cmd+Q on a Mac. The most important open item is the book lock (item 4); the
-   largest is a way to drive the Mac window for automated tests. Decision D3 (the encoder) needs the owner again for
-   Apple's signing.
+3. **Phase 11, macOS: started 2026-12-06 at the owner's word**, ahead of phases 09 and 10, once he had put the Apple
+   signing secrets in the GitHub repository (`APPLE_ID`, `APPLE_PASSWORD`, `APPLE_CERTIFICATE`,
+   `APPLE_CERTIFICATE_PASSWORD`). The code fixes of `docs/macos-port.md` (items 1 to 8 and 10), the Mac encoder
+   (`tools/build-lame-dylib.sh`), the bundle settings and `.github/workflows/macos.yml` are **implemented, not
+   verified**: nothing has run on a Mac; the engine compiles for one. "Status" in `docs/macos-port.md` says what is
+   left. Next: push, so GitHub's macOS run builds and tests it (the owner's word first: pushing publishes); then a
+   new version and tag for the first signed Mac build (`v0.0.3` predates the Mac work); decision D3 for macOS;
+   a way to drive the Mac window; real hardware (11.01).
 
 ## 4. Housekeeping on this computer
 
