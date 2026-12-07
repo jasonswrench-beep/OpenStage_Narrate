@@ -33,9 +33,12 @@ In this order. Each needs `RUN TESTS.bat` before its commit, and window changes 
    encoder DLL, the uninstaller and the setup (timestamped), checks every signature, signs out, and keeps the setup in
    `target\release-signed\v<version>\`. Narrate has no update key, so it asks no password. Tested on 2026-12-06 with
    `NARRATE_RELEASE_CHECK_ONLY=1` (every check, stopping before the sign-in): passes on `v0.0.2`, refuses a dirty
-   checkout. Not yet run for real. **Ready to build signed: `v0.0.3`** (`a1d3459`, local, not pushed), version 0.0.3
-   with the security review's fix (`9181097`: a project's manifest cannot reach files outside its folder); the tests
-   passed and the .bat's checks pass on it. `v0.0.1` and `v0.0.2` lack that fix and are not to be released. GitHub's
+   checkout. Not yet run for real. **Ready to build signed: `v0.0.3`** (`313222e`, on the branch `release/0.0.3`,
+   merged into `main` by `709162a`; the tag is not pushed), version 0.0.3 with the security review's fix (`9181097`: a
+   project's manifest cannot reach files outside its folder), the LAME DLL built from relative file names (`5f61fac`)
+   and the engine reporting 0.0.3 in reports and delivery manifests (`313222e`, the same change as `5ca0abd` on
+   `main`). By the owner's decision it leaves out the macOS work (`086d478`), which goes in a later version. The tests
+   passed in a clean checkout of it and the .bat's checks pass on it. `v0.0.1` and `v0.0.2` lack that fix and are not to be released. GitHub's
    test run is green from `9801fa4` (it now builds the MP3 encoder DLL first).
 3. **Possible follow-ups the owner has not asked for:** suggesting every level at once (95 s now, one section at a
    time), and checking each file as soon as it is encoded. Ask before starting either.
