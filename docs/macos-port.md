@@ -5,7 +5,7 @@ testing on macOS). **Nothing here was built or run on a Mac.** The list comes fr
 with the main findings checked again in the code (marked *checked*). Items marked *to verify* are likely but need a
 Mac to confirm. File and line references are as of that commit.
 
-Brought up to date 2026-12-06, at `b85a226`: the commits since `10d18f0` (the installer's update handling, the signed
+Brought up to date 2026-12-06, at `7f79ed1`: the commits since `10d18f0` (the installer's update handling, the signed
 release, the guides) were read for what they add. None of the items below was fixed by them except item 9; the new
 pieces are in section 2 (*installer and updates*, *signing a release*, *the guides*) and section 4.
 

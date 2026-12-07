@@ -234,8 +234,8 @@ lock; a standard account and a clean computer (still open above).
 ### The update tests again, on installers built from tagged `main` (2026-12-06)
 
 **State: verified on the development computer.** Both installers rebuilt by `tools/build-installer.ps1` from release
-tags on `main`, at the owner's word, not signed: 0.0.1 from `v0.0.1` (`4e4cedc`, SHA-256 `D5FA131A…4560FE1`) and
-0.0.2 from `v0.0.2` (`af61e04`, the version change only, SHA-256 `31C2D139…EEF387`). Windows on the first screen.
+tags on `main`, at the owner's word, not signed: 0.0.1 from `v0.0.1` (built at `4e4cedc`, now `df866e0`, SHA-256 `D5FA131A…4560FE1`) and
+0.0.2 from `v0.0.2` (built at `af61e04`, now `973d9a5`, the version change only, SHA-256 `31C2D139…EEF387`). Windows on the first screen.
 
 - **A first silent run, 17:19, while the owner was recording a course: 23 of 25.** 0.0.1 did not close when asked,
   and Windows' Restart Manager logged it "could not be shut down" when the installer tried; the update still went

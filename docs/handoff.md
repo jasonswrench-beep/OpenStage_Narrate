@@ -13,7 +13,8 @@ gate from phase 04 on stays open until real hardware and a person listening have
 release) is about half done in code: the installer, version updates (with the program closed, open and idle, and open
 and mastering), a long book timed and made faster, recovery after kills, full disks and an unplugged input with the
 test signal, accessibility by script on every screen (the booth included), and the two guides that ship beside the program.
-Phases 09 to 11 have not started. Nothing has been pushed (there is no remote) and nothing has been signed.
+Phases 09 to 11 have not started. `main` is on GitHub, public, at https://github.com/jasonswrench-beep/OpenStage_Narrate
+(first pushed 2026-12-06; the tags are not pushed until a release). Nothing has been signed.
 
 ## 1. Code work that can be done now
 
@@ -83,13 +84,21 @@ From `TESTING-TODO.md`, grouped by what each unblocks.
   eight-hour book for 8.02; keep it.
 - **Installers in `app\src-tauri\target\release\bundle\nsis\`:** both rebuilt on 2026-12-06 from tagged `main`
   by `tools/build-installer.ps1`, at the owner's word, with release tags (local, not pushed, **not signed**):
-  0.0.1 from `v0.0.1` (`4e4cedc`), SHA-256 `D5FA131AFB6DAE1F98F6B9DB9ABE82ACB85F08A505B1B258162CAA4164560FE1`; 0.0.2 from
-  `v0.0.2` (`af61e04`, the version change only), SHA-256
+  0.0.1 from `v0.0.1` (built at `4e4cedc`, now `df866e0`), SHA-256
+  `D5FA131AFB6DAE1F98F6B9DB9ABE82ACB85F08A505B1B258162CAA4164560FE1`; 0.0.2 from `v0.0.2` (built at `af61e04`, now
+  `973d9a5`, the version change only), SHA-256
   `31C2D139374A91E129C60CEA8535430E379AF8D9D508F52B2D84AF1AA5EEF387`. `main` is version 0.0.2 from then on. The
   update tests on these two builds passed after the owner's recording (all 10 runs; `docs/phase-08-evidence.md`,
   8.06). A first run during the recording failed when 0.0.1 did not close (cause not shown); if that happens again,
   find out why before a release. The rest of 8.07 (the record of tested versions, hardware,
   fixture results and known limits, and signing) still waits for the owner.
+- **History rewritten before the first push (2026-12-06, at the owner's word):** three evidence files
+  (`docs/evidence/phase-08-update-locked.json`, `-pages.json`, `-pages-keep.json`) held the owner's Windows user
+  folder. Every commit from `4a49b13` on was rewritten with `C:\Users\<user>` in its place and nothing else changed;
+  the unpushed tags moved with them (`v0.0.1` from `4e4cedc` to `df866e0`, `v0.0.2` from `af61e04` to `973d9a5`).
+  The two unsigned installers above were built before the rewrite, from trees identical but for those files. Commit
+  IDs from `4a49b13` on quoted in older notes are the old ones. The history before the rewrite is kept in
+  `C:\Dev\OpenStage-Narrate-before-path-rewrite.bundle`.
 - **Local test branches and tags:** the update tests' branches (`update-test-0.0.2` to `update-test-0.0.2e`) and
   tags (`v0.0.1-test.1` to `.6`, `v0.0.2-test.1` to `.5`) were deleted on 2026-12-06 at the owner's word. The commits
   they named, until Git clears them away: branches `a535367`, `f7cbb43`, `4fdc412`, `312b80b`, `86b1e8b`; tags
@@ -121,7 +130,8 @@ Narrate has no section there and no open requests to it.
 - **Private material:** the owner's narration in `fixtures/private/` is never committed or pushed; evidence files
   carry no personal paths.
 - **Commits:** check the identity before and after each commit; no attribution lines; look at the full staged list.
-  Nothing is pushed.
+  Push `main` only when the owner says; tags go up with a release, and a pushed tag never moves. Before any push,
+  look through what is going up for private material and personal paths: the repository is public.
 - **Releases:** commit and tag first, then build; never sign a build whose commit is not tagged.
 - **Progress records:** keep implemented, tested, verified on hardware and verified with a retailer apart. Never claim
   hardware or listening that did not happen.
