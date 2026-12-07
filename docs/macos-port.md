@@ -5,6 +5,10 @@ testing on macOS). **Nothing here was built or run on a Mac.** The list comes fr
 with the main findings checked again in the code (marked *checked*). Items marked *to verify* are likely but need a
 Mac to confirm. File and line references are as of that commit.
 
+Brought up to date 2026-12-06, at `b85a226`: the commits since `10d18f0` (the installer's update handling, the signed
+release, the guides) were read for what they add. None of the items below was fixed by them except item 9; the new
+pieces are in section 2 (*installer and updates*, *signing a release*, *the guides*) and section 4.
+
 The short answer: the engine, the project format and the audio handling are already portable, so a book made on
 Windows should open on a Mac. About a dozen places assume Windows. Most are small fixes; the microphone permission,
 the encoder's packaging and signing, and the automated window tests are the larger pieces.
@@ -21,7 +25,7 @@ the encoder's packaging and signing, and the automated window tests are the larg
 | 6 | **The engine's tests do not compile** (*checked*) | `core/tests/recovery.rs:475` | A helper calls `GetDiskFreeSpaceExW` with no Windows-only guard | Small |
 | 7 | **"Open the folder" fails** (*checked*) | `app/src-tauri/src/deliver.rs:181` | Runs `explorer`; on macOS `open`, or the opener plugin | Trivial |
 | 8 | **The microphone is refused, or records silence** | `app/src-tauri/` (no `Info.plist`, no entitlements); first use at `booth.rs:265,282` | macOS needs `NSMicrophoneUsageDescription` and, under the hardened runtime, the `com.apple.security.device.audio-input` entitlement. If permission is refused, CoreAudio often delivers silent buffers with no error: the meter reads nothing and a take records digital silence. The quiet-input check (`record.rs`, `STALL`) does not catch it, because buffers keep arriving. Check the permission before arming the input and say so in words | Medium |
-| 9 | **Quitting skips the clean close** (**fixed on Windows 2026-12-05, `84d1d4a`**; *to verify* on a Mac) | `app/src-tauri/src/lib.rs` (`finish_on_exit`) | The take was finished and the book saved only on the window's `CloseRequested`, which Cmd+Q and the app menu's Quit likely bypass, as the installer's close did on Windows. The program now does it on `RunEvent::Exit` too, waiting at most 2 seconds for each lock (`docs/phase-08-evidence.md`, 8.06). On a Mac, check that Cmd+Q reaches it | Done; check on a Mac |
+| 9 | **Quitting skips the clean close** (**fixed on Windows 2026-12-05, `84d1d4a`**; *to verify* on a Mac) | `app/src-tauri/src/lib.rs` (`finish_on_exit`) | The take was finished and the book saved only on the window's `CloseRequested`, which Cmd+Q and the app menu's Quit likely bypass, as the installer's close did on Windows. The program now does it on `RunEvent::Exit` too, waiting at most 2 seconds for each lock (`docs/phase-08-evidence.md`, 8.06). On a Mac, check that Cmd+Q reaches it, and what closing the last window does (a Mac program often keeps running with no window; the book must still be saved and its lock let go) | Done; check on a Mac |
 | 10 | **Keys and words for Windows** | `app/src/checker.ts:413` (Ctrl+O only; `aria-keyshortcuts="Control+O"`), `editor.ts:306` (Ctrl with arrows, which on a Mac switches desktops), help text in `editview.ts:195-206`, "The Windows default" in `booth.ts:379,383` | Cmd where a Mac expects it, other jumps where Ctrl+arrows are taken, words for the platform | Small |
 | 11 | **Monitoring could change a device's rate for every program** (*to verify*) | `app/src-tauri/src/booth.rs:174-181` | The headphone output is opened at the input's rate. On CoreAudio that may change the device's rate system-wide; with one USB interface for input and output, it could disturb the recording. A rate changed in Audio MIDI Setup during a take may also go on without an error, unlike Windows. Real hardware (11.01) | Medium |
 
@@ -37,6 +41,23 @@ the encoder's packaging and signing, and the automated window tests are the larg
 - **Packaging.** `tauri.conf.json` builds NSIS only, embeds the WebView2 bootstrapper, and leaves `icon.icns` out of
   the icon list (the file exists). A Mac build needs the `app` and `dmg` targets, `bundle.macOS` (entitlements,
   minimum system version, signing identity), Developer ID signing, notarization and stapling.
+- **Installer and updates** (added 2026-12-06). The 8.06 work is Windows' own: `installer-hooks.nsh` (named in
+  `tauri.conf.json` as `installerHooks`) checks the program file was replaced and sets Settings, Apps back to the
+  installed version when an update fails; `drive-update.mjs`, `drive-locked-update.mjs`, `installer-pages.ps1` and
+  `installer-pages.mjs` test it through NSIS. A Mac program is a `.app` dragged from a disk image into Applications,
+  with no installer pages, no uninstaller and no Settings, Apps entry. What still has to be shown on a Mac: one
+  version installed, a book changed, the next version dragged over it, the book opened again; the same while the
+  program is open and mastering (macOS lets a running `.app` be replaced; the running program keeps what it has already
+  loaded but may read later files, such as the encoder or the guides, from the new copy: *to verify*); and a copy that cannot be replaced (a read-only Applications folder, a program in
+  use from another account). Decision D10 (half-made masters stay) applies unchanged.
+- **Signing a release** (added 2026-12-06). The signed release (`BUILD SIGNED NARRATE RELEASE.bat`, master in
+  `.local\`) uses the suite's Azure Artifact Signing account, which signs Windows programs only. A Mac release needs
+  an Apple Developer Program membership and a Developer ID Application certificate; signing the encoder `.dylib`, the
+  program and the `.app` under the hardened runtime with the entitlements of item 8 (and of D3); submitting it with
+  `notarytool`, stapling the result, and signing and notarizing the disk image. It is a shell script of its own,
+  run on a Mac, with the same rules as the Windows one: build only the newest tag in a clean checkout, and refuse to
+  sign unless `git describe --exact-match --tags HEAD` prints the tag and `git status --porcelain` prints nothing.
+  The Apple account's details stay out of git, as the Azure ones do.
 - **Saving is slower to disk.** Rust's `sync_all` uses `F_FULLFSYNC` on macOS, a true flush to the drive. The journal
   syncs every change (`store.rs:206`) and the recorder every 5 s: time both, especially on USB drives. `write_atomic`
   (`store.rs:80`) renames over the old manifest atomically on APFS, but never syncs the folder (minor).
@@ -46,7 +67,11 @@ the encoder's packaging and signing, and the automated window tests are the larg
 - **Scripts.** The `.bat` files, `tools/build-installer.ps1`, `tools/dev/small-disk.ps1` (a Mac version would use
   `hdiutil`) and the Windows-only CI (`.github/workflows/windows.yml`) need Mac versions.
 - **The guides.** `docs/backup-and-recovery.md` gives only Windows' place for the settings (`%APPDATA%`); Tauri's
-  `app_config_dir()` is `~/Library/Application Support/com.openstageauthor.narrate` on macOS.
+  `app_config_dir()` is `~/Library/Application Support/com.openstageauthor.narrate` on macOS. Since 2026-12-06 it
+  also describes updating through the Windows installer (uninstalling first or not, "Delete the application data",
+  Settings, Apps, Abort, Retry or Ignore); the Mac needs its own words for installing, updating and removing the
+  program. `docs/acx-upload.md` is to be read for Windows wording too. Both ship beside the program (`guides.ts`), so
+  the Mac build ships the Mac wording.
 - **Looks.** "Segoe UI" (`openstage-ui.css`, `guides.ts`) falls back to the system font, which is fine. Safari does
   not support `forced-colors`; macOS's "Increase contrast" is `prefers-contrast`.
 
@@ -74,3 +99,20 @@ the encoder's packaging and signing, and the automated window tests are the larg
 3. The disk warnings (5), "Open the folder" (7), the test that does not compile (6), keys and words (10).
 4. The encoder's Mac build and the D3 decision for macOS; packaging, signing and notarization.
 5. A way to drive the Mac window for the automated tests; then real hardware for 11.01, including monitoring (11).
+6. The installer and update tests in their Mac form, and the guides' Mac wording (section 2).
+
+## 4. What phase 11 needs from the owner (added 2026-12-06)
+
+- **A Mac**, Apple silicon by preference (an Intel one, or Rosetta, for the Intel half of the encoder), with Xcode's
+  command-line tools. Building, signing, notarizing and recording cannot be done from the Windows computer. The
+  engine can be compiled for a Mac there but not run: on 2026-12-06,
+  `cargo check -p narrate-core --target aarch64-apple-darwin --all-targets` passed for the library and every test
+  but `recovery.rs`, which stopped on item 6 alone (`std::os::windows`, `encode_wide`). The window (`app/src-tauri`)
+  and the prototype use `cpal`, whose CoreAudio bindings need Apple's SDK, so they are expected to need a Mac even to
+  compile (not tried).
+- **An Apple Developer Program membership** (yearly fee) and a Developer ID certificate, for signing and notarization.
+- **The D3 decision for macOS** (section 2).
+- **The order of work.** Phase 11 comes after phases 09 and 10 in `ROADMAP.md`, and phase 08 still has open items
+  (`docs/handoff.md`). Doing any of this earlier is a change to the build order, agreed with the owner first. The
+  fixes in section 1 (items 1 to 7 and 10) could go in on Windows ahead of the phase, checked only by compiling for a
+  Mac target, and recorded as implemented, not verified.
