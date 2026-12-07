@@ -715,6 +715,16 @@ mod tests {
         assert!(t.passed, "measured {} / {}", t.measured_rms_db, t.measured_peak_db);
     }
 
+    /// Reports and delivery manifests name the engine's version: it must be the program's.
+    #[test]
+    fn the_engine_has_the_programs_version() {
+        assert_eq!(
+            narrate_core::version(),
+            env!("CARGO_PKG_VERSION"),
+            "set version in the root Cargo.toml's [workspace.package] to the program's version"
+        );
+    }
+
     use crate::book::{Book, BookState};
     use crate::booth::{Booth, BoothState};
     use narrate_core::project::*;

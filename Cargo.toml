@@ -6,7 +6,7 @@ members = ["core", "prototype"]
 exclude = ["app/src-tauri"]
 
 [workspace.package]
-version = "0.0.1"
+version = "0.0.3"
 edition = "2021"
 license = "Apache-2.0"
 authors = ["Jason S. Wrench"]
