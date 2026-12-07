@@ -199,6 +199,49 @@ mod tests {
         input.process(&b, |x| x);
     }
 
+    /// A project folder from elsewhere whose manifest points a take, a section's file name or a pickup outside the
+    /// folder is refused when opened, before the take recovery writes anything beside the file it names.
+    #[test]
+    fn a_manifest_naming_files_outside_the_folder_is_refused() {
+        let root = dir("outside");
+        let away = dir("outside-away");
+        std::fs::create_dir_all(&away).unwrap();
+        let victim = away.join("someone else.wav");
+        crate::wav::write_all(&victim, crate::wav::WavFormat::pcm(48000, 1, 24), &[0.1f32; 4800]).unwrap();
+        {
+            let mut p = project(&root);
+            begin(&mut p, NewTake { kind: TakeKind::Reading, section: Some("s-1"), device: device(), sample_rate: 48000, bits: 24 }).unwrap();
+            p.save().unwrap();
+        }
+        let manifest = root.join("project.json");
+        let good = std::fs::read_to_string(&manifest).unwrap();
+        let set = |edit: &dyn Fn(&mut serde_json::Value)| {
+            let mut v: serde_json::Value = serde_json::from_str(&good).unwrap();
+            edit(&mut v);
+            std::fs::write(&manifest, serde_json::to_vec(&v).unwrap()).unwrap();
+        };
+        let absolute = victim.to_string_lossy().into_owned();
+        let climbing = format!("../outside-away/someone else.wav");
+        for bad in [absolute.as_str(), climbing.as_str(), r"takes\..\..\x.wav", "C:x.wav", "/x.wav"] {
+            set(&|v| v["takes"][0]["file"] = bad.into());
+            let e = Project::open(&root).unwrap_err();
+            assert!(e.contains("outside the project folder"), "{bad}: {e}");
+        }
+        let left: Vec<_> = std::fs::read_dir(&away).unwrap().flatten().map(|e| e.file_name()).collect();
+        assert_eq!(left.len(), 1, "nothing was written beside the named file: {left:?}");
+        for bad in [r"..\..\Music\song", "C:/Users/x/song", "a.b"] {
+            set(&|v| {
+                v["sections"][0]["file_name"] = bad.into();
+                v["sections"][0]["file_name_set"] = true.into();
+            });
+            assert!(Project::open(&root).unwrap_err().contains("file name that is not allowed"), "{bad}");
+        }
+        // The folder as it was still opens, and recovers the take that was left recording.
+        std::fs::write(&manifest, &good).unwrap();
+        let (p, _) = Project::open(&root).unwrap();
+        assert_eq!(p.manifest.sections[0].file_name, "01 One");
+    }
+
     #[test]
     fn a_take_with_anchors_and_an_issue() {
         let root = dir("normal");

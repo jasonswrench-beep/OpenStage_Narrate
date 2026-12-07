@@ -3,6 +3,11 @@
 A project is one folder. Copy it anywhere, to another computer if you like, and it opens as it is: every path inside
 it is relative to the folder.
 
+A project that came from somewhere else is checked like any file that is opened. A manifest that names a file outside
+the folder (a drive, a leading slash, `..` or `:` in a path), gives a section a file name with anything but letters,
+digits, spaces, hyphens and underscores, or gives a pickup such an id is refused, and nothing in it is read or written.
+The same check runs on every change.
+
 ```
 My Book/
   project.json          the manifest (below)

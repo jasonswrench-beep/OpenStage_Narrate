@@ -296,7 +296,7 @@ pub fn deliver_from(root: &Path, m: &Manifest, profile: &Profile, lame: &Lame, s
         if !kept {
             done.retain(|(n, _, _)| n != &j.file_name);
             let _ = std::fs::remove_file(&target);
-            let reuse = previous.as_ref().and_then(|(folder, man)| man.files.iter().find(|f| f.job == fp).map(|f| (folder.join(&f.file), f.sha256.clone(), folder)));
+            let reuse = previous.as_ref().and_then(|(folder, man)| man.files.iter().find(|f| f.job == fp && plain_file(&f.file)).map(|f| (folder.join(&f.file), f.sha256.clone(), folder)));
             match reuse {
                 Some((src, sha, folder)) if file_sha(&src).as_deref() == Some(&sha) => {
                     std::fs::copy(&src, &target).map_err(|e| format!("could not copy {}: {e}", src.display()))?;
@@ -482,6 +482,11 @@ pub fn deliver_from(root: &Path, m: &Manifest, profile: &Profile, lame: &Lame, s
     }
     let _ = std::fs::remove_file(folder.join(DONE));
     Ok(Outcome { folder, promoted: true, manifest, validation })
+}
+
+/// A file name with no folder in it: an earlier delivery's manifest names only files beside it.
+fn plain_file(name: &str) -> bool {
+    !name.contains(':') && Path::new(name).file_name().is_some_and(|n| n == std::ffi::OsStr::new(name))
 }
 
 fn assets_group(r: SectionRole) -> Group {

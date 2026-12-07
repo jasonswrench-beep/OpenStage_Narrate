@@ -168,6 +168,8 @@ impl Project {
         if let Some(at) = cut_at {
             OpenOptions::new().write(true).open(root.join(JOURNAL)).and_then(|f| f.set_len(at).and_then(|_| f.sync_data())).map_err(|e| io("could not repair the journal", e))?;
         }
+        // Before anything is written or read through them, the manifest's paths, as replayed, stay in the folder.
+        check_paths(&manifest)?;
         let mut journal = open_journal(root)?;
         if unterminated && cut_at.is_none() {
             let _ = journal.write_all(b"\n").and_then(|_| journal.sync_data());
@@ -198,6 +200,7 @@ impl Project {
         // Check it applies before journaling, so the journal only ever holds changes that work.
         let mut trial = self.manifest.clone();
         ops::apply(&mut trial, &op)?;
+        check_paths(&trial)?;
         let mut line = serde_json::to_string(&JournalLine { base: self.manifest.generation, op }).map_err(|e| e.to_string())?;
         line.push('\n');
         // One write of the whole line. If it fails (a full disk), whatever part of it reached the file is cut off
@@ -252,6 +255,7 @@ impl Project {
         let mut next = self.manifest.clone();
         change(&mut next)?;
         ops::refresh_file_names(&mut next);
+        check_paths(&next)?;
         let before = std::mem::replace(&mut self.manifest, next);
         // Not saved (a full disk): the change is not made, in memory either.
         self.save().inspect_err(|_| self.manifest = before)
@@ -277,6 +281,51 @@ fn to_json(m: &Manifest) -> Result<Vec<u8>, String> {
 pub fn sha_hex(bytes: &[u8]) -> String {
     use sha2::{Digest, Sha256};
     format!("{:x}", Sha256::digest(bytes))
+}
+
+/// A path the manifest stores is relative to the project folder and stays inside it: no drive, no root, no `..`, no
+/// `:` (which Windows reads as a drive or a stream). A project folder can come from anywhere (a backup, a copy, a
+/// synced folder), so its manifest is checked like any file that is opened, before any of its paths is used.
+fn inside_folder(relative: &str) -> bool {
+    !relative.is_empty()
+        && !relative.contains(':')
+        && !relative.starts_with(['/', '\\'])
+        && relative.split(['/', '\\']).all(|part| !part.is_empty() && part != "." && part != "..")
+}
+
+/// A name that becomes part of a file name (a section's delivery name, a pickup's clip): letters, digits, spaces,
+/// hyphens and underscores only, as `ops::safe_file_name` makes them.
+fn plain_name(name: &str) -> bool {
+    name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, ' ' | '-' | '_'))
+}
+
+/// Refuses a manifest whose paths or names would reach outside the project folder.
+pub(crate) fn check_paths(m: &Manifest) -> Result<(), String> {
+    let mut paths: Vec<&str> = Vec::new();
+    for r in &m.revisions {
+        paths.push(&r.source.file);
+        paths.push(&r.blocks_file);
+    }
+    paths.extend(m.media.iter().map(|x| x.file.as_str()));
+    paths.extend(m.notes.iter().filter_map(|n| n.reference.as_deref()));
+    for t in &m.takes {
+        paths.push(&t.file);
+        paths.push(t.playable_file());
+    }
+    paths.extend(m.masters.iter().map(|x| x.file.as_str()));
+    if let Some(c) = &m.cover {
+        paths.push(&c.file);
+    }
+    if let Some(bad) = paths.into_iter().find(|p| !inside_folder(p)) {
+        return Err(format!("{MANIFEST} names a file outside the project folder ({bad}); the project was not opened"));
+    }
+    if let Some(s) = m.sections.iter().find(|s| !plain_name(&s.file_name)) {
+        return Err(format!("{MANIFEST} gives section {} a file name that is not allowed ({}); the project was not opened", s.id, s.file_name));
+    }
+    if let Some(p) = m.pickups.iter().find(|p| p.id.is_empty() || !plain_name(&p.id) || p.id.contains(' ')) {
+        return Err(format!("{MANIFEST} has a pickup whose id is not allowed ({}); the project was not opened", p.id));
+    }
+    Ok(())
 }
 
 fn missing_files(root: &Path, m: &Manifest) -> Vec<String> {

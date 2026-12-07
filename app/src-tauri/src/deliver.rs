@@ -177,7 +177,8 @@ pub fn deliver_open_folder(staging: bool, book: State<BookState>) -> Result<(), 
     let b = book.lock().unwrap();
     let p = project(&b)?;
     let folder = if staging { Some(delivery::folder_in(p.root(), delivery::STAGING)).filter(|f| f.exists()) } else { delivery::latest(p.root()) };
-    let folder = folder.ok_or("There is no such folder yet.")?;
+    // Only ever a folder: Explorer runs a program it is handed, so a file in the package's place is refused.
+    let folder = folder.filter(|f| f.is_dir()).ok_or("There is no such folder yet.")?;
     std::process::Command::new("explorer").arg(&folder).spawn().map_err(|e| format!("Explorer could not be opened: {e}"))?;
     Ok(())
 }
