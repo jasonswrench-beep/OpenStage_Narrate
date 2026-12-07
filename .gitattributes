@@ -2,3 +2,5 @@
 *.bat text eol=crlf
 # Git hooks are shell scripts: LF only, or sh cannot read them.
 tools/hooks/* text eol=lf
+# Fixtures the tests read byte for byte: LF on every computer, whatever core.autocrlf says.
+fixtures/benchmark/*.md text eol=lf
