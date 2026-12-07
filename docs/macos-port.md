@@ -123,6 +123,15 @@ script need a Mac even to compile; GitHub's macOS run (`.github/workflows/macos.
 | Packaging | `app` and `dmg`, universal, macOS 11 or later, hardened runtime, `icon.icns` | No |
 | Signing | `macos.yml`'s `sign` job, for a pushed `v*` tag only: refuses unless HEAD is exactly the tag, the program's version is the tag's and the checkout is clean (before and after the build); a keychain of the run's own; the encoder signed, the program signed and notarized by Tauri, the disk image signed, notarized and stapled; every signature and Gatekeeper checked; the disk image kept as the run's artifact for 30 days, **not published**. The team ID is read from the certificate's name, so no `APPLE_TEAM_ID` secret is needed | No |
 
+**First run on a Mac (GitHub's macOS runner, Apple silicon), 2026-12-06, run 47732568843 at `086d478`:** passed with
+no change needed. The encoder built as a universal dylib (arm64 and x86_64); 169 engine and prototype tests passed (2
+ignored on every system, as on Windows), among them the lock's "already open" test with `flock`, crash recovery,
+free space with `statvfs`, and MP3 encoding through the dylib; the window's 39 Node tests and 10 Rust tests passed; an
+unsigned universal app was built with `libmp3lame.dylib` and the guides in `Contents/Resources` and the microphone
+text in `Info.plist`. That is verified in a test on a Mac; not on real hardware, not signed, and the window was not
+opened (a runner has no screen or microphone to look at it with). The D3 choice for macOS, for now, is recorded in
+`docs/decisions.md`.
+
 Still open: item 9 and 11 on a Mac; D3 for macOS; saving speed; driving the Mac window; the installer and update
 tests in their Mac form; the guides' Mac wording; real hardware (11.01).
 

@@ -31,6 +31,12 @@ The program and `narrate-core` stay Apache-2.0, and `narrate-core` keeps no enco
 interface the engine defines and the DLL fills. With no DLL, everything but the MP3 export still works and the export
 says why it cannot run.
 
+**On macOS, for now (the owner, 2026-12-06):** the Mac program ships only our own build, `libmp3lame.dylib`, signed
+with the program; a library from anywhere else is refused under the hardened runtime (no
+`com.apple.security.cs.disable-library-validation`). Its licence and source notice are shipped as on Windows, but not
+the line inviting a replacement. Whether a narrator may put another build in its place on a Mac is left open
+(`docs/macos-port.md`).
+
 Checked again on 2026-11-30 for option 3: `rusty_mp3` (Apache-2.0, pure Rust, first released 2026-07) encodes CBR at
 192 kbps, but it was four months old, from one vendor, described as a Rust rebuild of FFmpeg without saying what was
 carried over, and slightly behind LAME on its author's own PEAQ figures at 192 kbps. `shine-rs` is LGPL. Not chosen;
