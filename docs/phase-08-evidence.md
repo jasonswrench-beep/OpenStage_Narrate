@@ -265,8 +265,29 @@ nothing), signed in to Azure, signed and checked every file, signed out, and end
   The suite's `check_signatures.py` agrees ("Every program is signed and timestamped as it should be", exit 0). No
   file inside names the user folder or the build checkout.
 
-Not yet done with the signed installer: an install, the update tests (those above ran on unsigned 0.0.1 and 0.0.2),
-and a check of what Windows SmartScreen says to a new download.
+### The update tests on the signed 0.0.3 (2026-12-07)
+
+**State: verified on the development computer (Windows 11), with the signed setup itself.** The same scripts as above,
+the newer setup now `target\release-signed\v0.0.3\OpenStage-Narrate-0.0.3-Setup.exe` (SHA-256 `70A06F73…F4DEC0BFC49`)
+and the older one the unsigned 0.0.2 from `v0.0.2` (`31C2D139…EEF387`), windows on the second screen, at the owner's
+word (he was away; nothing used a microphone). Each run starts with nothing installed and ends with nothing installed.
+
+| Run | Checks | Result |
+|---|---|---|
+| 0.0.2 → 0.0.3, silent (`drive-update.mjs`), ×2 | 25 | 25 of 25, both |
+| 0.0.2 → 0.0.3 through the installer's pages (`--pages`), ×3 | 26 | 26 of 26, all three |
+| The same, "Do not uninstall" (`--pages-keep`), ×2 | 26 | 26 of 26, both |
+| 0.0.1 → 0.0.3, silent | 25 | 25 of 25 |
+| A program file held or not writable (`drive-locked-update.mjs`), ×3 | 18 | 18 of 18, all three |
+
+Each update run installs the older version, changes a book in it (`narrate-project demo-book`, generated audio),
+installs 0.0.3 over it, and checks the program, its encoder, the guides, the shortcuts, Settings, Apps, the saved
+settings and the book byte for byte, then uninstalls. The locked runs: a file held by another program is replaced
+(0.8 to 0.9 s); writing denied gives up with exit code 2 after 31.3 s, leaving Settings, Apps at 0.0.2, and installs
+once the denial is gone; a 5 s denial is waited out (5.2 s); through the pages, Ignore and Abort both end with an error
+and say so (33 to 69 s).
+
+Not yet done with the signed installer: what Windows SmartScreen says to a fresh download from the release page.
 
 ## 8.02 (part): a long book, timed in the release program
 
