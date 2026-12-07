@@ -1,9 +1,24 @@
-# Handoff: what still needs to be completed (2026-12-06)
+# Handoff: what still needs to be completed (2026-12-07)
 
 OpenStage Narrate follows `ROADMAP.md` (phases 00 to 11). This memo says what is left and in what order, so a fresh
 session can resume. What was done, and how it was checked, is in `docs/phase-NN-evidence.md`; checks only a person can
 do are in `TESTING-TODO.md`. The last work commit is the booth's accessibility checks (2026-12-06; see "Last verified
 task"); the tree is clean and `RUN TESTS.bat` passed before it.
+
+## 2026-12-07: done today, and what waits on the owner
+
+Done:
+- Update tests on the signed 0.0.3: 11 runs (over 0.0.2 and 0.0.1, silent and through the pages, held and unwritable files), every check passing, nothing left installed (`docs/phase-08-evidence.md`). Nothing broken, so nothing to fix.
+- 0.0.3 published as the Latest release, with the signed setup and its `.sha256.txt`; the tag `v0.0.3` (re-annotated, never pushed before, same commit `313222e`) pushed; the downloaded asset matches the SHA-256 and its signature is valid.
+- `docs/user-guide.md` and `docs/quick-start.md`, linked from the README.
+- The video course: 8 videos in 3 parts, planned in `C:\Dev\Training Videos\OpenStage Narrate`, rehearsed, recorded into `C:\Dev\OpenStage_Studio\renders\nar-*`, joined with the OpenStage intro and outro in `Final videos`, with thumbnails and YouTube descriptions. Nothing approved, exported or uploaded.
+- Local only, never pushed: the demo build (`C:\Dev\openstage-narrate-demo`, branch `studio-demo-hook`, `6b81cca`) and Studio's program entry (`hook-frames`, `68ee021`).
+
+Waits on the owner:
+- Review the 8 videos in Studio's Review page, and decide the 23 flags (all the shared demo folder `C:\Users\Public\Documents\Narrate demo`); listen to video 7 near its start for the word "minus" (the course's `HANDOFF.md`).
+- The Hub catalog (needs the hub key's password): 1. double-click `C:\Dev\OpenStage-Hub\Update OpenStage Catalog.bat`; 2. check that its table lists OpenStage Narrate 0.0.3 as stable, from `OpenStage-Narrate-0.0.3-Setup.exe`, signed by Jason Wrench (Narrate's entry is already in `brands/openstage/apps.json`, nothing to change there); 3. type the hub key's password when asked; 4. let it sign, check and upload; 5. open OpenStage Hub and see Narrate's row offer Install 0.0.3.
+- SmartScreen on a fresh download: download the setup from the release page in a browser, run it, and note whether Windows warns.
+- Wording in the program, for a later version: the start page says "Pick an empty folder" though the book gets its own folder inside it; "About this build" on Check files still says checker preview; the window has no link to the guides.
 
 ## Where it stands, in one paragraph
 
@@ -14,7 +29,8 @@ release) is about half done in code: the installer, version updates (with the pr
 and mastering), a long book timed and made faster, recovery after kills, full disks and an unplugged input with the
 test signal, accessibility by script on every screen (the booth included), and the two guides that ship beside the program.
 Phases 09 to 11 have not started. `main` is on GitHub, public, at https://github.com/jasonswrench-beep/OpenStage_Narrate
-(first pushed 2026-12-06; the tags are not pushed until a release). Nothing has been signed.
+(first pushed 2026-12-06). **0.0.3, signed, is published as the Latest release** (2026-12-07); its tag `v0.0.3` is
+the only tag pushed. A user guide and a quick start are in `docs/`.
 
 ## 1. Code work that can be done now
 
@@ -34,9 +50,11 @@ In this order. Each needs `RUN TESTS.bat` before its commit, and window changes 
    `target\release-signed\v<version>\`. Narrate has no update key, so it asks no password. Tested on 2026-12-06 with
    `NARRATE_RELEASE_CHECK_ONLY=1` (every check, stopping before the sign-in): passes on `v0.0.2`, refuses a dirty
    checkout. **Signed 0.0.3 built on 2026-12-06** by the owner with the .bat: `target\release-signed\v0.0.3\`, SHA-256
-   `70A06F73…F4DEC0BFC49`, every file inside signed and timestamped (`docs/phase-08-evidence.md`, 8.06); not yet
-   installed or update-tested as signed. **`v0.0.3`** (`313222e`, on the branch `release/0.0.3`,
-   merged into `main` by `709162a`; the tag is not pushed), version 0.0.3 with the security review's fix (`9181097`: a
+   `70A06F73…F4DEC0BFC49`, every file inside signed and timestamped (`docs/phase-08-evidence.md`, 8.06). **Update-tested as signed on
+   2026-12-07** (eleven runs, every check passing) and **published on 2026-12-07** as the Latest release,
+   https://github.com/jasonswrench-beep/OpenStage_Narrate/releases/tag/v0.0.3, with its `.sha256.txt`; the asset
+   downloaded back matches the SHA-256 and its signature is valid. **`v0.0.3`** (`313222e`, on the branch `release/0.0.3`,
+   merged into `main` by `709162a`; the tag is pushed), version 0.0.3 with the security review's fix (`9181097`: a
    project's manifest cannot reach files outside its folder), the LAME DLL built from relative file names (`5f61fac`)
    and the engine reporting 0.0.3 in reports and delivery manifests (`313222e`, the same change as `5ca0abd` on
    `main`). By the owner's decision it leaves out the macOS work (`086d478`), which goes in a later version. The tests
