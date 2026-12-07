@@ -19,6 +19,14 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
+      - name: The MP3 encoder DLL (the delivery tests load it; decision D3)
+        shell: pwsh
+        run: |
+          # Building the prototype unpacks the LAME 3.100 source (mp3lame-sys) that tools/build-lame-dll.ps1 compiles.
+          cargo build --release -p narrate-prototype
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./tools/build-lame-dll.ps1
+          if (-not (Test-Path target/lame/libmp3lame.dll)) { throw "libmp3lame.dll was not built" }
       - name: Engine and prototypes
         shell: bash
         run: |
