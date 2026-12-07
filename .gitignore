@@ -29,3 +29,6 @@ Thumbs.db
 desktop.ini
 **/*.rs.bk
 *.pdb
+
+# Local files: the signed release .bat (it names the owner's Azure directory), never committed
+.local/

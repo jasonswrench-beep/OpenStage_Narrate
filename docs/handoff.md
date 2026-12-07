@@ -23,8 +23,16 @@ In this order. Each needs `RUN TESTS.bat` before its commit, and window changes 
    The update through the installer's pages and a program file that cannot be replaced were checked on 2026-12-06
    (`docs/phase-08-evidence.md`, 8.06).
 2. **Before a release (8.07):** a release tag, built from a clean tagged commit by `tools/build-installer.ps1`, with
-   the tested versions, the hardware, the fixture results and the known limits recorded. Signing waits for the
-   owner's decision on a certificate. Any open data-loss or incorrect-export issue must be fixed before it.
+   the tested versions, the hardware, the fixture results and the known limits recorded. Any open data-loss or
+   incorrect-export issue must be fixed before it. **Signing** uses the suite's Azure Artifact Signing account (the
+   `OPENSTAGE_SIGN_*` settings and `OPENSTAGE_SIGN_TOOLS`, as for the owner's other programs). The owner builds a
+   signed release by double-clicking `BUILD SIGNED NARRATE RELEASE.bat` on his desktop (the master copy is in
+   `.local\`, never committed, since it names his Azure directory). It builds the newest `v*.*.*` tag in a clean checkout
+   of its own (`C:\Dev\OpenStage Narrate-release-build`), signs in to Azure in the browser, signs the program, the MP3
+   encoder DLL, the uninstaller and the setup (timestamped), checks every signature, signs out, and keeps the setup in
+   `target\release-signed\v<version>\`. Narrate has no update key, so it asks no password. Tested on 2026-12-06 with
+   `NARRATE_RELEASE_CHECK_ONLY=1` (every check, stopping before the sign-in): passes on `v0.0.2`, refuses a dirty
+   checkout. Not yet run for real.
 3. **Possible follow-ups the owner has not asked for:** suggesting every level at once (95 s now, one section at a
    time), and checking each file as soon as it is encoded. Ask before starting either.
 
