@@ -181,8 +181,12 @@ real hardware: nobody has installed or opened it on a Mac yet. No Windows 0.0.4 
 `OpenStage-Narrate-0.0.4-Setup.exe` (4,897,656 bytes, SHA-256
 `748ddac1bce0540fe1ec3b53062fef53a65e59b41038cbeb5d7698ee2f695839`), from `v0.0.4` (`55e6b70`), signed by Jason
 Wrench and timestamped, all 8 programs inside signed (7 by Jason Wrench, 1 by Microsoft); added with its
-`.sha256.txt` to the draft release v0.0.4, and downloaded back it matches. **Next:** release notes on the draft; the
-owner installs the Mac build on his Mac; publishing, at the owner's word.
+`.sha256.txt` to the draft release v0.0.4, and downloaded back it matches. Release notes written on the draft; **0.0.4 published as the Latest release** at the owner's word
+(2026-12-08 02:33 UTC), with the Windows setup, the Mac disk image and their SHA-256 files; both installers,
+downloaded without signing in, match. The Hub's Mac entry for Narrate is `011ee64` on `narrate-mac-entry`
+(openstage-hub pull request 4, not merged). **Next:** the owner runs `Update OpenStage Catalog.bat` again so the
+catalog lists 0.0.4 for Windows and the Mac (the first run, before publishing, still found 0.0.3); the owner installs
+the Mac build on his Mac.
 
 
 2026-12-06, last: the first signed build, 0.0.3 from `v0.0.3` (`313222e`), every file signed and timestamped (8.06).
