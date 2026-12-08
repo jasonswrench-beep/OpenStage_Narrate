@@ -81,13 +81,16 @@ pub struct AssetList {
     pub confirmations: Vec<Confirmation>,
     /// The cover against the profile (empty when there is no cover, or the profile has no cover rules).
     pub cover: Vec<CoverFinding>,
+    /// Why the book's signoff does not settle the spoken headings and the sound, in words; `None` when an approved
+    /// signoff of the book stands. Without one the package is made, but marked incomplete.
+    pub book_signoff: Option<String>,
 }
 
 impl AssetList {
-    /// Nothing stops delivery and every confirmation stands. Even then, the files themselves are checked once
-    /// encoded (7.07); this is the plan, not the delivered package.
+    /// Nothing stops delivery, every confirmation stands and the book's approval stands. Even then, the files
+    /// themselves are checked once encoded (7.07); this is the plan, not the delivered package.
     pub fn ready(&self) -> bool {
-        self.problems.is_empty() && self.confirmations.iter().all(|c| c.by.is_some())
+        self.problems.is_empty() && self.confirmations.iter().all(|c| c.by.is_some()) && self.book_signoff.is_none()
     }
 }
 
@@ -317,7 +320,8 @@ pub fn build(m: &Manifest, profile: &Profile) -> Result<AssetList, String> {
             Confirmation { item: *item, what, by: last.filter(|_| stands).map(|c| (c.by.clone(), c.at.clone())), out_of_date: last.is_some() && !stands }
         })
         .collect();
-    Ok(AssetList { listening, samples, problems, warnings, confirmations, cover })
+    let book_signoff = super::proof::book_approval(m).err();
+    Ok(AssetList { listening, samples, problems, warnings, confirmations, cover, book_signoff })
 }
 
 /// Copies a cover picture into the project (never over another file) and records it with what its bytes say

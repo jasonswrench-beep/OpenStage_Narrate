@@ -94,12 +94,9 @@ fn settled(m: &Manifest, list: &AssetList) -> Vec<(String, String)> {
     if let Some((by, at)) = confirmed(AssetCheck::SampleContent) {
         out.push(("acx.review.sample".into(), format!("sample confirmed by {by}, {at}")));
     }
-    let book = proof::signoff_state(m, None);
-    if let (Some(s), None) = (&book.latest, &book.stale) {
-        if s.approved {
-            for rule in ["acx.review.headers", "acx.review.quality"] {
-                out.push((rule.into(), format!("the book was signed off by {} ({}), {}", s.by, s.role, s.at)));
-            }
+    if let Ok(s) = proof::book_approval(m) {
+        for rule in ["acx.review.headers", "acx.review.quality"] {
+            out.push((rule.into(), format!("the book was signed off by {} ({}), {}", s.by, s.role, s.at)));
         }
     }
     out

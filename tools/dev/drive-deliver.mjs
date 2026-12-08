@@ -168,6 +168,8 @@ for (let i = 0; i < 6; i++) {
   await wait(400);
 }
 check("every confirmation was made through its button", (await view()).list.confirmations.every((c) => c.by), `${confirmed} made`);
+await reopen();
+check("before the book's approval, the panel says it will be marked incomplete and why", !(await text()).includes("Ready: nothing stops the package") && (await text()).includes("so the spoken headings and the sound are not settled"));
 await inv("book_apply", { op: { op: "sign_off", section: null, by: "Drive script", role: "proof-listener", approved: true, notes: "", at: new Date().toISOString() } });
 await reopen();
 check("the package is ready", (await text()).includes("Ready: nothing stops the package"));

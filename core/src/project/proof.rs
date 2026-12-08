@@ -324,6 +324,18 @@ pub struct SignoffState {
     pub stale: Option<String>,
 }
 
+/// The book's latest signoff if it approved the book and still stands; otherwise why not, in words. Only then are
+/// the spoken headings and the sound of the package settled (7.07).
+pub fn book_approval(m: &Manifest) -> Result<Signoff, String> {
+    let state = signoff_state(m, None);
+    match (state.latest, state.stale) {
+        (None, _) => Err("the book has not been signed off".into()),
+        (Some(_), Some(why)) => Err(format!("the book's signoff no longer stands: {why}")),
+        (Some(s), None) if !s.approved => Err("the book was signed off as needing work, not approved".into()),
+        (Some(s), None) => Ok(s),
+    }
+}
+
 pub fn signoff_state(m: &Manifest, section: Option<&str>) -> SignoffState {
     let latest = m.signoffs.iter().rev().find(|s| s.section.as_deref() == section).cloned();
     let Some(s) = &latest else { return SignoffState { latest, stale: None } };

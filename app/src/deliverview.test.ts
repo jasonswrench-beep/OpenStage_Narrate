@@ -4,7 +4,7 @@ import { clock, db, parseClock, deliveryPreset, issueWords, measuredWords, planW
 import type { AssetList, MasterRow } from "./booktypes.ts";
 
 const row = (extra: Partial<MasterRow> = {}): MasterRow => ({ section: "s-2", heading: "Chapter One", role: "chapter", state: "current", master: null, preset: "Delivery", choice: null, trimDb: 0, hasEdit: true, seconds: 600, rate: 48000, ...extra });
-const list = (extra: Partial<AssetList> = {}): AssetList => ({ listening: [], samples: [], problems: [], warnings: [], confirmations: [], cover: [], ...extra });
+const list = (extra: Partial<AssetList> = {}): AssetList => ({ listening: [], samples: [], problems: [], warnings: [], confirmations: [], cover: [], book_signoff: null, ...extra });
 
 test("levels and lengths read as people say them", () => {
   assert.equal(db(-20.04), "−20.0 dB");
@@ -42,6 +42,13 @@ test("readiness, progress and issues", () => {
   assert.match(readyWords(list({ problems: ["x"] }), true), /1 thing\(s\) stop/);
   assert.match(readyWords(list({ confirmations: [{ item: "cover", what: "", by: null, out_of_date: false }] }), true), /marked incomplete/);
   assert.match(readyWords(list(), true), /^Ready/);
+  // Everything confirmed, but the book's approval does not stand: never "Ready", and it says why.
+  const stale = readyWords(list({ book_signoff: "the book's signoff no longer stands: Chapter One has been edited since it was signed off" }), true);
+  assert.doesNotMatch(stale, /Ready/);
+  assert.match(stale, /marked incomplete\. The book's signoff no longer stands: Chapter One has been edited/);
+  assert.match(stale, /approve the book in Proof-listening/);
+  const both = readyWords(list({ book_signoff: "the book has not been signed off", confirmations: [{ item: "cover", what: "", by: null, out_of_date: false }] }), true);
+  assert.match(both, /1 thing\(s\) still need you to confirm them\. The book has not been signed off/);
   assert.equal(progressWords(50, 200, "02 Chapter One.mp3"), "25 percent: 02 Chapter One.mp3.");
   assert.equal(issueWords({ file: "02 Chapter One.mp3", section: "s-2", status: "fail", rule_id: "acx.file.rms", words: "RMS level: −26.1 dB", file_seconds: 0, edit_frame: 0 }), "Fails. 02 Chapter One.mp3 at 0:00: RMS level: −26.1 dB");
 });

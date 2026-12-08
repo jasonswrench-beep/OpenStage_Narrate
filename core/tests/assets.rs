@@ -105,14 +105,31 @@ fn a_complete_package_in_listening_order_needs_its_confirmations() {
 
     confirm_all(&mut p);
     let list = assets::build(&p.manifest, &acx).unwrap();
-    assert!(list.ready(), "{:?}", list.confirmations);
+    // Everything confirmed, but the book is not signed off: the spoken headings and the sound are not settled.
+    assert_eq!(list.book_signoff.as_deref(), Some("the book has not been signed off"));
+    assert!(!list.ready());
+    let sign = |p: &mut Project, approved: bool| {
+        p.apply(Op::SignOff { section: None, by: "Proof listener".into(), role: "proofer".into(), approved, notes: String::new(), at: "2026-11-30T12:00:00Z".into() }).unwrap();
+        p.save().unwrap();
+    };
+    sign(&mut p, false);
+    let list = assets::build(&p.manifest, &acx).unwrap();
+    assert!(list.book_signoff.as_deref().is_some_and(|w| w.contains("needing work")), "{:?}", list.book_signoff);
+    sign(&mut p, true);
+    let list = assets::build(&p.manifest, &acx).unwrap();
+    assert!(list.ready(), "{:?} {:?}", list.confirmations, list.book_signoff);
 
-    // Re-mastering a chapter leaves the credits confirmed; a changed opening credits master does not.
+    // Re-mastering a chapter leaves the credits confirmed; a changed opening credits master does not. The edit
+    // leaves the book's signoff behind, and says why.
     p.apply(Op::Edit { section: "s-2".into(), edit: Edit::Gain { from: 0, to: RATE as u64, gain_db: -1.0 } }).unwrap();
     p.save().unwrap();
     let list = assets::build(&p.manifest, &acx).unwrap();
     assert!(list.problems.iter().any(|w| w.contains("Chapter One has changed since it was mastered")), "{:?}", list.problems);
     masters::render(&mut p, "s-2").unwrap();
+    let list = assets::build(&p.manifest, &acx).unwrap();
+    assert!(list.book_signoff.as_deref().is_some_and(|w| w.starts_with("the book's signoff no longer stands") && w.contains("edited since")), "{:?}", list.book_signoff);
+    assert!(!list.ready());
+    sign(&mut p, true);
     assert!(assets::build(&p.manifest, &acx).unwrap().ready());
     p.apply(Op::Edit { section: "s-1".into(), edit: Edit::Gain { from: 0, to: RATE as u64, gain_db: -1.0 } }).unwrap();
     masters::render(&mut p, "s-1").unwrap();

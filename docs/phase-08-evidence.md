@@ -675,3 +675,20 @@ screen as before.
 - **For a person** (`TESTING-TODO.md`, phase 08): a whole session with NVDA and the keyboard alone, from opening a
   book to the package; Windows' own text size at 200% and high contrast; the status during recording and export as
   heard, not only as written.
+
+## 2026-12-08: the package panel warns when the book's signoff does not stand
+
+Found while making the user guide: the panel said "Ready: nothing stops the package, and everything is confirmed",
+and the package was then made incomplete, because the book's approval no longer stood (the package's check settles
+the spoken headings and the sound only on a standing approval of the book). Fixed: `proof::book_approval` is the one
+rule, used by the package's check and by the asset list, which now carries `book_signoff` (why not, in words) and is
+not `ready()` without it. The panel says the package will be marked incomplete and why: not signed off, signed off as
+needing work, or the signoff no longer stands (with what changed), and where to approve the book.
+
+- Tests: `core/tests/assets.rs` (all three reasons; approval makes it ready; an edit after it does not),
+  `app/src/deliverview.test.ts` (the words). Engine, window Rust, 42 TypeScript tests and the type check pass.
+- `tools/dev/drive-deliver.mjs` on a demo book (generated audio, output silenced, booth never opened): a new check
+  that the panel warns before the book is approved; **26 of 26 pass**. Looked at in the development build after a
+  "needs work" signoff: the warning is the panel's first line.
+- `RUN TESTS.bat` could not start from the session's shell (its PATH too long for `cmd`); its four steps were run
+  directly instead.

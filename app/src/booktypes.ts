@@ -256,6 +256,8 @@ export interface AssetList {
   warnings: string[];
   confirmations: { item: AssetCheck; what: string; by: [string, string] | null; out_of_date: boolean }[];
   cover: { status: Status; words: string }[];
+  /** Why the book's signoff does not settle the spoken headings and the sound; null when an approved signoff stands. */
+  book_signoff: string | null;
 }
 export interface DeliveryIssue {
   file: string | null;

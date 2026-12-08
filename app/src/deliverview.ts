@@ -92,8 +92,12 @@ export function readyWords(l: AssetList, encoderFound: boolean): string {
   const waiting = l.confirmations.filter((c) => !c.by).length;
   if (!encoderFound) return "The MP3 encoder is not installed, so the package cannot be made.";
   if (l.problems.length) return `${l.problems.length} thing(s) stop the package from being made.`;
-  if (waiting) return `The package can be made; ${waiting} thing(s) still need you to confirm them, so it will be marked incomplete.`;
-  return "Ready: nothing stops the package, and everything is confirmed.";
+  const missing: string[] = [];
+  if (waiting) missing.push(`${waiting} thing(s) still need you to confirm them.`);
+  // The same rule the package's check uses: only a standing approval of the book settles the spoken headings and the sound.
+  if (l.book_signoff) missing.push(`${l.book_signoff.charAt(0).toUpperCase()}${l.book_signoff.slice(1)}, so the spoken headings and the sound are not settled: approve the book in Proof-listening, under Signoff.`);
+  if (missing.length) return `The package can be made, but it will be marked incomplete. ${missing.join(" ")}`;
+  return "Ready: nothing stops the package, everything is confirmed, and the book's approval stands.";
 }
 
 export function progressWords(done: number, total: number, file: string | null): string {
