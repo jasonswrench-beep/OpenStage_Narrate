@@ -177,8 +177,12 @@ encoder dylib and the disk image signed by "Developer ID Application: Jason Wren
 `91223f274669ba59bf548077bac0bbb01cea90918ad5fa4932a867b238f784d1`) and its `.sha256` are on the **draft** release
 v0.0.4; downloaded back, it matches. Not published (the owner's word first). Verified on GitHub's Mac runner, not on
 real hardware: nobody has installed or opened it on a Mac yet. No Windows 0.0.4 is built: the owner's
-`BUILD SIGNED NARRATE RELEASE.bat` makes it, one signed build at a time. **Next:** the owner installs it on his Mac;
-then the Windows 0.0.4 if the release is to carry both; then publishing, at the owner's word.
+`BUILD SIGNED NARRATE RELEASE.bat` makes it, one signed build at a time. Later that evening the owner built it:
+`OpenStage-Narrate-0.0.4-Setup.exe` (4,897,656 bytes, SHA-256
+`748ddac1bce0540fe1ec3b53062fef53a65e59b41038cbeb5d7698ee2f695839`), from `v0.0.4` (`55e6b70`), signed by Jason
+Wrench and timestamped, all 8 programs inside signed (7 by Jason Wrench, 1 by Microsoft); added with its
+`.sha256.txt` to the draft release v0.0.4, and downloaded back it matches. **Next:** release notes on the draft; the
+owner installs the Mac build on his Mac; publishing, at the owner's word.
 
 
 2026-12-06, last: the first signed build, 0.0.3 from `v0.0.3` (`313222e`), every file signed and timestamped (8.06).
