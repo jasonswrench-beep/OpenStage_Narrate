@@ -169,6 +169,18 @@ Narrate has no section there and no open requests to it.
 
 ## Last verified task
 
+2026-12-07, last: the first signed Mac build, **0.0.4 for Apple silicon**, from `v0.0.4` (`55e6b70`; the Mac and
+Windows tests passed on that commit before it was tagged). GitHub run 47965246653: tests passed; the program, the
+encoder dylib and the disk image signed by "Developer ID Application: Jason Wrench (5TXPT7BQN2)", notarized
+(Accepted), stapled, Gatekeeper "Notarized Developer ID"; the program is arm64 only.
+`OpenStage-Narrate-0.0.4-mac-apple-silicon.dmg` (3,560,755 bytes, SHA-256
+`91223f274669ba59bf548077bac0bbb01cea90918ad5fa4932a867b238f784d1`) and its `.sha256` are on the **draft** release
+v0.0.4; downloaded back, it matches. Not published (the owner's word first). Verified on GitHub's Mac runner, not on
+real hardware: nobody has installed or opened it on a Mac yet. No Windows 0.0.4 is built: the owner's
+`BUILD SIGNED NARRATE RELEASE.bat` makes it, one signed build at a time. **Next:** the owner installs it on his Mac;
+then the Windows 0.0.4 if the release is to carry both; then publishing, at the owner's word.
+
+
 2026-12-06, last: the first signed build, 0.0.3 from `v0.0.3` (`313222e`), every file signed and timestamped (8.06).
 Next: install the signed 0.0.3 and run the update tests on it, then the rest of 8.07 with the owner.
 

@@ -132,6 +132,10 @@ text in `Info.plist`. That is verified in a test on a Mac; not on real hardware,
 opened (a runner has no screen or microphone to look at it with). The D3 choice for macOS, for now, is recorded in
 `docs/decisions.md`.
 
+**First signed build, 2026-12-07:** 0.0.4 for Apple silicon from `v0.0.4`, run 47965246653: signed, notarized
+(Accepted), stapled and checked by Gatekeeper on the runner; the disk image is on the draft release v0.0.4, not
+published. Not yet installed or opened on a real Mac.
+
 Still open: item 9 and 11 on a Mac; D3 for macOS; saving speed; driving the Mac window; the installer and update
 tests in their Mac form; the guides' Mac wording; real hardware (11.01).
 
