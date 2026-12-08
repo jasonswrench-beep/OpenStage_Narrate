@@ -1,5 +1,6 @@
 # Phase 11 (docs/macos-port.md): build and test on macOS from a clean checkout, and, for a release tag only, sign and
-# notarize the Mac program. Nothing here publishes: the signed disk image is kept as this run's artifact.
+# notarize the Mac program for Apple silicon (the only kind of Mac the suite builds for). Nothing here publishes: the
+# signed disk image is kept as this run's artifact and added to the tag's draft release, never to a published one.
 name: macOS build and test
 
 on:
@@ -18,7 +19,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
-          targets: aarch64-apple-darwin,x86_64-apple-darwin
+          targets: aarch64-apple-darwin
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
@@ -42,13 +43,13 @@ jobs:
           node build.mjs
           npm test 2>&1 | tee ../test-results/window.txt
           npx tsc --noEmit
-      - name: Window (Rust) and an unsigned program for both kinds of Mac
+      - name: Window (Rust) and an unsigned program for Apple silicon
         working-directory: app
         run: |
           set -o pipefail
           (cd src-tauri && cargo test --release 2>&1 | tee ../../test-results/window-rust.txt)
-          npx tauri build --target universal-apple-darwin --bundles app --no-sign
-          app="src-tauri/target/universal-apple-darwin/release/bundle/macos/OpenStage Narrate.app"
+          npx tauri build --target aarch64-apple-darwin --bundles app --no-sign
+          app="src-tauri/target/aarch64-apple-darwin/release/bundle/macos/OpenStage Narrate.app"
           lipo -archs "$app/Contents/MacOS/openstage-narrate"
           ls -l "$app/Contents/Resources" | tee ../test-results/bundle.txt
           test -f "$app/Contents/Resources/libmp3lame.dylib"
@@ -66,6 +67,8 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: test
     runs-on: macos-latest
+    outputs:
+      dmg: ${{ steps.dmg.outputs.name }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -73,7 +76,7 @@ jobs:
           fetch-tags: true
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
-          targets: aarch64-apple-darwin,x86_64-apple-darwin
+          targets: aarch64-apple-darwin
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
@@ -117,7 +120,7 @@ jobs:
           bash tools/build-lame-dylib.sh
           codesign --force --timestamp --options runtime --sign "$SIGNING_IDENTITY" target/lame/libmp3lame.dylib
           codesign --verify --strict --verbose=2 target/lame/libmp3lame.dylib
-      - name: The program, signed and notarized for both kinds of Mac
+      - name: The program, signed and notarized for Apple silicon
         working-directory: app
         env:
           APPLE_SIGNING_IDENTITY: ${{ env.SIGNING_IDENTITY }}
@@ -126,14 +129,15 @@ jobs:
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
         run: |
           npm ci
-          npx tauri build --target universal-apple-darwin --bundles app,dmg
+          npx tauri build --target aarch64-apple-darwin --bundles app,dmg
       - name: The disk image, signed, notarized and stapled; every signature checked
+        id: dmg
         env:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           TAG: ${{ github.ref_name }}
         run: |
-          bundle="app/src-tauri/target/universal-apple-darwin/release/bundle"
+          bundle="app/src-tauri/target/aarch64-apple-darwin/release/bundle"
           app="$bundle/macos/OpenStage Narrate.app"
           dmg="$(ls "$bundle"/dmg/*.dmg | head -1)"
           # Nothing the build made may change the checkout (CLAUDE.md, releases): checked again before signing.
@@ -148,16 +152,57 @@ jobs:
           xcrun stapler staple "$dmg"
           xcrun stapler validate "$dmg"
           spctl --assess --type open --context context:primary-signature --verbose=2 "$dmg"
+          [ "$(lipo -archs "$app/Contents/MacOS/openstage-narrate")" = "arm64" ]
+          # Named like the suite's other Mac installers: OpenStage-Narrate-<version>-mac-apple-silicon.dmg
+          name="OpenStage-Narrate-${TAG#v}-mac-apple-silicon.dmg"
           mkdir -p release
-          cp "$dmg" "release/OpenStage-Narrate-${TAG#v}-macOS.dmg"
-          shasum -a 256 release/*.dmg | tee release/SHA256.txt
-      - name: Keep the signed disk image (not published)
+          cp "$dmg" "release/$name"
+          (cd release && shasum -a 256 "$name" | tee "$name.sha256")
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "SHA-256: \`$(cut -d' ' -f1 "release/$name.sha256")\`  $name" >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the signed disk image
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: macos-release-${{ github.ref_name }}
+          name: ${{ steps.dmg.outputs.name }}
           path: release/
+          if-no-files-found: error
           retention-days: 30
       - name: Remove the keychain
         if: always()
         run: |
           [ -z "${SIGNING_KEYCHAIN:-}" ] || security delete-keychain "$SIGNING_KEYCHAIN" || true
+
+  # Runs none of the project's code: it adds the signed disk image (and its SHA-256) to the tag's release, making a
+  # draft if there is none. It only ever adds to a draft; a published release is left alone. Publishing is the owner's.
+  release:
+    needs: sign
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # to add the disk image to the draft release
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+      DMG: ${{ needs.sign.outputs.dmg }}
+    steps:
+      - name: Check the tag
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Not a release tag: $TAG (expected vX.Y.Z)"; exit 1; }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ${{ needs.sign.outputs.dmg }}
+          path: out
+      - name: Add to the draft release
+        run: |
+          sha="$(cut -d' ' -f1 "out/$DMG.sha256")"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            printf '%s\n\n%s\n' \
+              "Draft made by the Mac build. Add the notes and any Windows files, then publish." \
+              "SHA-256 of $DMG: \`$sha\`" > notes.md
+            gh release create "$TAG" --draft --verify-tag --title "OpenStage Narrate ${TAG#v}" --notes-file notes.md
+          fi
+          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" != "true" ]; then
+            echo "::error::The $TAG release is already published; not changing its files. The disk image is on this run's page."
+            exit 1
+          fi
+          gh release upload "$TAG" "out/$DMG" "out/$DMG.sha256" --clobber

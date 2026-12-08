@@ -1,6 +1,6 @@
 [package]
 name = "openstage-narrate"
-version = "0.0.3"
+version = "0.0.4"
 description = "OpenStage Narrate: audiobook recording and production"
 authors = ["Jason S. Wrench"]
 edition = "2021"

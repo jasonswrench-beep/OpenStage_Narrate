@@ -32,8 +32,8 @@ the encoder's packaging and signing, and the automated window tests are the larg
 ## 2. Works, but needs a Mac counterpart
 
 - **The encoder as a `.dylib`** (decision D3). `tools/build-lame-dll.ps1` uses Microsoft's compiler and LAME's
-  Windows configuration. A Mac build needs clang, a Mac `config.h`, and both Apple silicon and Intel (`lipo`);
-  LAME's x86-only `vector/xmm_quantize_sub.c` is left out on Apple silicon.
+  Windows configuration. A Mac build needs clang and a Mac `config.h`, for Apple silicon only (from
+  2026-12-07, like the rest of the suite); LAME's x86-only `vector/xmm_quantize_sub.c` is left out on Apple silicon.
 - **D3 meets Apple's signing.** D3 lets a person replace the encoder. In a signed `.app`, a replaced library breaks
   the seal, and under the hardened runtime a library not signed by our team is refused unless the app has
   `com.apple.security.cs.disable-library-validation`. Likely answer: ship our own signed build, and allow a library
@@ -119,9 +119,9 @@ script need a Mac even to compile; GitHub's macOS run (`.github/workflows/macos.
 | 7, "Open the folder" | `open` on a Mac (an application bundle is refused, as `open` would launch it), `xdg-open` elsewhere | No |
 | 8, microphone | `Info.plist` (`NSMicrophoneUsageDescription`), `entitlements.plist` (`audio-input` only), and `macos.rs`: AVFoundation is asked before the booth opens the input; denied or restricted is said in words | No. Not caught: a refusal the first time macOS asks, while the input is already open; *to verify* |
 | 10, keys and words | `keys.ts`: Cmd on a Mac (Cmd+O, Cmd+Shift+O, Cmd+Z, Cmd+Shift+Z, Cmd with arrows and Home, End), help lines and `aria-keyshortcuts` to match; "The macOS default" | Node tests (`keys.test.ts`) |
-| Encoder for a Mac | `tools/build-lame-dylib.sh`: LAME's configure, arm64 and x86_64, `lipo`, exports checked, `LAME-SOURCE.txt` without D3's "you may replace this file" until D3 is decided for macOS | No |
-| Packaging | `app` and `dmg`, universal, macOS 11 or later, hardened runtime, `icon.icns` | No |
-| Signing | `macos.yml`'s `sign` job, for a pushed `v*` tag only: refuses unless HEAD is exactly the tag, the program's version is the tag's and the checkout is clean (before and after the build); a keychain of the run's own; the encoder signed, the program signed and notarized by Tauri, the disk image signed, notarized and stapled; every signature and Gatekeeper checked; the disk image kept as the run's artifact for 30 days, **not published**. The team ID is read from the certificate's name, so no `APPLE_TEAM_ID` secret is needed | No |
+| Encoder for a Mac | `tools/build-lame-dylib.sh`: LAME's configure, arm64 only (from 2026-12-07; universal before), exports checked, `LAME-SOURCE.txt` without D3's "you may replace this file" until D3 is decided for macOS | No |
+| Packaging | `app` and `dmg`, Apple silicon only (from 2026-12-07, like the suite's other Mac programs; universal before), macOS 11 or later, hardened runtime, `icon.icns` | No |
+| Signing | `macos.yml`'s `sign` job, for a pushed `v*` tag only: refuses unless HEAD is exactly the tag, the program's version is the tag's and the checkout is clean (before and after the build); a keychain of the run's own; the encoder signed, the program signed and notarized by Tauri, the disk image signed, notarized and stapled; every signature and Gatekeeper checked; the disk image, `OpenStage-Narrate-<version>-mac-apple-silicon.dmg` with its SHA-256, kept as the run's artifact for 30 days and added by the `release` job (which runs none of the project's code) to the tag's **draft** release; a published release is never changed. Publishing is the owner's The team ID is read from the certificate's name, so no `APPLE_TEAM_ID` secret is needed | No |
 
 **First run on a Mac (GitHub's macOS runner, Apple silicon), 2026-12-06, run 47732568843 at `086d478`:** passed with
 no change needed. The encoder built as a universal dylib (arm64 and x86_64); 169 engine and prototype tests passed (2
@@ -137,7 +137,7 @@ tests in their Mac form; the guides' Mac wording; real hardware (11.01).
 
 ## 4. What phase 11 needs from the owner (added 2026-12-06)
 
-- **A Mac**, Apple silicon by preference (an Intel one, or Rosetta, for the Intel half of the encoder), with Xcode's
+- **A Mac** with Apple silicon (the suite builds for nothing else), with Xcode's
   command-line tools. Building, signing, notarizing and recording cannot be done from the Windows computer. The
   engine can be compiled for a Mac there but not run: on 2026-12-06,
   `cargo check -p narrate-core --target aarch64-apple-darwin --all-targets` passed for the library and every test

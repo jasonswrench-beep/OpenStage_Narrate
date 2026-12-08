@@ -1,9 +1,10 @@
 #!/bin/bash
 # Builds libmp3lame.dylib (LAME 3.100, LGPL-2.0) for macOS, the counterpart of tools/build-lame-dll.ps1 (decision D3):
-# the encoder is loaded at run time, never linked into the program. One universal library, Apple silicon and Intel,
-# with the encoder and the decoder (mpglib), from LAME's own configure, unchanged but for one line where the source has
-# it: the release's include/libmp3lame.sym names lame_init_old, which 3.100 does not export, and Apple's linker refuses
-# an export list that names a missing symbol (the line Homebrew takes out; mp3lame-sys's copy is already without it).
+# the encoder is loaded at run time, never linked into the program. One library for Apple silicon (arm64), the only
+# kind of Mac the suite builds for, with the encoder and the decoder (mpglib), from LAME's own configure, unchanged
+# but for one line where the source has it: the release's include/libmp3lame.sym names lame_init_old, which 3.100 does
+# not export, and Apple's linker refuses an export list that names a missing symbol (the line Homebrew takes out;
+# mp3lame-sys's copy is already without it).
 #
 #   tools/build-lame-dylib.sh [--source <lame-3.100 folder>] [--out <folder>]
 #
@@ -57,14 +58,14 @@ build_arch() { # $1: clang's arch name, $2: configure's host
 }
 
 build_arch arm64 aarch64-apple-darwin
-build_arch x86_64 x86_64-apple-darwin
 
 dylib="$out/libmp3lame.dylib"
-lipo -create "$work/libmp3lame-arm64.dylib" "$work/libmp3lame-x86_64.dylib" -output "$dylib"
+cp "$work/libmp3lame-arm64.dylib" "$dylib"
+[ "$(lipo -archs "$dylib")" = "arm64" ] || { echo "Not an arm64 library: $(lipo -archs "$dylib")" >&2; exit 1; }
 # Its own name, not the install path configure gave it: the program opens it by its full path.
 install_name_tool -id "@rpath/libmp3lame.dylib" "$dylib"
-# Every function the engine looks up (core/src/encode.rs) must be exported, in both halves.
-for arch in arm64 x86_64; do
+# Every function the engine looks up (core/src/encode.rs) must be exported.
+for arch in arm64; do
   for f in lame_init lame_encode_buffer_ieee_float lame_encode_flush lame_get_lametag_frame lame_close get_lame_version hip_decode_init; do
     nm -arch "$arch" -gU "$dylib" | grep -q " _$f\$" || { echo "$f is not exported ($arch)" >&2; exit 1; }
   done
@@ -74,7 +75,7 @@ cp "$source_dir/COPYING" "$out/LAME-COPYING.txt"
 hash="$(shasum -a 256 "$dylib" | cut -d' ' -f1)"
 cat >"$out/BUILD.txt" <<EOF
 libmp3lame.dylib: LAME 3.100 (LGPL-2.0; LAME-COPYING.txt), built $(date +%Y-%m-%d) by tools/build-lame-dylib.sh
-from $source_dir with LAME's configure and $(clang --version | head -1), encoder and decoder, arm64 and x86_64,
+from $source_dir with LAME's configure and $(clang --version | head -1), encoder and decoder, arm64 (Apple silicon),
 macOS $MACOSX_DEPLOYMENT_TARGET or later; LAME's source $sym_note.
 SHA-256 $hash
 EOF
@@ -86,7 +87,7 @@ the program, which is under the Apache License 2.0.
 
 Source: LAME 3.100 as released by the LAME project, https://lame.sourceforge.io, $sym_note. It was built with
 tools/build-lame-dylib.sh in OpenStage Narrate's source (LAME's configure with clang, the encoder and decoder, for
-Apple silicon and Intel). The source it was built from is available on request with the copy of OpenStage Narrate it
+Apple silicon). The source it was built from is available on request with the copy of OpenStage Narrate it
 came with.
 
 SHA-256 of this build: $hash
