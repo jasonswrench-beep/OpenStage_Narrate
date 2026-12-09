@@ -28,7 +28,7 @@ Press **Import**.
 
 The book's page lists **Getting the book ready to record**. Follow it:
 
-1. **Book details**: the title, author and narrator. **Save the details**.
+1. **Book details**: the title, author and narrator, and a copyright line if you want one. **Save the details**.
 2. **Add the credits to the outline**: ACX asks for opening and closing credits as files of their own. The credits
    sections suggest the words to read.
 3. **Lock the text for recording**, once the text is approved.

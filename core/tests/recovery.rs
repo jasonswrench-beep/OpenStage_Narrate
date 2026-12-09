@@ -70,7 +70,7 @@ fn reading(phrases: usize, seed: u32) -> Vec<f32> {
 /// given the suggested level, mastered, confirmed and signed off, and delivered once.
 fn book(root: &Path) -> Project {
     let mut p = Project::create(root, "The Lamplighter's Ledger").unwrap();
-    p.apply(Op::SetDetails { title: "The Lamplighter's Ledger".into(), author: "A. Writer".into(), narrator: "N. Reader".into() }).unwrap();
+    p.apply(Op::SetDetails { title: "The Lamplighter's Ledger".into(), author: "A. Writer".into(), narrator: "N. Reader".into(), copyright: String::new() }).unwrap();
     let mut sections = vec![(SectionRole::OpeningCredits, "Opening Credits".to_string(), 2)];
     sections.extend((1..=CHAPTERS).map(|n| (SectionRole::Chapter, format!("Chapter {n}"), 34)));
     sections.push((SectionRole::ClosingCredits, "Closing Credits".into(), 2));
@@ -174,7 +174,7 @@ fn child_work() -> bool {
         // Change the title and save, over and over: the kill lands anywhere in a change or a save.
         "save" => {
             for n in 1u64.. {
-                p.apply(Op::SetDetails { title: format!("Title {n}"), author: "A. Writer".into(), narrator: "N. Reader".into() }).unwrap();
+                p.apply(Op::SetDetails { title: format!("Title {n}"), author: "A. Writer".into(), narrator: "N. Reader".into(), copyright: String::new() }).unwrap();
                 say(format!("journaled {n}"));
                 p.save().unwrap();
                 say(format!("saved {n}"));
@@ -497,7 +497,7 @@ fn a_disk_that_really_fills_loses_nothing_finished() {
     let delivered = delivery::latest(&root).unwrap();
     let first = snapshot(&delivered);
     let chapter1 = p.manifest.sections.iter().find(|s| s.role == SectionRole::Chapter).unwrap().id.clone();
-    let title = |n: u64| Op::SetDetails { title: format!("Title {n}"), author: "A. Writer".into(), narrator: "N. Reader".into() };
+    let title = |n: u64| Op::SetDetails { title: format!("Title {n}"), author: "A. Writer".into(), narrator: "N. Reader".into(), copyright: String::new() };
 
     // 1. Changes until the disk is full, then a save, then the program stops.
     fill.leave(16 << 10);

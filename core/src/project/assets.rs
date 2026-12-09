@@ -171,6 +171,11 @@ pub fn fingerprint(m: &Manifest, item: AssetCheck) -> String {
         AssetCheck::Cover => format!("{book}\n{}", m.cover.as_ref().map(|c| c.sha256.as_str()).unwrap_or("no cover")),
         AssetCheck::Credits => {
             let mut t = book;
+            // Said in the closing credits. Left out while empty, so confirmations made before the field existed stand.
+            if !m.copyright.is_empty() {
+                t.push_str(&format!("
+copyright {}", m.copyright));
+            }
             for s in roles(SectionRole::OpeningCredits).chain(roles(SectionRole::ClosingCredits)) {
                 t.push_str(&format!("\n{} {}", s.id, master_of(&s.id)));
             }

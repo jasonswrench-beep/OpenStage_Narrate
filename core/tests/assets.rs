@@ -49,7 +49,7 @@ fn record(p: &mut Project, section: &str, secs: u64) -> String {
 /// Opening credits, two chapters, closing credits and a retail sample, each recorded and mastered.
 fn package(root: &Path) -> Project {
     let mut p = Project::create(root, "The Lamplighter's Ledger").unwrap();
-    p.apply(Op::SetDetails { title: "The Lamplighter's Ledger".into(), author: "A. Writer".into(), narrator: "N. Reader".into() }).unwrap();
+    p.apply(Op::SetDetails { title: "The Lamplighter's Ledger".into(), author: "A. Writer".into(), narrator: "N. Reader".into(), copyright: String::new() }).unwrap();
     p.commit_direct(|m| {
         for (role, h) in [
             (SectionRole::OpeningCredits, "Opening Credits"),
@@ -246,6 +246,42 @@ fn a_cover_is_checked_from_its_bytes_and_its_confirmation_follows_it() {
     let c = list.confirmations.iter().find(|c| c.item == AssetCheck::Cover).unwrap();
     assert!(c.by.is_none() && c.out_of_date);
     assert!(root.join("references/cover 1.jpg").exists(), "the first picture is kept");
+}
+
+#[test]
+fn the_copyright_line_is_kept_and_the_credits_are_heard_again_when_it_changes() {
+    let root = dir("copyright");
+    let mut p = package(&root);
+    let acx = Profile::acx();
+    let details = |copyright: &str| Op::SetDetails { title: "The Lamplighter's Ledger".into(), author: "A. Writer".into(), narrator: "N. Reader".into(), copyright: copyright.into() };
+    let credits = |p: &Project| assets::build(&p.manifest, &acx).unwrap().confirmations.into_iter().find(|c| c.item == AssetCheck::Credits).unwrap();
+    let cover = |p: &Project| assets::build(&p.manifest, &acx).unwrap().confirmations.into_iter().find(|c| c.item == AssetCheck::Cover).unwrap();
+    p.apply(Op::ConfirmAsset { item: AssetCheck::Credits, by: "Proof listener".into(), at: "2026-12-09T12:00:00Z".into() }).unwrap();
+    p.apply(Op::ConfirmAsset { item: AssetCheck::Cover, by: "Rights holder".into(), at: "2026-12-09T12:00:00Z".into() }).unwrap();
+    assert!(credits(&p).by.is_some());
+
+    // Saving the details again with no copyright line changes nothing a person confirmed.
+    p.apply(details("  ")).unwrap();
+    assert_eq!(p.manifest.copyright, "");
+    assert!(credits(&p).by.is_some());
+
+    // A copyright line is said in the closing credits, so they are listened to again; the cover does not show it.
+    p.apply(details("  Copyright 2026 by A. Writer ")).unwrap();
+    assert_eq!(p.manifest.copyright, "Copyright 2026 by A. Writer");
+    let c = credits(&p);
+    assert!(c.by.is_none() && c.out_of_date);
+    assert!(cover(&p).by.is_some());
+    p.save().unwrap();
+    drop(p);
+    let (p, _) = Project::open(&root).unwrap();
+    assert_eq!(p.manifest.copyright, "Copyright 2026 by A. Writer");
+    assert_eq!(p.manifest.schema, 6);
+}
+
+#[test]
+fn a_change_journalled_before_the_copyright_field_still_reads() {
+    let op: Op = serde_json::from_str(r#"{"op":"set_details","title":"T","author":"A","narrator":"N"}"#).unwrap();
+    assert_eq!(op, Op::SetDetails { title: "T".into(), author: "A".into(), narrator: "N".into(), copyright: String::new() });
 }
 
 #[test]

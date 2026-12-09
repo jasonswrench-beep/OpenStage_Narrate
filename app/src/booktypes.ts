@@ -56,6 +56,8 @@ export interface Manifest {
   title: string;
   author: string;
   narrator: string;
+  /** The book's copyright line as it is said in the closing credits; empty when there is none. */
+  copyright: string;
   created: string;
   modified: string;
   revisions: RevisionInfo[];
@@ -133,7 +135,7 @@ export interface BookView {
 
 /** The engine's operations, as JSON. */
 export type Op =
-  | { op: "set_details"; title: string; author: string; narrator: string }
+  | { op: "set_details"; title: string; author: string; narrator: string; copyright: string }
   | { op: "add_section"; index: number; role: SectionRole; spoken_heading: string }
   | { op: "split_section"; section: string; at_block: string; spoken_heading: string }
   | { op: "merge_with_next"; section: string }

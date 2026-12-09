@@ -20,8 +20,9 @@ My Book/
 
 ## The manifest
 
-`project.json`, written as JSON. `format` is `"openstage-narrate-project"` and `schema` is `5` (1 was phase 03; 2 adds
-`takes`; 3 adds `timelines` and resolved marks; 4 adds `pickups`, `signoffs` and `review`; 5 adds `masters`; an older
+`project.json`, written as JSON. `format` is `"openstage-narrate-project"` and `schema` is `6` (1 was phase 03; 2 adds
+`takes`; 3 adds `timelines` and resolved marks; 4 adds `pickups`, `signoffs` and `review`; 5 adds `masters`; 6 adds
+`copyright`; an older
 project is upgraded
 when it is opened); a program refuses a
 schema newer than it knows rather than misreading it. The engine's types are in `core/src/project/model.rs`.
@@ -29,6 +30,7 @@ schema newer than it knows rather than misreading it. The engine's types are in 
 | Field | What it holds |
 |---|---|
 | `id`, `title`, `author`, `narrator` | The project and the book |
+| `copyright` | The book's copyright line as it is said in the closing credits; empty when there is none |
 | `created`, `modified` | UTC times |
 | `generation` | Goes up by one at each save; the journal records which generation each change applies to |
 | `next_id` | The counter every new id is drawn from |
@@ -193,7 +195,7 @@ added, and an `INCOMPLETE.txt` beside the files, when something still waits on a
 failure stays in staging. Earlier deliveries are never changed.
 
 `manifest.json` (`format` `openstage-narrate-delivery`, `version` 1): the project id, title, author and narrator,
-when it was made, the program, profile and measurement versions, the MP3 settings and LAME's version; for every file,
+the copyright line (left out when there is none), when it was made, the program, profile and measurement versions, the MP3 settings and LAME's version; for every file,
 its name, role, section, title, the master (id, file, SHA-256) and the stretch of it, the edit and text revision,
 preset name and trim, length, size, SHA-256, its job fingerprint (file name, master checksum, stretch, settings and
 encoder version), and the delivery it was copied from when it was unchanged; the checker's verdict, `complete`, why

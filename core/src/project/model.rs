@@ -15,8 +15,8 @@ pub const FORMAT: &str = "openstage-narrate-project";
 /// The manifest's schema. Any change an older reader could misread, or drop when it saves, must raise it.
 /// 1: phase 03 (manuscript, outline, notes). 2: phase 04 adds takes, which a schema-1 program would silently drop.
 /// 3: phase 05 adds chapter timelines (edits) and resolved marks. 4: phase 06 adds pickups, signoffs and the review
-/// place. 5: phase 07 adds chapter masters.
-pub const SCHEMA: u32 = 5;
+/// place. 5: phase 07 adds chapter masters. 6: the book's copyright line, which a schema-5 program would drop.
+pub const SCHEMA: u32 = 6;
 pub const MANIFEST: &str = "project.json";
 pub const JOURNAL: &str = "project.journal";
 pub const LOCK: &str = ".lock";
@@ -225,6 +225,9 @@ pub struct Manifest {
     pub author: String,
     #[serde(default)]
     pub narrator: String,
+    /// The book's copyright line as it is said in the closing credits ("Copyright 2026 by A. Writer"). Optional.
+    #[serde(default)]
+    pub copyright: String,
     pub created: String,
     pub modified: String,
     /// Goes up by one with every committed save; the journal records which generation each change applies to.
@@ -300,6 +303,7 @@ impl Manifest {
             title: title.into(),
             author: String::new(),
             narrator: String::new(),
+            copyright: String::new(),
             created: now.into(),
             modified: now.into(),
             generation: 0,

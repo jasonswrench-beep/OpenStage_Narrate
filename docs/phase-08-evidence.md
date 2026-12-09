@@ -692,3 +692,20 @@ needing work, or the signoff no longer stands (with what changed), and where to 
   "needs work" signoff: the warning is the panel's first line.
 - `RUN TESTS.bat` could not start from the session's shell (its PATH too long for `cmd`); its four steps were run
   directly instead.
+
+## 2026-12-09: the book's copyright line (owner's request)
+
+Book details has an optional **Copyright** field, written as it is said ("Copyright 2026 by A. Writer"). The
+suggested closing credits say it just before "The end."; the opening credits are unchanged. It is kept in the manifest
+as `copyright`, which raises the schema to 6 (a schema-5 program would drop it when saving; 0.0.4 refuses a project
+saved by this version rather than lose it). A change journalled before the field existed still reads. Changing the
+line makes the credits confirmation out of date (they are listened to again); while it is empty, confirmations made
+before stand, and the cover's is never touched. The delivery manifest carries it when there is one.
+
+- Tests: `core/tests/assets.rs` (kept and trimmed, credits heard again, cover not, reopened at schema 6; an old
+  `set_details` change reads), `app/src/bookview.test.ts` (the closing credits with and without it). Engine and
+  prototypes, window Rust, the TypeScript tests and the type check pass.
+- Driven in a development build on the second screen (benchmark manuscript, no audio device): the field and its
+  hint, saved to `project.json` at schema 6, shown again on reopening Book details, and said in the Closing Credits'
+  suggested words. Looked at in screenshots.
+- Not done: the user guide made with OpenExplainer (7 December) describes 0.0.4 and does not mention the field.

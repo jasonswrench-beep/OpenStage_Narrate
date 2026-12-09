@@ -10,7 +10,14 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum Op {
-    SetDetails { title: String, author: String, narrator: String },
+    /// The book's details. `copyright` is optional, and absent from changes journalled before it existed.
+    SetDetails {
+        title: String,
+        author: String,
+        narrator: String,
+        #[serde(default)]
+        copyright: String,
+    },
     /// A new, empty section (credits, a sample, a heading the manuscript lacks) at `index`.
     AddSection { index: usize, role: SectionRole, spoken_heading: String },
     /// Splits a section before `at_block`: that block and the ones after it become a new section.
@@ -114,13 +121,14 @@ fn find(m: &Manifest, section: &str) -> Result<usize, String> {
 
 fn apply_inner(m: &mut Manifest, op: &Op) -> Result<(), String> {
     match op {
-        Op::SetDetails { title, author, narrator } => {
+        Op::SetDetails { title, author, narrator, copyright } => {
             if title.trim().is_empty() {
                 return err("the book needs a title");
             }
             m.title = title.trim().into();
             m.author = author.trim().into();
             m.narrator = narrator.trim().into();
+            m.copyright = copyright.trim().into();
         }
         Op::AddSection { index, role, spoken_heading } => {
             if *index > m.sections.len() {

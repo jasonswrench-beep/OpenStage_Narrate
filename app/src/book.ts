@@ -519,12 +519,14 @@ function detailsForm(m: Manifest): HTMLElement {
     field("Title", "details-title", m.title, { "data-key": "details-title" }),
     field("Author", "details-author", m.author),
     field("Narrator", "details-narrator", m.narrator),
+    field("Copyright (optional)", "details-copyright", m.copyright ?? "", { placeholder: "Copyright 2026 by the author", "aria-describedby": "details-copyright-hint" }),
+    el("p", { class: "muted", id: "details-copyright-hint" }, "Written as you will say it. The suggested closing credits say it just before \"The end.\" Changing it means listening to the credits again before delivery."),
   );
   form.append(
     el(
       "div",
       { class: "actions" },
-      button("Save the details", () => void apply({ op: "set_details", title: inputValue(form, "details-title"), author: inputValue(form, "details-author"), narrator: inputValue(form, "details-narrator") }, "details").then((ok) => {
+      button("Save the details", () => void apply({ op: "set_details", title: inputValue(form, "details-title"), author: inputValue(form, "details-author"), narrator: inputValue(form, "details-narrator"), copyright: inputValue(form, "details-copyright") }, "details").then((ok) => {
         if (ok) {
           showDetails = false;
           say("Saved the book's details.");
@@ -706,7 +708,7 @@ function reader(m: Manifest, byId: Map<string, Block>, s: Section): HTMLElement 
         { class: "callout credits-words" },
         el("p", {}, el("strong", {}, "Suggested words to read")),
         el("p", { class: "credits-script" }, creditsWords(m, s.role)),
-        el("p", { class: "muted" }, "Made from the title, author and narrator under Book details; read them as they are or in your own words. ACX needs at least the title, the author and the narrator in the opening credits, and the closing credits to make clear the book has ended."),
+        el("p", { class: "muted" }, "Made from the title, author, narrator and copyright line under Book details; read them as they are or in your own words. ACX needs at least the title, the author and the narrator in the opening credits, and the closing credits to make clear the book has ended."),
       ),
     el(
       "div",

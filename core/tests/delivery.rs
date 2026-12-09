@@ -68,7 +68,7 @@ const SECTIONS: [(SectionRole, &str, usize); 5] = [
 /// A book recorded, edited, given a delivery preset and the suggested level, and mastered.
 fn book(root: &Path) -> Project {
     let mut p = Project::create(root, "The Lamplighter's Ledger").unwrap();
-    p.apply(Op::SetDetails { title: "The Lamplighter's Ledger".into(), author: "A. Writer".into(), narrator: "N. Reader".into() }).unwrap();
+    p.apply(Op::SetDetails { title: "The Lamplighter's Ledger".into(), author: "A. Writer".into(), narrator: "N. Reader".into(), copyright: String::new() }).unwrap();
     p.commit_direct(|m| {
         for (role, h, _) in SECTIONS {
             let id = m.new_id("s");

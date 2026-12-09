@@ -73,7 +73,7 @@ fn gate_create_approve_restart_and_reopen_elsewhere() {
         let mut p = Project::create(&root, "Untitled").unwrap();
         let c = import::commit(&mut p, &source, &preview).unwrap();
         assert_eq!(p.manifest.title, "The Lamplighter's Ledger", "the title comes from the manuscript");
-        p.apply(Op::SetDetails { title: p.manifest.title.clone(), author: "OpenStage benchmark".into(), narrator: "The owner".into() }).unwrap();
+        p.apply(Op::SetDetails { title: p.manifest.title.clone(), author: "OpenStage benchmark".into(), narrator: "The owner".into(), copyright: String::new() }).unwrap();
         p.apply(Op::AddSection { index: 0, role: SectionRole::OpeningCredits, spoken_heading: "Opening Credits".into() }).unwrap();
         p.apply(Op::LockRevision { revision: c.revision.clone() }).unwrap();
         let ch1 = p.manifest.sections.iter().find(|s| s.spoken_heading == "Chapter One").unwrap().clone();

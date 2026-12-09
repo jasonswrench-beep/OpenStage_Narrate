@@ -172,6 +172,9 @@ pub struct DeliveryManifest {
     pub title: String,
     pub author: String,
     pub narrator: String,
+    /// The book's copyright line, when one is set.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub copyright: String,
     pub created: String,
     pub program: String,
     pub profile: String,
@@ -427,6 +430,7 @@ pub fn deliver_from(root: &Path, m: &Manifest, profile: &Profile, lame: &Lame, s
         title: m.title.clone(),
         author: m.author.clone(),
         narrator: m.narrator.clone(),
+        copyright: m.copyright.clone(),
         created: crate::report::utc_now(),
         program: format!("OpenStage Narrate {}", crate::version()),
         profile: profile.display_name(),

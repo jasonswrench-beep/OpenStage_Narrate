@@ -164,7 +164,7 @@ fn demo_book(folder: &str, long: bool) -> Result<(), String> {
     use narrate_core::wav::{self, WavFormat};
     const RATE: u32 = 48000;
     let mut p = Project::create(&PathBuf::from(folder), "The Lamplighter's Ledger")?;
-    p.apply(Op::SetDetails { title: "The Lamplighter's Ledger".into(), author: "A. Writer".into(), narrator: "N. Reader".into() })?;
+    p.apply(Op::SetDetails { title: "The Lamplighter's Ledger".into(), author: "A. Writer".into(), narrator: "N. Reader".into(), copyright: String::new() })?;
     p.save()?;
     let text = "# Opening Credits\n\nThe Lamplighter's Ledger. Written by A. Writer. Narrated by N. Reader.\n\n\
 # Chapter One\n\nThe lamps along the harbour were lit one by one, and the ledger lay open on the counter.\n\n\
@@ -257,7 +257,7 @@ fn long_book(folder: &str, hours: u32) -> Result<(), String> {
     let started = std::time::Instant::now();
     let chapters = 2 * hours as usize;
     let mut p = Project::create(&PathBuf::from(folder), TITLE)?;
-    p.apply(Op::SetDetails { title: TITLE.into(), author: "A. Writer".into(), narrator: "N. Reader".into() })?;
+    p.apply(Op::SetDetails { title: TITLE.into(), author: "A. Writer".into(), narrator: "N. Reader".into(), copyright: String::new() })?;
     p.save()?;
     // The manuscript: 75,000 words over the chapters, in passages of about 50 words.
     let words_per_chapter = 75_000 / chapters;

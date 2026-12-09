@@ -91,3 +91,10 @@ test("suggested words for the credits, with gaps for missing details", () => {
   assert.equal(creditsWords(book, "closing_credits"), "This has been The Lamplighter's Ledger, written by A. Writer, narrated by [the narrator]. The end.");
   assert.equal(creditsWords(book, "chapter"), null);
 });
+
+test("the closing credits end with the copyright line when there is one", () => {
+  const book = { ...m, title: "The Lamplighter's Ledger", author: "A. Writer", narrator: "N. Reader", copyright: "Copyright 2026 by A. Writer." } as unknown as Manifest;
+  assert.equal(creditsWords(book, "closing_credits"), "This has been The Lamplighter's Ledger, written by A. Writer, narrated by N. Reader. Copyright 2026 by A. Writer. The end.");
+  assert.equal(creditsWords(book, "opening_credits"), "The Lamplighter's Ledger. Written by A. Writer. Narrated by N. Reader.");
+  assert.equal(creditsWords({ ...book, copyright: "  " }, "closing_credits"), "This has been The Lamplighter's Ledger, written by A. Writer, narrated by N. Reader. The end.");
+});

@@ -226,6 +226,8 @@ export function creditsWords(m: Manifest, role: SectionRole): string | null {
   const author = m.author.trim() || "[the author]";
   const narrator = m.narrator.trim() || "[the narrator]";
   if (role === "opening_credits") return `${m.title}. Written by ${author}. Narrated by ${narrator}.`;
-  if (role === "closing_credits") return `This has been ${m.title}, written by ${author}, narrated by ${narrator}. The end.`;
+  // The copyright line, when there is one, is said last before "The end", ending with one full stop.
+  const copyright = (m.copyright ?? "").trim().replace(/[.\s]+$/, "");
+  if (role === "closing_credits") return `This has been ${m.title}, written by ${author}, narrated by ${narrator}.${copyright ? ` ${copyright}.` : ""} The end.`;
   return null;
 }

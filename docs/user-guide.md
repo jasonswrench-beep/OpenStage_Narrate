@@ -136,7 +136,8 @@ after importing, from the book's page.
 After the import, the book's page shows the title, "by" the author and "narrated by" the narrator, and a row of
 buttons:
 
-- **Book details**: the title, author and narrator. **Save the details**.
+- **Book details**: the title, author and narrator, and, if you want one, the copyright line as you will say it (such
+  as "Copyright 2026 by the author"), which the suggested closing credits say before "The end." **Save the details**.
 - **Open the recording booth**, **Edit the audio**, **Proof-listen** and **Master and deliver**: the four stages of
   the work, each opening a panel above the text. They show once a manuscript is imported.
 - **Import a revised manuscript...**
