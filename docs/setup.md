@@ -11,8 +11,9 @@
 | Python 3 | 3.11 | Only to rebuild the benchmark script's Word and EPUB copies (`pip install python-docx`) |
 
 Pinned versions: Rust crates in `Cargo.lock` and `app/src-tauri/Cargo.lock`; npm packages exactly in
-`app/package.json` and `app/package-lock.json` (Tauri CLI 2.12.6, @tauri-apps/api 2.12.5, the same as the rest of the
-suite).
+`app/package.json` and `app/package-lock.json` (Tauri CLI 2.13.1, @tauri-apps/api 2.13.0). Tauri moved from
+2.12 to 2.13 in December 2026 for advisory GHSA-wrw7-89jp-8q8g in glib, which only Linux builds compile; the rest of
+the suite is still on 2.12 until it follows.
 
 ## From a fresh checkout
 
