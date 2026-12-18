@@ -16,6 +16,7 @@ This checklist turns the [OpenStage Narrate Product Proposal](docs/source/OpenSt
 | 05 | Editing and retakes | Correct a read while recording and replace a passage after recording. |
 | 06 | Manual proofing and pickups | Track corrections against the script, listen again, and sign off. |
 | 07 | Mastering and ACX export | Create lossless masters and validate the actual encoded delivery files. |
+| 07b | Repair and clean-up | Lower room noise and repair clicks, plosives, breaths and hum, so a home recording can meet ACX without another program. |
 | 08 | Windows pilot and release | Take a manuscript through a complete audiobook package and verify installation and recovery. |
 | 09 | Optional offline alignment | Suggest possible misreads and omissions for a person to verify. |
 | 10 | Wider distribution | Add tested export presets one destination at a time. |
@@ -166,9 +167,31 @@ This checklist turns the [OpenStage Narrate Product Proposal](docs/source/OpenSt
 
 **Gate.** Produce a two-chapter ACX package with separate credits and retail sample. Every encoded file passes applicable machine checks, a proof-listener approves the package, and one chapter can be replaced without disturbing the rest.
 
+## Phase 07b — Repair and clean-up
+
+**Depends on** Phase 05 timeline and range selection, Phase 07 mastering chain (7.02), and 4.05 room tone per session.
+
+**Result** A narrator in a home room can bring a file that fails on noise or extra sounds within ACX's limits inside the program, and every repair can be heard, compared and undone.
+
+Added at the owner's request (2026-12-18), after comparing the program with two ACX recording guides (Greenlit Audio's *Record It Right* and Starsurfer Media's *ACX-Ready Toolkit*) and with the repair tools narrators commonly use (iZotope RX, a REAPER plug-in chain, AudLit's clean-up). Both guides name the noise floor and mouth, breath and plosive sounds among the commonest rejections. Before this phase the program could measure them but not fix them, and raising a chapter's level raised its noise with it. Repairs follow the same rules as edits: takes stay untouched, every repair is an operation that can be undone after reopening, and anything that needs listening is never shown as a pass.
+
+- [ ] **7b.01 — Reduce steady room noise.** Learn the noise from the session's approved room tone and reduce it as a mastering stage before compression, with a limit on how far it reduces. Add a gentle downward expander for the gaps between phrases. Show the noise floor before and after, bypass and level-matched A/B like the other stages, and flag a chapter for listening when the reduction is strong enough to change the voice. Keep the limits and the "audible" threshold as working values tuned by listening.
+- [ ] **7b.02 — Show a spectrogram.** Draw a chapter's spectrogram in the editor beside the waveform, cached and read in chunks like the peaks so long chapters stay responsive. Give its selection the same keyboard access and words for screen readers as the waveform's.
+- [ ] **7b.03 — Repair a selected range.** Turn down a selection by a set amount, replace it with matching room tone, or rebuild a very short span from the audio on either side. Each repair is an edit over the untouched take, auditioned with its surroundings before it is kept.
+- [ ] **7b.04 — Repair mouth clicks.** Find short clicks and lip smacks between and inside words, and repair them without dulling the consonants around them. List what was found and repaired so each can be heard before and after, and kept or undone one at a time.
+- [ ] **7b.05 — Soften plosives.** Find the low-frequency bursts of p and b sounds and reduce only the burst, leaving the rest of the word unchanged.
+- [ ] **7b.06 — Lower breaths.** Find breaths and turn them down by a set amount instead of cutting them, so the timing of the read stays as it was. Flag a breath louder than the speech around it.
+- [ ] **7b.07 — Remove hum.** Detect mains hum (50 or 60 Hz and its harmonics) in the room tone and remove only the frequencies found. Do nothing when no hum is found.
+- [ ] **7b.08 — Match pickups to their session.** Add a few bands of equalisation to the mastering preset. Offer to match a pickup's tone and level to the audio around its joins. Warn when a session's room tone differs from the others in the chapter in level or character.
+- [ ] **7b.09 — Suggest issues for listening.** Scan a chapter for clicks, plosives, loud breaths, noise spikes, clipping, unusually long pauses and abrupt cuts. Send each one to the pickup queue as a suggestion marked review required, which a listener accepts, repairs or dismisses. Running the scan again does not repeat a suggestion already dismissed.
+- [ ] **7b.10 — Warn on true peak.** When a file's sample peak passes ACX's −3 dB but its true peak is higher, say so as a warning, not a failure. Add the rule to `core/profiles/acx.json` and raise the profile's version.
+- [ ] **7b.11 — Test every repair against known defects.** Add generated fixtures with known noise, hum, clicks, plosives and breaths and the expected result of each repair. Then try each repair on the owner's own narration (Recording A, B…) and record what a person heard, kept apart from what the tests measured.
+
+**Gate.** On the generated fixtures, each repair reaches its expected result and leaves speech within a set difference of the clean original. A real home recording that fails the noise floor passes after repair, and a proof-listener judges the voice natural. Every repair is undone correctly after reopening, and no take is changed.
+
 ## Phase 08 — Windows pilot and release
 
-**Depends on** Phase 07.
+**Depends on** Phases 07 and 07b.
 
 **Result** A first production build validated on a realistic book and clean Windows installations.
 
@@ -220,7 +243,7 @@ This checklist turns the [OpenStage Narrate Product Proposal](docs/source/OpenSt
 
 - [ ] **11.01 — Port capture and playback to macOS.** Verify CoreAudio device selection and microphone permissions, native and project rate conversion, headphone cueing, latency, and interruption recovery. Exercise real hardware. What the current code needs for macOS, found by reading it on 2026-12-05 (nothing built on a Mac yet): `docs/macos-port.md`.
 - [ ] **11.02 — Package and test macOS.** Verify clean installation, signing and notarization for the chosen distribution, offline use, Windows project interchange, and round-trip export measurements on supported hardware.
-- [ ] **11.03 — Improve import and restoration where needed.** Evaluate PDF with extractable text and a reading-order preview, a spectrogram, selective breath attenuation, and targeted de-clicking. Use real pilot defects and confirm that repair leaves the surrounding read natural.
+- [ ] **11.03 — Improve import and restoration where needed.** Evaluate PDF with extractable text and a reading-order preview. The spectrogram, breath attenuation and de-clicking moved to phase 07b (2026-12-18); here, evaluate any further restoration that real pilot defects call for, such as de-reverb or rebuilding clipped peaks, and confirm that repair leaves the surrounding read natural.
 - [ ] **11.04 — Evaluate specialist workflows separately.** Consider DAW marker interchange, multiple human narrators, billing or session timers, and accessible talking-book delivery such as EPUB 3 media overlays or DAISY. Give each feature its own intake requirements and test instead of assuming a shared retail export covers it.
 
 **Gate.** A macOS user can deliver the same benchmark book from a project copied from Windows, with successful capture, recovery, pickups, and ACX checks.
