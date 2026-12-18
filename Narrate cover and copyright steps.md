@@ -1,7 +1,7 @@
 # OpenStage Narrate: the cover picture and the copyright
 
 These steps were checked against the code of OpenStage Narrate on `main` (commit `113ec44`, version 0.0.4), and the
-copyright field added on 9 December 2026, which is not yet committed or released. The cover
+copyright field added on 9 December 2026 (commit `3488e6b`), which is not yet released. The cover
 steps come from reading the code; the copyright steps were also tried in a development build.
 
 **Narrate has a cover feature.** You add a cover picture in the **Mastering and delivery** panel. Narrate checks its
