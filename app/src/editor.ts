@@ -9,11 +9,11 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { BookView, Edit, EditView, MarkLink, Op, ProjectView, PunchDone, Section, Tried } from "./booktypes.ts";
+import type { BookView, Click, ClickScan, Edit, EditView, MarkLink, Op, ProjectView, PunchDone, Section, Tried } from "./booktypes.ts";
 import { frameClock } from "./boothview.ts";
 import { button, el, say, type Child } from "./dom.ts";
 import { commandHeld, KEYS } from "./keys.ts";
-import { bandAt, bleedWords, follow, freqTicks, issueWords, joinNear, lengthChangeWords, linkSummary, moveFor, nearestPause, opening, parseSpectrogram, placeWords, REPAIR_KINDS, repairListenRange, repairRefusal, repairStillFits, rippleWords, seconds, segmentAt, shade, snapSelection, spectroWords, waveKeys, zoom, type Place, type RepairKind, type Spectro, type Window } from "./editview.ts";
+import { bandAt, bleedWords, clickListenRange, clickRepair, clicksToRepair, clickSummary, clickWords, CLICKS_SHOWN, follow, freqTicks, issueWords, joinNear, lengthChangeWords, linkSummary, moveFor, nearestPause, opening, parseSpectrogram, placeWords, REPAIR_KINDS, repairListenRange, repairRefusal, repairStillFits, rippleWords, seconds, segmentAt, shade, snapSelection, spectroWords, waveKeys, zoom, type Place, type RepairKind, type Spectro, type Window } from "./editview.ts";
 
 export interface EditorHooks {
   setView(v: BookView): void;
@@ -637,6 +637,110 @@ async function repairKeep(): Promise<void> {
   }
 }
 
+// ---- Mouth clicks (7b.04) ---------------------------------------------------------------------------------------
+
+/** The last search for clicks: in which section, on which edit revision (kept up to date through the repairs made
+ * from the list, so only another change makes it stale), and what it found. */
+let clickScan: { section: string; revision: number; scan: ClickScan } | null = null;
+let clickSearching = false;
+
+function clicksNow(): typeof clickScan {
+  return clickScan && ev && clickScan.section === ev.section && clickScan.revision === ev.revision ? clickScan : null;
+}
+
+/** The new revision of the section after an edit made from the list, so the list stays current. */
+function revisionIn(v: BookView, section: string): number | null {
+  return v.project?.manifest.timelines?.find((t) => t.section === section)?.revision ?? null;
+}
+
+async function clicksFind(): Promise<void> {
+  if (!ev || clickSearching) return;
+  const section = ev.section;
+  clickSearching = true;
+  say("Searching the chapter for mouth clicks…");
+  hooks.render();
+  try {
+    const scan = await call<ClickScan>("edit_find_clicks", { section });
+    if (!scan || !ev || ev.section !== section) return;
+    clickScan = { section, revision: scan.revision, scan };
+    say(clickSummary(scan, ev.segments));
+  } finally {
+    clickSearching = false;
+    hooks.render();
+    document.getElementById("clicks-find")?.focus();
+  }
+}
+
+/** Repairs these clicks, each as its own edit; then the list follows the new revision. */
+async function clicksRepair(list: Click[], done: string): Promise<void> {
+  const c = clicksNow();
+  if (!c || !ev || busy || list.length === 0) return;
+  busy = true;
+  try {
+    const v = await call<BookView>("edit_repair_clicks", { section: c.section, spans: list.map((k) => [k.from, k.to]) });
+    if (!v) return;
+    const rev = revisionIn(v, c.section);
+    if (rev !== null) c.revision = rev;
+    repairTry = null;
+    stale = true;
+    hooks.setView(v);
+    say(done);
+  } finally {
+    busy = false;
+  }
+}
+
+/** Takes one repaired click back, whenever it was repaired. */
+async function clickTakeBack(k: Click, index: number): Promise<void> {
+  const c = clicksNow();
+  const seg = ev && clickRepair(k, ev.segments);
+  if (!c || !ev || !seg || busy) return;
+  busy = true;
+  try {
+    const v = await call<BookView>("book_apply", { op: { op: "edit", section: c.section, edit: { edit: "undo_rebuild", segment: seg.id } } });
+    if (!v) return;
+    const rev = revisionIn(v, c.section);
+    if (rev !== null) c.revision = rev;
+    stale = true;
+    hooks.setView(v);
+    say(`Click ${index + 1} is back as it was; the other repairs stay.`);
+  } finally {
+    busy = false;
+  }
+}
+
+/** Plays a second either side of a click: before (as it was) or after (repaired, or with a rebuild tried). */
+async function clickHear(k: Click, index: number, after: boolean): Promise<void> {
+  if (!ev) return;
+  const [from, to] = clickListenRange(k, ev.rate, ev.length);
+  const seg = clickRepair(k, ev.segments);
+  const what = `click ${index + 1}, a second either side`;
+  if (seg) {
+    if (after) return play(from, to, null, `Listening after: ${what}, repaired.`);
+    return play(from, to, { edit: "undo_rebuild", segment: seg.id }, `Listening before: ${what}, as it was.`);
+  }
+  if (!after) return play(from, to, null, `Listening before: ${what}, as it is.`);
+  // The program holds one rebuild being tried at a time: a selection's tried repair gives way to this one.
+  if (repairTry) {
+    repairTry = null;
+    document.getElementById("repair-tried")?.remove();
+  }
+  const tried = await call<Tried>("edit_rebuild_try", { section: ev.section, from: k.from, to: k.to });
+  if (!tried) return;
+  await play(from, to, null, `Listening after: ${what}, with a rebuild tried (not kept).`, true);
+}
+
+/** Selects a click and shows it closely in the waveform. */
+function clickSelect(k: Click, index: number): void {
+  if (!ev) return;
+  place = { at: k.from, sel: [k.from, k.to] };
+  const half = Math.round(ev.rate / 4);
+  win = { from: Math.max(0, k.from - half), to: Math.min(ev.length, k.to + half) };
+  hooks.render();
+  document.getElementById("wave")?.focus();
+  say(`Click ${index + 1} selected.`);
+}
+
 // ---- Punch and roll (5.04) -------------------------------------------------------------------------------------
 
 async function punchStart(): Promise<void> {
@@ -806,6 +910,52 @@ function repairGroup(v: EditView, disabled: boolean): HTMLElement {
   );
 }
 
+/** Mouth clicks (7b.04): find them, hear each before and after, repair or take back each on its own. */
+function clicksGroup(v: EditView, disabled: boolean): HTMLElement {
+  const c = clicksNow();
+  const r = v.rate;
+  const outdated = !!clickScan && clickScan.section === v.section && !c;
+  const toRepair = c ? clicksToRepair(c.scan, v.segments) : [];
+  const small = "button button--small";
+  return el(
+    "fieldset",
+    { class: "editor-group", disabled },
+    el("legend", {}, "Mouth clicks"),
+    el("p", { class: "muted" }, "Finds short clicks and lip smacks in this chapter. Each repair rebuilds only the click from the audio either side, as its own edit, so the consonants around it keep their edges and each repair can be heard before and after and taken back on its own."),
+    el(
+      "div",
+      { class: "actions" },
+      button(clickSearching ? "Searching…" : c ? "Find them again" : "Find mouth clicks", () => void clicksFind(), { class: small, id: "clicks-find", "data-key": "clicks-find", disabled: clickSearching }),
+      toRepair.length > 0 &&
+        button(`Repair the ${toRepair.length} marked clearly cleaner`, () => void clicksRepair(toRepair, `Repaired ${toRepair.length} ${toRepair.length === 1 ? "click" : "clicks"}, each as its own edit. Take any back from the list, or undo.`), { class: `${small} button--primary`, "data-key": "clicks-repair-clear" }),
+    ),
+    outdated && el("p", { id: "clicks-summary" }, "The chapter has changed since the search; find them again."),
+    c && el("p", { id: "clicks-summary" }, clickSummary(c.scan, v.segments)),
+    c &&
+      c.scan.clicks.length > 0 &&
+      el(
+        "ol",
+        { class: "clicks-list", id: "clicks-list" },
+        ...c.scan.clicks.slice(0, CLICKS_SHOWN).map((k, i) => {
+          const seg = clickRepair(k, v.segments);
+          const n = i + 1;
+          return el(
+            "li",
+            { "data-key": `click-${n}` },
+            el("span", {}, clickWords(k, i, r, !!seg)),
+            " ",
+            button("Select it", () => clickSelect(k, i), { class: small, "aria-label": `Select click ${n}` }),
+            button("Before", () => void clickHear(k, i, false), { class: small, "aria-label": `Listen before, click ${n}`, "data-key": `click-${n}-before` }),
+            button("After", () => void clickHear(k, i, true), { class: small, "aria-label": `Listen after, click ${n}`, "data-key": `click-${n}-after` }),
+            seg
+              ? button("Take it back", () => void clickTakeBack(k, i), { class: small, "aria-label": `Take back the repair of click ${n}`, "data-key": `click-${n}-back` })
+              : button("Repair it", () => void clicksRepair([k], `Click ${n} repaired, as its own edit.`), { class: small, "aria-label": `Repair click ${n}`, "data-key": `click-${n}-repair` }),
+          );
+        }),
+      ),
+  );
+}
+
 function num(id: string, label: string, value: number, attrs: Record<string, string> = {}): HTMLElement {
   return el("label", { class: "inline-label", for: id }, `${label} `, el("input", { type: "number", id, value: String(value), class: "number-input", ...attrs }));
 }
@@ -958,6 +1108,7 @@ export function editorPanel(p: ProjectView, s: Section): HTMLElement | null {
       ),
     ),
     repairGroup(v, punching || recordingPickup),
+    clicksGroup(v, punching || recordingPickup),
     el(
       "fieldset",
       { class: "editor-group", disabled: punching || recordingPickup },
@@ -1161,6 +1312,7 @@ export async function initEditor(h: EditorHooks): Promise<void> {
 /** The project closed: forget the edit being shown. */
 export function editorClosed(): void {
   fixFor = null;
+  clickScan = null;
   pendingPlace = null;
   ev = null;
   evFor = null;

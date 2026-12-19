@@ -407,7 +407,23 @@ export type Edit =
   | { edit: "room_tone"; from: number; to: number; take: string | null; gain_db: number }
   | { edit: "insert_room_tone"; at: number; len: number; take: string | null; gain_db: number }
   | { edit: "turn_down"; from: number; to: number; by_db: number }
-  | { edit: "rebuild"; from: number; to: number; take: string; start: number };
+  | { edit: "rebuild"; from: number; to: number; take: string; start: number }
+  | { edit: "undo_rebuild"; segment: string };
+
+/** A mouth click found (7b.04): the span to rebuild, how far it stands out, and whether a rebuild is clearly
+ * cleaner than leaving it. */
+export interface Click {
+  from: number;
+  to: number;
+  strengthDb: number;
+  clear: boolean;
+}
+
+/** A search for clicks, and the edit revision it was made on. */
+export interface ClickScan {
+  revision: number;
+  clicks: Click[];
+}
 
 export interface SegmentView {
   id: string;

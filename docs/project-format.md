@@ -111,8 +111,11 @@ chapter's length or any position; it is shortened to what audio there is. Equal-
 the same take (a gain change), which use straight lines. A new join gets 5 ms unless the edit says otherwise.
 
 Every edit is an operation in the journal (`create_timeline`, `edit` with one of `split`, `delete`, `trim`, `move`,
-`gain`, `fades`, `crossfade`, `insert`, `replace`, `punch_in`, `room_tone`, `insert_room_tone`; `undo`, `redo`,
-`set_ripple`, `resolve_mark`), applied from the manifest alone, so replaying gives the same segments and ids.
+`gain`, `fades`, `crossfade`, `insert`, `replace`, `punch_in`, `room_tone`, `insert_room_tone`, `turn_down`,
+`undo_rebuild`; `undo`, `redo`, `set_ripple`, `resolve_mark`; and `rebuild`, which enters a repair take with its edit),
+applied from the manifest alone, so replaying gives the same segments and ids. `undo_rebuild` (7b.04) takes back one
+rebuild, named by its repair segment, wherever it sits in the history: the pieces it replaced come back at the same
+place, with any gain change made over it since, and every later edit stays.
 
 Passages are found in the edited audio from the takes' anchors: the newest take whose anchor is still heard wins (so a
 pickup's own anchor takes over from the reading it replaced). A passage whose linked audio was cut or replaced, or is

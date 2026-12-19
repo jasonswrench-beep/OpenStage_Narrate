@@ -260,4 +260,118 @@ Found and fixed while driving:
 - A file in `repairs/` that is tried and not kept stays in the folder, unnamed by the project. It is small, and the
   format document says it can be deleted.
 
-**Next unblocked task:** 7b.04, repairing mouth clicks.
+## 7b.04 Repair mouth clicks: implemented, verified in a test and in the window (2026-12-19)
+
+**What was built.**
+
+- **Finding** (`core/src/declick.rs`, `scan`):
+  - The chapter's edited audio is rendered in 10 s stretches and learned as a linear predictor (Burg, order 16,
+    20 ms blocks). The predictor's error, the residual, is followed sample by sample. Speech is mostly predicted
+    well; a click stands far out.
+  - A candidate is a residual more than 8 times its level over the 25 ms around it. That level is the median of
+    5 ms pieces, so a click does not raise its own bar.
+  - Three things in speech that also stand out are left alone:
+    - The voice's own pulses: a click must be at least twice any other residual within 25 ms.
+    - Consonant onsets: the residual just after is over 3 times what it was just before.
+    - Anything longer than 4 ms.
+  - The span follows the click's ring past the burst while it stands out:
+    - Outside a voice, by its high frequencies.
+    - Inside one, by how far the audio differs from itself one pitch period earlier, against the most it did in the
+      two periods before.
+  - Each span is then checked by rebuilding it in a copy and searching again. Anything left next to it is taken in,
+    up to the 30 ms rebuild limit.
+  - Each click is marked **clearly cleaner** when rebuilding known audio just beside it, at six offsets, came out
+    well under the click: the worst of the six, by a factor of 2.
+- **Repairing**:
+  - Each click is a 7b.03 rebuild over a repair take, as its own edit (`edit_repair_clicks` writes and applies them
+    one at a time).
+  - **Take it back** is a new edit, `undo_rebuild`. It finds the change that entered that repair segment in the
+    history and puts back the pieces it replaced, at the same place, with any gain change made over it since. Every
+    other repair and every later edit stays.
+  - Undo still takes back the newest edit.
+- **Changes to the 7b.03 rebuild**, found while repairing the demo's clicks, whose voice is a very steady tone:
+  - Each end of a rebuilt span now meets the audio beside it without a step. It is moved by a smooth correction
+    where a one-sample prediction says it is off by more than that prediction's own usual error.
+  - Linear prediction no longer needs a 2× lower error than repeating a period, except where its guess has faded
+    more than 3 dB under the audio. Before, a period repeated at the wrong loudness was chosen over a closer
+    prediction.
+  - The 7b.03 tests and `drive-repair.mjs` (all 23 steps) pass unchanged.
+- **The window**: a **Mouth clicks** group in the editor.
+  - **Find mouth clicks** gives a summary and a list.
+  - Each click is in words: where, how long, how far over the sound around it, whether a rebuild is clearly
+    cleaner, and whether it is repaired.
+  - Each has **Select it**, **Before**, **After**, and **Repair it** or **Take it back**. **Repair the N marked
+    clearly cleaner** repairs those at once, each as its own edit.
+  - The list says when the chapter has changed since the search.
+- `narrate-project demo-book FOLDER --clicks` puts five clicks in Chapter One:
+  - 0.6 to 2.0 ms long, from 0.015 to 0.05 in level.
+  - Its phrases fade in and out over 20 ms, so their edges are not clicks.
+
+**Verified in a test** (`cargo test -p narrate-core declick`, 48 and 44.1 kHz):
+
+- Generated speech: vowels from glottal pulses through three formants, stop and hiss consonants, and room noise.
+  - With no clicks, nothing is found.
+  - With nine clicks placed, in pauses and inside vowels, all nine are found, each span covering its onset. No span
+    touches a consonant, and none is longer than 4 ms plus the margins.
+- Inside a vowel peaking at 0.35, clicks down to 0.02 (24.9 dB under the vowel) are found at both rates. In a
+  noiseless vowel, a 0.05 click is found and the vowel alone gives nothing.
+- A 10 ms burst is not a click.
+- Each of the nine was repaired as its own edit through the project:
+  - The five in pauses came out 15.6 to 29.1 dB less, and all were marked clearly cleaner.
+  - The four inside vowels came out 21.3, −0.5, 0.1 and −2.8 dB less. None was marked clearly cleaner: a rebuild
+    inside a fast-changing vowel is not faithful every time. That is why the mark exists, and why those four are
+    left to listening.
+  - The test holds every click marked clearly cleaner to more than 10 dB less.
+  - No sample outside the spans changed, and the consonants are identical.
+  - Searching again finds nothing over a repair marked clearly cleaner.
+- After a later gain edit, taking back one repair brings that click back exactly as it was. The search finds it
+  again, the other repairs stay, and the gain edit stays. A segment that is not a repair is refused.
+- Speed: a 60 s chapter at 48 kHz is searched in 0.34 s, about 20 s per hour of audio.
+
+**Verified in the window.** `tools/dev/drive-clicks.mjs` (new) drove a development build on `narrate-project demo-book
+FOLDER --clicks`:
+
+- It used a fresh WebView2 folder; the booth was never opened. The window was on screen two and the output silenced.
+- The recent-projects list was put back after each run, checked against a copy.
+- All 27 steps passed on the final run:
+  - The search found the five clicks at the places they were put, each in words and marked clearly cleaner, with
+    the summary also said on the status line. Finding changed nothing.
+  - Before and After played for a click not yet repaired, After with a rebuild tried and not kept. The chapter was
+    still unchanged.
+  - One click was repaired as its own edit, and its line and button changed. The button then offered the other
+    four, and they were repaired: five pieces of rebuilt audio, five edits, the length unchanged.
+  - One was taken back, as one more edit named in words, and the other four stayed. Before and After played it as
+    it was and repaired.
+  - Select it selected a click in the waveform, in hundredths, with the focus there.
+  - Undo made the list out of date, in words, and brought the taken-back repair back.
+  - Searching again with all five repaired found none.
+  - Chapter Two, which has no clicks, found none.
+- Screenshots: `clicks-1-found.png`, `clicks-2-repaired.png`, `clicks-3-none.png` (not committed).
+
+Found and fixed while driving:
+
+- **Searching again after all five were repaired found two "clicks", at the edges of two repairs.** The demo's voice
+  is a steady tone. The rebuild there had repeated a period at the loudness it had before the click, while the tone
+  was swelling, leaving a step at the span's end.
+  - The rebuild's choice of method was the cause; it is now fixed in the rebuild (above).
+  - So is the end-matching.
+  - A click's ring inside a voice is now followed.
+  - Each span is now checked by repairing it in a copy.
+- **The status-line check failed although the status was right.** The status line is written 50 ms after it is
+  cleared, so a screen reader says it again; the script now waits for it.
+
+**Not done.**
+
+- Nothing was listened to. Every threshold is a working value, measured on generated speech and clicks:
+  - The 8× residual, 2× isolation and 3× onset ratios.
+  - The 4 ms longest click.
+  - The 2× bar for clearly cleaner.
+  - 7b.11 tunes them on the owner's recordings, heard.
+- Real voices are untested: creaky voice, breathy onsets, plosives that pop, and lip smacks that run longer than
+  4 ms. Some of these will be found that should not be, or missed.
+- Inside a word a rebuild is often no better than the click, by measurement; the list says so and leaves it to
+  listening. A better repair inside words (for example, spectral interpolation) would be new work, agreed first.
+- No screen reader was run. The list is an ordered list of words with labelled buttons, and the status line says
+  each step.
+
+**Next unblocked task:** 7b.05.

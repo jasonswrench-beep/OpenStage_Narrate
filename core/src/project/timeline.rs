@@ -74,6 +74,9 @@ pub enum Edit {
     /// Replaces a very short range with the same length of a repair take, from its frame `start` (checklist 7b.03).
     /// The repair continues the audio either side, so its joins have no crossfade (one would let the defect through).
     Rebuild { from: u64, to: u64, take: String, start: u64 },
+    /// Takes back one rebuild, whenever it was made (a click repaired, checklist 7b.04): its piece of rebuilt audio
+    /// is replaced by the audio it replaced, found in the edit history. Other edits made since stay.
+    UndoRebuild { segment: String },
 }
 
 /// What a take is, as an edit needs to know it.
@@ -446,6 +449,56 @@ fn compute(m: &Manifest, tl: &Timeline, edit: &Edit, cx: &mut Ctx) -> Result<Edi
             let (s, a, b) = cx.splice(segs, *from, *to, vec![seg], ripple, 0)?;
             // Times are in tenths, so a span this short is named by its length and where it starts.
             Edited { segments: s, label: format!("Rebuild {} at {} from the audio either side", seconds_words(to - from, rate), c(*from)), joins: vec![a, b] }
+        }
+        Edit::UndoRebuild { segment } => {
+            let i = find_segment(segs, segment)?;
+            let cur = &segs[i];
+            let not = || "that piece is not rebuilt audio".to_string();
+            let Source::Take { take, .. } = &cur.source else { return Err(not()) };
+            if cx.takes.get(take).map(|t| t.kind) != Some(TakeKind::Repair) {
+                return Err(not());
+            }
+            // The edit that put this piece in: what it replaced is in its change, at the same place (a rebuild keeps
+            // the length), and any gain given to the piece since is carried over.
+            let (change, j) = tl
+                .undo
+                .iter()
+                .rev()
+                .find_map(|c| c.after.iter().position(|s| s.id == *segment).map(|j| (c, j)))
+                .ok_or("the audio this repair replaced is older than the edit history keeps, so it cannot be brought back on its own")?;
+            let off: u64 = change.after[..j].iter().map(|s| s.len).sum();
+            let delta = cur.gain_db - change.after[j].gain_db;
+            let mut pieces = Vec::new();
+            let mut pos = 0;
+            for s in &change.before {
+                let (a, b) = (pos, pos + s.len);
+                pos = b;
+                let (lo, hi) = (a.max(off), b.min(off + cur.len));
+                if lo >= hi {
+                    continue;
+                }
+                let mut p = s.clone();
+                p.id = cx.ids.next();
+                p.len = hi - lo;
+                if let Source::Take { start, .. } = &mut p.source {
+                    *start += lo - a;
+                }
+                p.gain_db = (s.gain_db + delta).clamp(-MAX_GAIN_DB, MAX_GAIN_DB);
+                p.fade_in = 0;
+                p.fade_out = 0;
+                if pieces.is_empty() {
+                    p.crossfade = cur.crossfade;
+                }
+                pieces.push(p);
+            }
+            if pieces.iter().map(|p| p.len).sum::<u64>() != cur.len {
+                return Err("the audio this repair replaced cannot be found in the edit history".into());
+            }
+            let at = starts(segs)[i];
+            let mut s = segs.clone();
+            s.splice(i..=i, pieces);
+            fit(&mut s, cx.takes);
+            Edited { segments: s, label: format!("Take back the rebuild of {} at {}", seconds_words(cur.len, rate), c(at)), joins: vec![at, at + cur.len] }
         }
         Edit::Fades { segment, fade_in, fade_out } => {
             let i = find_segment(segs, segment)?;

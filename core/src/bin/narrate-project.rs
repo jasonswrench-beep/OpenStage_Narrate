@@ -19,6 +19,8 @@ narrate-project: OpenStage Narrate book projects
   narrate-project demo-book FOLDER --noisy  The same in a noisy room (steady noise about -55 dB, over ACX's -60
                                             once the level is raised) with an approved room tone, for trying the
                                             noise reduction (checklist 7b.01)
+  narrate-project demo-book FOLDER --clicks The same with five generated mouth clicks in Chapter One (three in
+                                            pauses, two inside phrases), for finding and repairing them (7b.04)
   narrate-project demo-book FOLDER --hours N
                                             A long book (checklist 8.02): credits, 2N chapters of 30 minutes, each
                                             its own take on disk, and a manuscript of about 300 pages. Generated
@@ -35,9 +37,10 @@ fn main() {
         Some("import") if args.len() == 3 => import_into(&args[1], &args[2]),
         Some("show") if args.len() == 2 => show(&args[1]),
         Some("lock") if args.len() == 2 => lock(&args[1]),
-        Some("demo-book") if args.len() == 2 => demo_book(&args[1], false, false),
-        Some("demo-book") if args.len() == 3 && args[2] == "--long" => demo_book(&args[1], true, false),
-        Some("demo-book") if args.len() == 3 && args[2] == "--noisy" => demo_book(&args[1], false, true),
+        Some("demo-book") if args.len() == 2 => demo_book(&args[1], false, false, false),
+        Some("demo-book") if args.len() == 3 && args[2] == "--long" => demo_book(&args[1], true, false, false),
+        Some("demo-book") if args.len() == 3 && args[2] == "--noisy" => demo_book(&args[1], false, true, false),
+        Some("demo-book") if args.len() == 3 && args[2] == "--clicks" => demo_book(&args[1], false, false, true),
         Some("demo-book") if args.len() == 4 && args[2] == "--hours" => match args[3].parse::<u32>() {
             Ok(h) if (1..=24).contains(&h) => long_book(&args[1], h),
             _ => Err("--hours takes a whole number from 1 to 24".into()),
@@ -162,7 +165,8 @@ fn lock(folder: &str) -> Result<(), String> {
 /// With `long`, Chapter Two is one ten-minute take used twelve times over, so it runs past ACX's 120-minute file limit
 /// (for splitting, and a package slow enough to cancel) while the take on disk stays small. With `noisy`, the room's
 /// steady noise is about -55 dB RMS (white), and five seconds of the same room are recorded and approved as room tone.
-fn demo_book(folder: &str, long: bool, noisy: bool) -> Result<(), String> {
+/// With `clicks`, Chapter One has five mouth clicks (`DEMO_CLICKS`).
+fn demo_book(folder: &str, long: bool, noisy: bool, clicks: bool) -> Result<(), String> {
     use narrate_core::project::model::*;
     use narrate_core::project::takes::{self, NewTake};
     use narrate_core::record::Finished;
@@ -195,7 +199,10 @@ fn demo_book(folder: &str, long: bool, noisy: bool) -> Result<(), String> {
         let id = p.manifest.sections.iter().find(|s| s.spoken_heading == *heading).map(|s| s.id.clone()).ok_or_else(|| format!("the demo manuscript has no section {heading}"))?;
         p.apply(Op::SetRole { section: id.clone(), role: *role })?;
         let long_one = long && *heading == "Chapter Two";
-        let samples = demo_reading(RATE, if long_one { 240 } else { *phrases }, n as u32 + 1, if noisy { NOISY_ROOM } else { QUIET_ROOM });
+        let mut samples = demo_reading(RATE, if long_one { 240 } else { *phrases }, n as u32 + 1, if noisy { NOISY_ROOM } else { QUIET_ROOM }, clicks);
+        if clicks && *heading == "Chapter One" {
+            add_clicks(&mut samples, RATE);
+        }
         let (take, path) = takes::begin(&mut p, NewTake { kind: TakeKind::Reading, section: Some(&id), device: device.clone(), sample_rate: RATE, bits: 24 })?;
         wav::write_all(&path, WavFormat::pcm(RATE, 1, 24), &samples).map_err(|e| e.to_string())?;
         takes::finish(&mut p, &take, &Finished { frames: samples.len() as u64, interrupted: None, overruns_at: vec![], overrun_frames: 0 })?;
@@ -217,17 +224,39 @@ fn demo_book(folder: &str, long: bool, noisy: bool) -> Result<(), String> {
         p.apply(Op::SetRoomTone { take, setup: RoomToneSetup { microphone: "Generated audio".into(), gain: String::new(), position: String::new(), approved: true } })?;
         p.save()?;
     }
-    println!("Made the demo book in {} ({} sections, generated audio{}).", p.root().display(), plan.len(), if noisy { ", a noisy room with approved room tone" } else { "" });
+    let extra = match (noisy, clicks) {
+        (true, _) => ", a noisy room with approved room tone",
+        (_, true) => ", five mouth clicks in Chapter One",
+        _ => "",
+    };
+    println!("Made the demo book in {} ({} sections, generated audio{extra}).", p.root().display(), plan.len());
     Ok(())
+}
+
+/// The demo's mouth clicks in Chapter One: (seconds, ring in Hz, milliseconds, peak). Chapter One is a second of
+/// room tone, then phrases of two seconds with 0.6 s pauses: 0.95 s is just before the first phrase, 3.3 and 5.9 s
+/// are in pauses, 4.5 and 9.4 s are inside phrases.
+const DEMO_CLICKS: [(f64, f64, f64, f32); 5] = [(0.95, 3000.0, 1.0, 0.02), (3.3, 4500.0, 0.6, 0.03), (4.5, 4000.0, 1.2, 0.04), (5.9, 3500.0, 2.0, 0.015), (9.4, 5000.0, 0.8, 0.05)];
+
+/// Adds the demo's clicks: a ring dying away, as a mouth click sounds.
+fn add_clicks(x: &mut [f32], rate: u32) {
+    for (at, f, ms, peak) in DEMO_CLICKS {
+        let start = (at * rate as f64) as usize;
+        let n = (ms / 1000.0 * rate as f64) as usize;
+        for i in 0..n.min(x.len().saturating_sub(start)) {
+            let t = i as f64;
+            x[start + i] += peak * ((-t / (n as f64 / 3.0)).exp() * (std::f64::consts::TAU * f * t / rate as f64).sin()) as f32;
+        }
+    }
 }
 
 /// The demo's room noise: quiet (about -85 dB RMS), or noisy (about -55 dB, white).
 const QUIET_ROOM: f32 = 0.0001;
 const NOISY_ROOM: f32 = 0.0031;
 
-fn demo_reading(rate: u32, phrases: usize, seed: u32, room: f32) -> Vec<f32> {
+fn demo_reading(rate: u32, phrases: usize, seed: u32, room: f32, smooth: bool) -> Vec<f32> {
     let mut x = Vec::new();
-    demo_reading_into(rate, phrases, seed, room, |chunk| {
+    demo_reading_into(rate, phrases, seed, room, smooth, |chunk| {
         x.extend_from_slice(chunk);
         Ok(())
     })
@@ -236,8 +265,9 @@ fn demo_reading(rate: u32, phrases: usize, seed: u32, room: f32) -> Vec<f32> {
 }
 
 /// The generated reading, handed over a phrase at a time (a second of room tone first, three at the end), so a long
-/// take can be written as it is made.
-fn demo_reading_into(rate: u32, phrases: usize, seed: u32, room: f32, mut out: impl FnMut(&[f32]) -> Result<(), String>) -> Result<u64, String> {
+/// take can be written as it is made. With `smooth`, each phrase fades in and out over 20 ms instead of starting and
+/// stopping at once (a hard edge is itself a click, which the click demo leaves out).
+fn demo_reading_into(rate: u32, phrases: usize, seed: u32, room: f32, smooth: bool, mut out: impl FnMut(&[f32]) -> Result<(), String>) -> Result<u64, String> {
     let mut s = seed.wrapping_mul(2654435761) | 1;
     let mut noise = move || {
         s = s.wrapping_mul(1664525).wrapping_add(1013904223);
@@ -252,7 +282,8 @@ fn demo_reading_into(rate: u32, phrases: usize, seed: u32, room: f32, mut out: i
             let swell = 0.55 + 0.45 * (std::f32::consts::TAU * 3.0 * t).sin();
             let f = 170.0 + 15.0 * (k % 8) as f32;
             let v = 0.03 * swell * ((std::f32::consts::TAU * f * t).sin() + 0.5 * (std::f32::consts::TAU * 2.0 * f * t).sin() + 0.25 * (std::f32::consts::TAU * 4.0 * f * t).sin());
-            x.push(v + noise());
+            let edge = if smooth { (i.min(2 * r - 1 - i) as f32 / (0.02 * rate as f32)).min(1.0) } else { 1.0 };
+            x.push(v * edge + noise());
         }
         let pause = if k + 1 == phrases { 3 * r } else { 6 * r / 10 };
         x.extend((0..pause).map(|_| noise()));
@@ -317,7 +348,7 @@ fn long_book(folder: &str, hours: u32) -> Result<(), String> {
         p.apply(Op::SetRole { section: id.clone(), role: *role })?;
         let (take, path) = takes::begin(&mut p, NewTake { kind: TakeKind::Reading, section: Some(&id), device: device.clone(), sample_rate: RATE, bits: 24 })?;
         let mut w = SafeWavWriter::create(&path, WavFormat::pcm(RATE, 1, 24)).map_err(|e| e.to_string())?;
-        let frames = demo_reading_into(RATE, *phrases, n as u32 + 1, QUIET_ROOM, |chunk| w.write(chunk).map_err(|e| e.to_string()))?;
+        let frames = demo_reading_into(RATE, *phrases, n as u32 + 1, QUIET_ROOM, false, |chunk| w.write(chunk).map_err(|e| e.to_string()))?;
         w.finish().map_err(|e| e.to_string())?;
         takes::finish(&mut p, &take, &Finished { frames, interrupted: None, overruns_at: vec![], overrun_frames: 0 })?;
         p.apply(Op::CreateTimeline { section: id, takes: vec![take] })?;

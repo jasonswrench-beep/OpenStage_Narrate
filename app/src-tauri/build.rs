@@ -57,6 +57,8 @@ fn main() {
         "edit_spectrogram",
         "edit_rebuild_try",
         "edit_rebuild_keep",
+        "edit_find_clicks",
+        "edit_repair_clicks",
         "edit_play",
         "edit_preview",
         "edit_pauses",

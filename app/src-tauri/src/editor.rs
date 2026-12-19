@@ -12,6 +12,7 @@ use narrate_core::project::model::*;
 use narrate_core::project::timeline::{self, Edit, MarkLink, PassageLink};
 use narrate_core::project::{Op, Project};
 use narrate_core::render::{self, Bleed, Renderer};
+use narrate_core::declick::{self, Click};
 use narrate_core::repair::{self, Prepared};
 use serde::Serialize;
 use std::sync::atomic::Ordering;
@@ -269,6 +270,52 @@ pub fn edit_rebuild_keep(section: String, book: State<BookState>, editor: State<
     let p = b.project.as_mut().ok_or("Open a project first.")?;
     p.apply(prep.op(file, &narrate_core::report::utc_now()))?;
     p.save()?;
+    b.view()
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClickScan {
+    /// The edit revision searched: the places hold until the chapter is changed some other way.
+    revision: u64,
+    clicks: Vec<Click>,
+}
+
+/// Searches a section's edited audio for mouth clicks (checklist 7b.04). The chapter is copied first, so the book is
+/// not held while a long chapter is read.
+#[tauri::command]
+pub async fn edit_find_clicks(section: String, book: State<'_, BookState>) -> Result<ClickScan, String> {
+    let (root, m, revision) = {
+        let b = book.lock().unwrap();
+        let p = project(&b)?;
+        (p.root().to_path_buf(), p.manifest.clone(), timeline_of(p, &section)?.revision)
+    };
+    let clicks = declick::scan(&root, &m, &section)?;
+    Ok(ClickScan { revision, clicks })
+}
+
+/// Repairs clicks, each rebuilt from the audio either side as its own edit, so each can be taken back on its own
+/// (`Edit::UndoRebuild`). Each is worked out from the chapter as it is after the ones before it. If one fails, the
+/// ones before it stay repaired.
+#[tauri::command]
+pub async fn edit_repair_clicks(section: String, spans: Vec<(u64, u64)>, book: State<'_, BookState>, editor: State<'_, EditorState>) -> Result<crate::book::BookView, String> {
+    let mut b = book.lock().unwrap();
+    let p = b.project.as_mut().ok_or("Open a project first.")?;
+    let mut result = Ok(());
+    for (from, to) in spans {
+        let step = repair::prepare(p.root(), &p.manifest, &section, from, to).and_then(|prep| {
+            let file = prep.write(p.root())?;
+            p.apply(prep.op(file, &narrate_core::report::utc_now()))
+        });
+        if let Err(e) = step {
+            result = Err(e);
+            break;
+        }
+    }
+    p.save()?;
+    // A rebuild being tried was worked out before these: it no longer fits.
+    editor.lock().unwrap().rebuild = None;
+    result?;
     b.view()
 }
 

@@ -448,6 +448,9 @@ a { color: var(--nr-action-text); }
 .editor-group { border: 1px solid var(--os-divider); border-radius: var(--os-radius-sm); margin: var(--os-space-2) 0; padding: var(--os-space-2) var(--os-space-3); }
 .editor-group legend { font-weight: 700; padding: 0 var(--os-space-1); }
 .editor-group .actions { margin: var(--os-space-1) 0; }
+.clicks-list { margin: var(--os-space-1) 0; padding-left: var(--os-space-4); max-height: 24rem; overflow-y: auto; }
+.clicks-list li { margin: var(--os-space-1) 0; }
+.clicks-list .button { margin-left: var(--os-space-1); }
 .number-input { width: 5.5em; }
 .editor-list { margin: var(--os-space-2) 0; }
 .editor-list summary { cursor: pointer; font-weight: 600; }

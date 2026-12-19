@@ -64,6 +64,8 @@
     "allow-edit-spectrogram",
     "allow-edit-rebuild-try",
     "allow-edit-rebuild-keep",
+    "allow-edit-find-clicks",
+    "allow-edit-repair-clicks",
     "allow-edit-play",
     "allow-edit-preview",
     "allow-edit-pauses",

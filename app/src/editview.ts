@@ -1,7 +1,7 @@
 // Words, positions and keys for editing a section's audio, kept apart from the page so they can be tested without a
 // window. Every place is said as a time and, where there is one, the passage being read there.
 
-import type { Bleed, EditView, MarkLink, PassageLink, SegmentView } from "./booktypes.ts";
+import type { Bleed, Click, ClickScan, EditView, MarkLink, PassageLink, SegmentView } from "./booktypes.ts";
 import { frameClock } from "./boothview.ts";
 import type { Keys } from "./keys.ts";
 
@@ -339,4 +339,42 @@ export function repairListenRange(sel: [number, number], rate: number, length: n
 /** Whether a repair tried earlier still applies: the same selection of the chapter as it is now. */
 export function repairStillFits(t: { sel: [number, number]; revision: number }, sel: [number, number] | null, revision: number): boolean {
   return !!sel && t.revision === revision && t.sel[0] === sel[0] && t.sel[1] === sel[1];
+}
+
+// ---- Mouth clicks (7b.04) ---------------------------------------------------------------------------------------
+
+/** The most clicks listed at once; a chapter with more says so. */
+export const CLICKS_SHOWN = 200;
+
+/** The piece of rebuilt audio over a click, if it has been repaired. */
+export function clickRepair(c: Click, segments: SegmentView[]): SegmentView | null {
+  return segments.find((s) => s.repair && s.start < c.to && s.start + s.len > c.from) ?? null;
+}
+
+/** A click in words: where, how long, how far it stands out, whether a rebuild is clearly cleaner, and its state. */
+export function clickWords(c: Click, index: number, rate: number, repaired: boolean): string {
+  const ms = (((c.to - c.from) / rate) * 1000).toFixed(1);
+  const judged = c.clear ? "a rebuild is clearly cleaner" : "a rebuild may not be cleaner here, so listen before keeping one";
+  return `Click ${index + 1} at ${fineClock(c.from, rate)}, ${ms} ms, ${Math.round(c.strengthDb)} dB over the sound around it; ${judged}. ${repaired ? "Repaired." : "Not repaired."}`;
+}
+
+/** What a search found, and how many are repaired now. */
+export function clickSummary(scan: ClickScan, segments: SegmentView[]): string {
+  const n = scan.clicks.length;
+  if (n === 0) return "No mouth clicks found in this chapter.";
+  const clear = scan.clicks.filter((c) => c.clear).length;
+  const repaired = scan.clicks.filter((c) => clickRepair(c, segments)).length;
+  const kinds = clear === n ? "a rebuild is clearly cleaner for each" : clear === 0 ? "each to be judged by listening" : `${clear} marked clearly cleaner, ${n - clear} to be judged by listening`;
+  const shown = n > CLICKS_SHOWN ? ` The first ${CLICKS_SHOWN} are listed.` : "";
+  return `Found ${n} ${n === 1 ? "click" : "clicks"}: ${kinds}. ${repaired} repaired.${shown}`;
+}
+
+/** The clicks marked clearly cleaner and not yet repaired: what "repair them" repairs. */
+export function clicksToRepair(scan: ClickScan, segments: SegmentView[]): Click[] {
+  return scan.clicks.filter((c) => c.clear && !clickRepair(c, segments));
+}
+
+/** Where a click is listened to: a second either side, within the chapter. */
+export function clickListenRange(c: Click, rate: number, length: number): [number, number] {
+  return [Math.max(0, c.from - rate), Math.min(length, c.to + rate)];
 }

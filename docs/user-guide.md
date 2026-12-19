@@ -361,6 +361,30 @@ editing the chapter drops a repair you were trying, so what you keep is always w
 A rebuilt stretch is kept as a small file in the book's `repairs\` folder. The recordings themselves are never
 changed.
 
+### Mouth clicks
+
+Under **Mouth clicks**, press **Find mouth clicks**. The program searches the whole chapter as it is edited and lists
+each short click or lip smack it finds: where it is, how long, and how far it stands out from the sound around it.
+The start of a consonant ("t", "k", "p") is never listed; nor is a sound longer than 4 ms.
+
+Each click is marked one of two ways:
+
+- **A rebuild is clearly cleaner**: rebuilding the audio there from either side was tried on the sound just next to
+  it and came out close to what was there. These are usually clicks in a pause or a breath.
+- **A rebuild may not be cleaner here, so listen before keeping one**: usually a click inside a word, where the voice
+  changes too fast to rebuild faithfully every time.
+
+For each click, **Before** and **After** play a second either side of it, without and with the repair (for a click
+not yet repaired, After tries a rebuild without keeping it). **Select it** selects the click in the waveform, to zoom
+in or use another repair. **Repair it** rebuilds just that click, as its own edit.
+
+**Repair the N marked clearly cleaner** repairs all of the first kind at once, each still as its own edit. Any repaired
+click can be heard before and after, and **Take it back** puts that one click back as it was, keeping every other
+repair and edit, even ones made later. **Undo** also works, newest first.
+
+If you edit the chapter after a search, the list says so: press **Find them again**. The search takes about a third
+of a second per minute of audio. What it finds still wants your ears: it never repairs anything by itself.
+
 ### Room tone in the edit
 
 - **Fill the selection with room tone** replaces a noise with room tone.

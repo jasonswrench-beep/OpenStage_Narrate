@@ -24,7 +24,7 @@ pub const CONTEXT_SECONDS: f64 = 0.06;
 pub const MAX_ORDER: usize = 80;
 
 /// How much lower linear prediction's error on the known audio must be than repeating a period's, for prediction
-/// to be used: a working value.
+/// to be used where its guess has faded (more than 3 dB under the audio it guesses): a working value.
 pub const PREDICTION_MARGIN: f64 = 4.0;
 
 /// A rebuild worked out and ready to write: the audio for its repair take and where the rebuilt span is in it.
@@ -127,6 +127,8 @@ pub fn rebuild(left: &[f64], gap: usize, right: &[f64], rate: u32) -> Option<Vec
     let rev: Vec<f64> = right.iter().rev().copied().collect();
     let mut errs = [0.0f64; 2];
     let mut tried = [false; 2];
+    // How loud prediction's guess is against the audio it guesses, to tell when it has faded.
+    let (mut guessed, mut truth_energy) = (0.0f64, 0.0f64);
     for side in [left, &rev[..]] {
         let v = gap.min(side.len() / 4);
         if v == 0 {
@@ -137,13 +139,21 @@ pub fn rebuild(left: &[f64], gap: usize, right: &[f64], rate: u32) -> Option<Vec
             if let Some(guess) = predict(past, v, m, rate) {
                 *e += guess.iter().zip(truth).map(|(a, b)| (a - b) * (a - b)).sum::<f64>();
                 tried[m] = true;
+                if m == 0 {
+                    guessed += guess.iter().map(|g| g * g).sum::<f64>();
+                    truth_energy += truth.iter().map(|t| t * t).sum::<f64>();
+                }
             }
         }
     }
     let method = match tried {
         // Prediction fades towards silence where the sound is not predictable (noise), and a quiet guess scores well
-        // on squared error, so it must do clearly better to be chosen.
-        [true, true] => (errs[0] * PREDICTION_MARGIN >= errs[1]) as usize,
+        // on squared error, so where it has faded (its guess more than 3 dB under the audio) it must do clearly
+        // better to be chosen; otherwise the closer guess is used.
+        [true, true] => {
+            let margin = if guessed >= 0.5 * truth_energy { 1.0 } else { PREDICTION_MARGIN };
+            (errs[0] * margin >= errs[1]) as usize
+        }
         [true, false] => 0,
         [false, true] => 1,
         [false, false] => return None,
@@ -153,11 +163,44 @@ pub fn rebuild(left: &[f64], gap: usize, right: &[f64], rate: u32) -> Option<Vec
         b.reverse();
         b
     });
-    match (fwd, bwd) {
-        (Some(f), Some(b)) => Some(blend(&f, &b)),
-        (Some(f), None) => Some(f),
-        (None, Some(b)) => Some(b),
-        (None, None) => None,
+    let mut out = match (fwd, bwd) {
+        (Some(f), Some(b)) => blend(&f, &b),
+        (Some(f), None) => f,
+        (None, Some(b)) => b,
+        (None, None) => return None,
+    };
+    meet(&mut out, left, &rev);
+    Some(out)
+}
+
+/// Makes the rebuilt span meet the audio either side without a step. The sample just past each side is predicted
+/// one step on (linear prediction is accurate one sample ahead, whichever way the span was rebuilt), and the span is
+/// moved by a smooth correction from the step at its start to the step at its end.
+fn meet(out: &mut [f64], left: &[f64], rev: &[f64]) {
+    let n = out.len();
+    if n == 0 {
+        return;
+    }
+    // The step to take out at one end: what the prediction says against what the span has, less what that prediction
+    // typically gets wrong there (twice its one-step error over the side's last stretch), so noise and an irregular
+    // voice are left as they are and only a step the audio would not make is taken out.
+    let step = |side: &[f64], at: f64| -> f64 {
+        let order = order_for(side.len());
+        if order < 4 {
+            return 0.0;
+        }
+        let a = burg(&[side], order);
+        let p = order;
+        let tail = (4 * p).min(side.len() - p);
+        let err = ((side.len() - tail)..side.len()).map(|k| side[k] + (1..=p).map(|j| a[j] * side[k - j]).sum::<f64>()).map(|e| e * e).sum::<f64>() / tail.max(1) as f64;
+        let d = extrapolate(side, &a, 1)[0] - at;
+        d.signum() * (d.abs() - 2.0 * err.sqrt()).max(0.0)
+    };
+    let a = step(left, out[0]);
+    let b = step(rev, out[n - 1]);
+    for (k, v) in out.iter_mut().enumerate() {
+        let t = if n == 1 { 0.5 } else { 0.5 * (1.0 - (std::f64::consts::PI * k as f64 / (n - 1) as f64).cos()) };
+        *v += (1.0 - t) * a + t * b;
     }
 }
 

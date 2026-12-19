@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bandAt, bleedWords, follow, freqTicks, freqY, issueWords, joinAfter, joinBefore, joinNear, joins, lengthChangeWords, linkSummary, moveFor, nearestPause, passageAt, placeWords, parseSpectrogram, rippleWords, segmentAt, shade, snapSelection, spectroWords, zoom, MAX_REBUILD_SECONDS, REPAIR_KINDS, repairListenRange, repairRefusal, repairStillFits } from "./editview.ts";
-import type { EditView, SegmentView } from "./booktypes.ts";
+import { bandAt, bleedWords, follow, freqTicks, freqY, issueWords, joinAfter, joinBefore, joinNear, joins, lengthChangeWords, linkSummary, moveFor, nearestPause, passageAt, placeWords, parseSpectrogram, rippleWords, segmentAt, shade, snapSelection, spectroWords, zoom, MAX_REBUILD_SECONDS, REPAIR_KINDS, repairListenRange, repairRefusal, repairStillFits, clickListenRange, clickRepair, clickSummary, clicksToRepair, clickWords, CLICKS_SHOWN } from "./editview.ts";
+import type { Click, ClickScan, EditView, SegmentView } from "./booktypes.ts";
 
 const seg = (id: string, start: number, len: number, take: string | null, sourceStart: number, gainDb = 0): SegmentView => ({ id, start, len, take, sourceStart, roomTone: false, repair: false, gainDb, fadeIn: 0, fadeOut: 0, crossfade: 0 });
 
@@ -131,4 +131,26 @@ test("a repair: what can be tried on a selection, where it is heard, and when a 
   assert.equal(repairStillFits(t, [10, 21], 4), false, "the selection moved");
   assert.equal(repairStillFits(t, [10, 20], 5), false, "the chapter was edited");
   assert.equal(repairStillFits(t, null, 4), false);
+});
+
+test("mouth clicks: in words, which are repaired, which a repair-all repairs, and where each is heard", () => {
+  const r = 48_000;
+  const c = (from: number, len: number, clear: boolean): Click => ({ from, to: from + len, strengthDb: 27.4, clear });
+  const [c1, c2, c3] = [c(80_160, 115, true), c(96_000, 70, false), c(200_000, 90, true)];
+  const clicks = [c1, c2, c3];
+  const scan: ClickScan = { revision: 7, clicks };
+  const rebuilt = { ...seg("g-9", 80_160, 115, "t-9", 2880), repair: true };
+  const segments = [seg("g-1", 0, 80_160, "t-1", 0), rebuilt, seg("g-2", 80_275, 300_000, "t-1", 80_275)];
+  assert.equal(clickRepair(c1, segments)?.id, "g-9");
+  assert.equal(clickRepair(c2, segments), null);
+  assert.equal(clickWords(c1, 0, r, true), "Click 1 at 0:01.67, 2.4 ms, 27 dB over the sound around it; a rebuild is clearly cleaner. Repaired.");
+  assert.equal(clickWords(c2, 1, r, false), "Click 2 at 0:02.00, 1.5 ms, 27 dB over the sound around it; a rebuild may not be cleaner here, so listen before keeping one. Not repaired.");
+  assert.equal(clickSummary(scan, segments), "Found 3 clicks: 2 marked clearly cleaner, 1 to be judged by listening. 1 repaired.");
+  assert.equal(clickSummary({ revision: 1, clicks: [] }, segments), "No mouth clicks found in this chapter.");
+  assert.equal(clickSummary({ revision: 1, clicks: [c1] }, []), "Found 1 click: a rebuild is clearly cleaner for each. 0 repaired.");
+  assert.match(clickSummary({ revision: 1, clicks: Array.from({ length: CLICKS_SHOWN + 1 }, (_, i) => c(i * 1000, 50, false)) }, []), /each to be judged by listening\. 0 repaired\. The first 200 are listed\.$/);
+  // Repair-all takes only the clearly cleaner ones not yet repaired.
+  assert.deepEqual(clicksToRepair(scan, segments), [c3]);
+  assert.deepEqual(clickListenRange(c1, r, 300_000), [32_160, 128_275]);
+  assert.deepEqual(clickListenRange(c(100, 50, true), r, 20_000), [0, 20_000]);
 });
