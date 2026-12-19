@@ -516,12 +516,16 @@ one choice away.
 
 **Presets**: without one, a master is the performance as edited. **Add a delivery preset** adds a high-pass filter at
 80 Hz and a limiter at −4 dBFS (which leaves room under ACX's −3 dBFS for the MP3 encoding). **Change** a preset to set
-its high-pass (20 to 300 Hz), noise reduction, expander, compressor, de-esser, gain and limiter ceiling; they run in
-that order. The **noise reduction** learns the room's steady noise (fans, hiss, a computer) from the room tone you
+whether it removes mains hum, its high-pass (20 to 300 Hz), noise reduction, expander, compressor, de-esser, gain and
+limiter ceiling; they run in that order. **Remove mains hum** looks in the approved room tone for the hum of the mains
+supply (50 or 60 Hz, and its harmonics: the buzz of a ground loop or a nearby power supply). Where it finds some, it
+removes only those frequencies, each with a narrow notch, and the section names them, both in the suggested level and
+once mastered; where it finds none, it changes nothing at all, and says so. Hum heard only in the takes and not in the
+room tone is not found: record the room tone with everything set up as for the reading. The **noise reduction** learns the room's steady noise (fans, hiss, a computer) from the room tone you
 recorded and approved for this setup, and lowers it by no more than the amount you set; speech well above the noise is
 left as it is. The **expander** gently lowers the gaps between phrases, opening a set number of dB above the room
-tone. Both need an approved room tone at the chapter's sample rate; without one they do not run, and the section says
-so. They cannot remove sudden sounds (a door, a car), and too much reduction can make a voice sound thin or watery:
+tone. These three need an approved room tone at the chapter's sample rate; without one they do not run, and the
+section says so. They cannot remove sudden sounds (a door, a car), and too much reduction can make a voice sound thin or watery:
 when it turns the voice itself down by more than 1 dB the section is marked for listening. **The book is
 mastered with** chooses the book's preset, and each section can have its own.
 

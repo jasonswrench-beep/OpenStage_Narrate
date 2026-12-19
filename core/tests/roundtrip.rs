@@ -107,7 +107,7 @@ fn round_trip(root: &Path, take_samples: &[f32], rate: u32, cut: Option<(u64, u6
     let acx = Profile::acx();
     let t = Targets::from_profile(&acx).unwrap();
     p.apply(Op::SavePreset {
-        preset: Preset { name: "Delivery".into(), narrator: String::new(), setup: String::new(), high_pass_hz: Some(80.0), noise_reduction: None, expander: None, compressor: None, de_esser: None, gain_db: 0.0, limiter: Some(Limiter { ceiling_db: t.ceiling_db, release_ms: 100.0, lookahead_ms: 5.0 }) },
+        preset: Preset { name: "Delivery".into(), narrator: String::new(), setup: String::new(), high_pass_hz: Some(80.0), remove_hum: false, noise_reduction: None, expander: None, compressor: None, de_esser: None, gain_db: 0.0, limiter: Some(Limiter { ceiling_db: t.ceiling_db, release_ms: 100.0, lookahead_ms: 5.0 }) },
     })
     .unwrap();
     p.apply(Op::ChoosePreset { section: None, choice: PresetChoice::Named("Delivery".into()) }).unwrap();

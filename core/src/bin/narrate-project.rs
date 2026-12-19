@@ -27,6 +27,9 @@ narrate-project: OpenStage Narrate book projects
   narrate-project demo-book FOLDER --breaths
                                             The same with five generated breaths in Chapter One's pauses, one of
                                             them louder than the speech, for lowering them (7b.06)
+  narrate-project demo-book FOLDER --hum    The same with a 60 Hz mains buzz (harmonics 1 to 5 and 7, from about
+                                            -50 dB) under every take, and five seconds of the same room approved as
+                                            room tone, for removing hum (7b.07)
   narrate-project demo-book FOLDER --hours N
                                             A long book (checklist 8.02): credits, 2N chapters of 30 minutes, each
                                             its own take on disk, and a manuscript of about 300 pages. Generated
@@ -43,12 +46,13 @@ fn main() {
         Some("import") if args.len() == 3 => import_into(&args[1], &args[2]),
         Some("show") if args.len() == 2 => show(&args[1]),
         Some("lock") if args.len() == 2 => lock(&args[1]),
-        Some("demo-book") if args.len() == 2 => demo_book(&args[1], false, false, false, false, false),
-        Some("demo-book") if args.len() == 3 && args[2] == "--long" => demo_book(&args[1], true, false, false, false, false),
-        Some("demo-book") if args.len() == 3 && args[2] == "--noisy" => demo_book(&args[1], false, true, false, false, false),
-        Some("demo-book") if args.len() == 3 && args[2] == "--clicks" => demo_book(&args[1], false, false, true, false, false),
-        Some("demo-book") if args.len() == 3 && args[2] == "--plosives" => demo_book(&args[1], false, false, false, true, false),
-        Some("demo-book") if args.len() == 3 && args[2] == "--breaths" => demo_book(&args[1], false, false, false, false, true),
+        Some("demo-book") if args.len() == 2 => demo_book(&args[1], false, false, false, false, false, false),
+        Some("demo-book") if args.len() == 3 && args[2] == "--long" => demo_book(&args[1], true, false, false, false, false, false),
+        Some("demo-book") if args.len() == 3 && args[2] == "--noisy" => demo_book(&args[1], false, true, false, false, false, false),
+        Some("demo-book") if args.len() == 3 && args[2] == "--clicks" => demo_book(&args[1], false, false, true, false, false, false),
+        Some("demo-book") if args.len() == 3 && args[2] == "--plosives" => demo_book(&args[1], false, false, false, true, false, false),
+        Some("demo-book") if args.len() == 3 && args[2] == "--breaths" => demo_book(&args[1], false, false, false, false, true, false),
+        Some("demo-book") if args.len() == 3 && args[2] == "--hum" => demo_book(&args[1], false, false, false, false, false, true),
         Some("demo-book") if args.len() == 4 && args[2] == "--hours" => match args[3].parse::<u32>() {
             Ok(h) if (1..=24).contains(&h) => long_book(&args[1], h),
             _ => Err("--hours takes a whole number from 1 to 24".into()),
@@ -174,8 +178,9 @@ fn lock(folder: &str) -> Result<(), String> {
 /// (for splitting, and a package slow enough to cancel) while the take on disk stays small. With `noisy`, the room's
 /// steady noise is about -55 dB RMS (white), and five seconds of the same room are recorded and approved as room tone.
 /// With `clicks`, Chapter One has five mouth clicks (`DEMO_CLICKS`); with `plosives`, five thumps (`DEMO_PLOSIVES`);
-/// with `breaths`, five breaths in its pauses (`DEMO_BREATHS`).
-fn demo_book(folder: &str, long: bool, noisy: bool, clicks: bool, plosives: bool, breaths: bool) -> Result<(), String> {
+/// with `breaths`, five breaths in its pauses (`DEMO_BREATHS`). With `hum`, a 60 Hz mains buzz (`DEMO_HUM`) is under
+/// every take, and five seconds of the quiet room with the same buzz are recorded and approved as room tone.
+fn demo_book(folder: &str, long: bool, noisy: bool, clicks: bool, plosives: bool, breaths: bool, hum: bool) -> Result<(), String> {
     use narrate_core::project::model::*;
     use narrate_core::project::takes::{self, NewTake};
     use narrate_core::record::Finished;
@@ -218,6 +223,9 @@ fn demo_book(folder: &str, long: bool, noisy: bool, clicks: bool, plosives: bool
         if breaths && *heading == "Chapter One" {
             add_breaths(&mut samples, RATE);
         }
+        if hum {
+            add_hum(&mut samples, RATE, 0);
+        }
         let (take, path) = takes::begin(&mut p, NewTake { kind: TakeKind::Reading, section: Some(&id), device: device.clone(), sample_rate: RATE, bits: 24 })?;
         wav::write_all(&path, WavFormat::pcm(RATE, 1, 24), &samples).map_err(|e| e.to_string())?;
         takes::finish(&mut p, &take, &Finished { frames: samples.len() as u64, interrupted: None, overruns_at: vec![], overrun_frames: 0 })?;
@@ -225,25 +233,30 @@ fn demo_book(folder: &str, long: bool, noisy: bool, clicks: bool, plosives: bool
         p.apply(Op::CreateTimeline { section: id, takes: vec![take; uses] })?;
         p.save()?;
     }
-    if noisy {
+    if noisy || hum {
         let mut s = 977u32;
-        let room: Vec<f32> = (0..5 * RATE)
+        let level = if noisy { NOISY_ROOM } else { QUIET_ROOM };
+        let mut room: Vec<f32> = (0..5 * RATE)
             .map(|_| {
                 s = s.wrapping_mul(1664525).wrapping_add(1013904223);
-                ((s >> 8) as f32 / (1u32 << 24) as f32 * 2.0 - 1.0) * NOISY_ROOM
+                ((s >> 8) as f32 / (1u32 << 24) as f32 * 2.0 - 1.0) * level
             })
             .collect();
+        if hum {
+            add_hum(&mut room, RATE, 7 * RATE as usize);
+        }
         let (take, path) = takes::begin(&mut p, NewTake { kind: TakeKind::RoomTone, section: None, device: device.clone(), sample_rate: RATE, bits: 24 })?;
         wav::write_all(&path, WavFormat::pcm(RATE, 1, 24), &room).map_err(|e| e.to_string())?;
         takes::finish(&mut p, &take, &Finished { frames: room.len() as u64, interrupted: None, overruns_at: vec![], overrun_frames: 0 })?;
         p.apply(Op::SetRoomTone { take, setup: RoomToneSetup { microphone: "Generated audio".into(), gain: String::new(), position: String::new(), approved: true } })?;
         p.save()?;
     }
-    let extra = match (noisy, clicks, plosives, breaths) {
+    let extra = match (noisy, clicks, plosives, breaths, hum) {
         (true, ..) => ", a noisy room with approved room tone",
         (_, true, ..) => ", five mouth clicks in Chapter One",
-        (_, _, true, _) => ", five p and b thumps in Chapter One",
-        (.., true) => ", five breaths in Chapter One's pauses",
+        (_, _, true, ..) => ", five p and b thumps in Chapter One",
+        (_, _, _, true, _) => ", five breaths in Chapter One's pauses",
+        (.., true) => ", a 60 Hz mains hum with approved room tone",
         _ => "",
     };
     println!("Made the demo book in {} ({} sections, generated audio{extra}).", p.root().display(), plan.len());
@@ -320,6 +333,17 @@ fn add_breaths(x: &mut [f32], rate: u32) {
         for i in 0..n.min(x.len().saturating_sub(start)) {
             x[start + i] += (rms / level * y[i] * (std::f64::consts::PI * i as f64 / n as f64).sin()) as f32;
         }
+    }
+}
+
+/// The demo's mains hum: a 60 Hz ground-loop buzz, (harmonic, rms), the fundamental and odd harmonics strongest.
+const DEMO_HUM: [(usize, f64); 6] = [(1, 0.003), (2, 0.0008), (3, 0.0016), (4, 0.0004), (5, 0.0009), (7, 0.0005)];
+
+/// Adds the demo's hum, from `offset` samples into its cycle (the room tone is recorded at another moment).
+fn add_hum(x: &mut [f32], rate: u32, offset: usize) {
+    for (i, v) in x.iter_mut().enumerate() {
+        let t = (i + offset) as f64 / rate as f64;
+        *v += DEMO_HUM.iter().map(|&(h, rms)| rms * std::f64::consts::SQRT_2 * (std::f64::consts::TAU * h as f64 * 60.0 * t + h as f64).sin()).sum::<f64>() as f32;
     }
 }
 

@@ -11,6 +11,7 @@ pub mod denoise;
 pub mod cover;
 pub mod encode;
 pub mod fixtures;
+pub mod hum;
 pub mod intake;
 pub mod mastering;
 pub mod measure;

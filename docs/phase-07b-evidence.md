@@ -590,4 +590,101 @@ Found and fixed while building it:
 - No screen reader was run. The list is an ordered list of words with labelled buttons, and the status line says
   each step.
 
-**Next unblocked task:** 7b.07, removing hum.
+## 7b.07 Remove hum: implemented, verified in a test and in the window (2026-12-19)
+
+**Engine.** `core/src/hum.rs`:
+
+- **Finding it.** A fine spectrum of the approved room tone, as recorded: Hann windows of about 0.68 s (32768 samples
+  at 48 kHz, bands under 1.5 Hz wide), averaged, with a room tone shorter than one window zero-padded. For 50 and
+  60 Hz, harmonics 1 to 20 below the Nyquist limit are looked at, each within ±0.5 Hz per harmonic, to allow for the
+  mains running off its nominal frequency.
+- **What counts as a line.** A peak there that is a local maximum, lies where that harmonic should, and stands 10 dB
+  over the median of the bands 6 to 25 Hz away.
+- **When hum is found.** Mains hum is found when at least two of its own lines stand out (multiples of 300 Hz,
+  which both families share, do not count), or when the fundamental alone stands 20 dB out. The family with more
+  lines wins. The mains frequency is then measured from all its lines, and each line is placed at a whole multiple of
+  it.
+- **Removing it.** A notch filter 4 Hz wide at each line found and nowhere else. With nothing found there is no filter
+  at all, so the audio passes through untouched.
+- **In the chain.** It is the first stage of mastering, before the high-pass, set by a preset's `remove_hum`. When it
+  is on, the noise reduction's profile is learned from the room tone after the notches. It needs the same approved
+  room tone as the noise reduction: without one it does not run, and the section says so. A master records the
+  frequencies removed as `hum_removed_hz`; the suggestion gives them beforehand (`Plan.hum_removed_hz` and
+  `hum_looked_for`). It can be bypassed for listening, like the other stages.
+- **Schema 8**, since a schema-7 program would drop `remove_hum` and `hum_removed_hz`.
+
+**Window.** In the preset's editor, a box **Remove mains hum** with its hint. The preset's description names it
+first. The suggested level and the mastered section say, for example, "Mains hum found in the room tone, removed at
+60, 120, 180, 240, 300 and 420 Hz only.", or "No mains hum was found in the room tone, so the hum removal changes
+nothing." Hum removal can be bypassed while listening as mastered.
+
+**Tests.**
+
+- Unit tests in `hum.rs` (4):
+  - Hum is found at 44.1 and 48 kHz. The mains frequency was measured within 0.03 Hz at 50.12 and 59.9 Hz.
+  - A fan's tone at 57 Hz is not taken for hum, and a clean room has none.
+  - A fundamental alone is found at 0.00004 RMS (about −88 dBFS) and not at 0.000005.
+  - Lines at −90 dBFS under −70 dB of room noise are found, and so are room tones of 1 s and 0.5 s.
+  - The notches cut each line by over 30 dB after a second.
+  - Steady vowels changed by 0.02 dB. A voice gliding between 100 and 200 Hz, whose harmonics sweep through every
+    notch, changed by 0.34 dB (bound 0.5).
+  - With no hum there is nothing to run.
+- `core/tests/hum.rs` (2), a project at 48 kHz with a 60 Hz buzz (harmonics 1 to 5 and 7) under a reading and its
+  approved room tone, mastered with and without hum removal:
+  - Before a room tone is approved, the suggestion says the hum removal waits for one.
+  - The plan and the master both name 60, 120, 180, 240, 300 and 420 Hz (measured at 59.996 Hz times the harmonic).
+  - Every line is cut by over 25 dB, in the opening room tone and in the last pause, measured with and without on
+    the same master. The cuts measured ranged from 37.6 to 53 dB.
+  - The worst case is a voice held at one pitch whose harmonic sits on a notch for a whole phrase: a steady 140 Hz
+    voice, whose third harmonic is 420 Hz. That phrase lost 0.39 dB (bound 0.5), all of it that one harmonic.
+    After the phrase stops, the notch rings at 420 Hz:
+    - −49.1 dB over the first 0.1 s (against −66.2 dB of hum without the removal);
+    - −59.9 dB over the next 0.1 s;
+    - −75.4 dB from 0.2 to 0.4 s, under the hum it replaced.
+  - With no hum in the room tone, the master with hum removal is identical to the one without, sample for sample and
+    by SHA-256.
+- `deliverview.test.ts`: the stage, the preset's words, the frequencies in words, none found, could not run, and the
+  plan's line (49 page tests in all).
+
+**In the window.**
+
+- `narrate-project demo-book FOLDER --hum` makes the book. `tools/dev/drive-hum.mjs` drove it in a development build,
+  with the output silenced: 28 steps, all passed.
+  - The editor's box is off at first, labelled and with its hint. Ticked and saved, the preset reads "mains hum
+    removed where the room tone has it, high-pass 80 Hz, ...".
+  - The suggestion names the six frequencies.
+  - Chapter One was mastered, recording 60.00, 119.99, 179.99, 239.98, 299.98 and 419.97 Hz and its room tone, and
+    the row names the frequencies.
+  - Listening said "without hum removal" when bypassed.
+  - Ticking the box off again made the master out of date.
+- `drive-noise.mjs` (23 steps) and `drive-deliver.mjs` (28) were run again, since the chain and the preset's editor
+  changed: all passed.
+- Screenshots: `hum-1-editor.png`, `hum-2-suggested.png`, `hum-3-mastered.png` (not committed).
+
+Found and fixed while building it:
+
+- **A fan's 57 Hz tone was taken for 60 Hz hum.** The search window caught the skirt of the tone. A line must now be
+  a peak of its own, where the harmonic should be.
+- **The ringing.** A voice harmonic on a notch rings briefly in it once the voice stops. It is measured and bounded
+  above instead of hidden by moving the window.
+
+**Not done.**
+
+- Nothing was listened to. These are working values, measured on generated hum, for 7b.11 on the owner's recordings,
+  heard:
+  - the 10 dB a line must stand out;
+  - the two lines, or 20 dB for a fundamental alone;
+  - the ±0.5 Hz per harmonic;
+  - the 4 Hz notch width;
+  - harmonics up to the 20th.
+- Real hum is untested: a ground loop, a mains frequency that wanders during a session, hum that comes and goes (a
+  fridge, a light dimmer), hum in the takes but not in the room tone (not found, as the guide says), and a buzz with
+  harmonics past the 20th.
+- No screen reader was run. The box has a label and a hint tied to it, and the results are sentences in the section.
+- Clippy on Rust 1.99 warns about 11 places in older code (`cover.rs`, `delivery.rs`, `mastering.rs`, `spectro.rs`,
+  `takes.rs`, `tests/recovery.rs`, the prototype). None is from 7b.07, and they were left as they are.
+
+**Checks.** 205 workspace tests, 11 window tests and 49 page tests pass, and `tsc` is clean. The development and
+release builds were made.
+
+**Next unblocked task:** 7b.08, matching pickups to their session.

@@ -45,14 +45,37 @@ export function measuredWords(r: MasterRow): string {
   const voice = r.master?.voice_change_db;
   const changed = voice !== null && voice !== undefined && -voice > AUDIBLE_VOICE_CHANGE_DB ? ` Needs listening: the noise reduction turned the voice down by ${(-voice).toFixed(1)} dB.` : "";
   const p = r.master?.preset;
-  const skipped = p && (p.noise_reduction || p.expander) && !r.master?.room_tone ? " The noise reduction and expander did not run: there was no approved room tone at this chapter's rate." : "";
-  return `Level ${db(m.rms_db)} RMS, peak ${db(m.sample_peak_db, "dBFS")}, ${floor}.${changed}${skipped}`;
+  const roomStages = p ? roomStageWords(p) : "";
+  const skipped = roomStages && !r.master?.room_tone ? ` The ${roomStages} did not run: there was no approved room tone at this chapter's rate.` : "";
+  const hum = p?.remove_hum && r.master?.room_tone ? ` ${humWords(r.master.hum_removed_hz ?? [], "removed")}` : "";
+  return `Level ${db(m.rms_db)} RMS, peak ${db(m.sample_peak_db, "dBFS")}, ${floor}.${hum}${changed}${skipped}`;
+}
+
+/** The stages of a preset set from the room tone, in words ("hum removal and noise reduction"); empty if none. */
+export function roomStageWords(p: Preset): string {
+  const s = [p.remove_hum && "hum removal", p.noise_reduction && "noise reduction", p.expander && "expander"].filter((x): x is string => typeof x === "string");
+  return s.length <= 1 ? (s[0] ?? "") : `${s.slice(0, -1).join(", ")} and ${s[s.length - 1]}`;
+}
+
+/** A frequency as people say it: whole hertz when it is within a twentieth of one, else to a tenth. */
+export function hzWords(hz: number): string {
+  const tenth = Math.round(hz * 10) / 10;
+  return Number.isInteger(tenth) ? String(tenth) : tenth.toFixed(1);
+}
+
+/** The hum removed (or to be removed: `verb`), or that none was found (7b.07). */
+export function humWords(hz: number[], verb: "removed" | "to be removed"): string {
+  if (hz.length === 0) return "No mains hum was found in the room tone, so the hum removal changes nothing.";
+  const list = hz.map(hzWords);
+  const said = list.length === 1 ? list[0] : `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`;
+  return `Mains hum found in the room tone, ${verb} at ${said} Hz only.`;
 }
 
 /** The engine's working value (targets::AUDIBLE_VOICE_CHANGE_DB): a larger change to the voice needs listening. */
 export const AUDIBLE_VOICE_CHANGE_DB = 1.0;
 
 export const STAGE_WORDS: Record<Stage, string> = {
+  hum: "Hum removal",
   high_pass: "High-pass",
   noise_reduction: "Noise reduction",
   expander: "Expander",
@@ -65,6 +88,7 @@ export const STAGE_WORDS: Record<Stage, string> = {
 /** The stages a preset uses, in the order they run. */
 export function presetStages(p: Preset): Stage[] {
   const out: Stage[] = [];
+  if (p.remove_hum) out.push("hum");
   if (p.high_pass_hz) out.push("high_pass");
   if (p.noise_reduction) out.push("noise_reduction");
   if (p.expander) out.push("expander");
@@ -77,6 +101,7 @@ export function presetStages(p: Preset): Stage[] {
 
 export function presetWords(p: Preset): string {
   const parts: string[] = [];
+  if (p.remove_hum) parts.push("mains hum removed where the room tone has it");
   if (p.high_pass_hz) parts.push(`high-pass ${p.high_pass_hz} Hz`);
   if (p.noise_reduction) parts.push(`noise reduction up to ${db(-p.noise_reduction.reduction_db)}`);
   if (p.expander) parts.push(`expander ${p.expander.ratio}:1 from ${p.expander.above_room_tone_db} dB above the room tone, up to ${db(-p.expander.range_db)}`);
@@ -98,6 +123,7 @@ export function planWords(p: Plan, current: number): string[] {
   out.push(p.limiting_db > 0.05 ? `The limiter will turn the loudest moment down by ${p.limiting_db.toFixed(1)} dB.` : "The limiter will not need to act.");
   if (p.floor_before_db !== null && p.expected_floor_db !== null) out.push(`Room tone as recorded: ${db(p.floor_before_db)}; after noise reduction and the level change: about ${db(p.expected_floor_db)}.`);
   else if (p.expected_floor_db !== null) out.push(`Room tone after the change: about ${db(p.expected_floor_db)}.`);
+  if (p.hum_looked_for) out.push(humWords(p.hum_removed_hz, "to be removed"));
   if (p.voice_change_db !== null) out.push(`The noise reduction changed the voice's own level by ${db(p.voice_change_db)}.`);
   for (const a of p.attention) out.push(`Needs you: ${a}.`);
   return out;

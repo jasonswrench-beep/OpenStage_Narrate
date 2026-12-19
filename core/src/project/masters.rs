@@ -42,12 +42,12 @@ pub fn state<'a>(m: &'a Manifest, section: &str) -> MasterState<'a> {
     }
 }
 
-/// Whether a preset has a stage that is set from the room tone (checklist 7b.01).
+/// Whether a preset has a stage that is set from the room tone (checklists 7b.01 and 7b.07).
 fn needs_room(p: Option<&Preset>) -> bool {
-    p.is_some_and(|p| p.noise_reduction.is_some() || p.expander.is_some())
+    p.is_some_and(|p| p.remove_hum || p.noise_reduction.is_some() || p.expander.is_some())
 }
 
-/// The room tone a preset's noise reduction and expander are set from: the newest approved room tone at the
+/// The room tone a preset's hum removal, noise reduction and expander are set from: the newest approved room tone at the
 /// chapter's rate that is not set aside. None when the preset needs none, or none has been approved.
 pub fn room_tone_for<'a>(m: &'a Manifest, p: Option<&Preset>, rate: u32) -> Option<&'a Take> {
     if !needs_room(p) {
@@ -66,12 +66,26 @@ pub fn room_for(root: &Path, m: &Manifest, section: &str) -> Result<Option<(Stri
         return Ok(None);
     }
     let rate = m.timeline(section).map(|t| t.sample_rate).ok_or("that section has no edit yet")?;
-    let t = room_tone_for(m, p, rate).ok_or_else(|| format!("the preset's noise reduction and expander need an approved room tone recorded at this chapter's rate ({rate} Hz); until one is approved they do not run"))?;
+    let t = room_tone_for(m, p, rate).ok_or_else(|| format!("the preset's {} {} an approved room tone recorded at this chapter's rate ({rate} Hz); until one is approved {} not run", room_stages(p.unwrap()), if room_stage_count(p.unwrap()) == 1 { "needs" } else { "need" }, if room_stage_count(p.unwrap()) == 1 { "it does" } else { "they do" }))?;
     let w = crate::wav::read(&root.join(t.playable_file())).map_err(|e| format!("the room tone cannot be read: {e}"))?;
     let margin = (super::timeline::ROOM_TONE_MARGIN_SECONDS * rate as f64) as usize;
     let inner = if w.samples.len() > 4 * margin { &w.samples[margin..w.samples.len() - margin] } else { &w.samples[..] };
     let room = mastering::learn_room(p.unwrap(), inner, rate).map_err(|e| format!("the noise could not be learned from the room tone: {e}"))?;
     Ok(Some((t.id.clone(), room)))
+}
+
+/// The stages of a preset set from the room tone, in words ("hum removal and noise reduction").
+fn room_stages(p: &Preset) -> String {
+    let s: Vec<&str> = [(p.remove_hum, "hum removal"), (p.noise_reduction.is_some(), "noise reduction"), (p.expander.is_some(), "expander")].iter().filter(|(on, _)| *on).map(|(_, w)| *w).collect();
+    match s.len() {
+        0 => String::new(),
+        1 => s[0].into(),
+        n => format!("{} and {}", s[..n - 1].join(", "), s[n - 1]),
+    }
+}
+
+fn room_stage_count(p: &Preset) -> usize {
+    [p.remove_hum, p.noise_reduction.is_some(), p.expander.is_some()].iter().filter(|x| **x).count()
 }
 
 /// The takes' formats, in words, each distinct one once, in the order they first play.
@@ -206,8 +220,10 @@ pub fn suggest(p: &Project, section: &str, profile: &Profile) -> Result<Plan, St
             _ => None,
         };
     }
+    plan.hum_looked_for = preset.is_some_and(|p| p.remove_hum) && room.is_some();
     plan.room_tone = room.map(|(id, _)| id);
     plan.voice_change_db = chain.voice_change_db();
+    plan.hum_removed_hz = chain.hum_removed_hz().to_vec();
     plan.attention.extend(room_problem);
     plan.attention.extend(targets::voice_change_words(plan.voice_change_db));
     Ok(plan)
@@ -313,6 +329,7 @@ fn make_file(root: &Path, m: &Manifest, section: &str, made: &mut Option<std::pa
     let mut chain = Chain::new(preset.as_ref(), room.as_ref().map(|(_, r)| r), trim_db, tl.sample_rate, &[]);
     let frames = write(&mut r, &mut chain, &path)?;
     let voice_change_db = chain.voice_change_db();
+    let hum_removed_hz = chain.hum_removed_hz().to_vec();
     // Read back what was written: a master is only recorded once its file is whole, and its levels are the file's.
     let (back, rate, channels, measured) = measure_file(&path)?;
     if frames != expected || back != expected || channels != 1 || rate != tl.sample_rate {
@@ -332,5 +349,6 @@ fn make_file(root: &Path, m: &Manifest, section: &str, made: &mut Option<std::pa
         at: crate::report::utc_now(),
         room_tone: room.map(|(id, _)| id),
         voice_change_db,
+        hum_removed_hz,
     })
 }

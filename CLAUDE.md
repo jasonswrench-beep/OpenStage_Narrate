@@ -16,7 +16,7 @@ on `ROADMAP.md` is agreed with the owner first. The product proposal is `docs/so
   time; whether mastering and the package fit; warnings only), `spacing.rs` (head and tail, a confidence per end,
   boundaries a person sets), `profile.rs` + `profiles/acx.json` (the versioned rules as data),
   `check.rs` (applies file and book rules; package manifest; overrides), `mastering.rs` and `denoise.rs` (the mastering chain; noise
-  reduction and expander learned from the approved room tone, 7b.01; `drive-noise.mjs` drives it on
+  reduction and expander learned from the approved room tone, 7b.01; hum removal, 7b.07, in `hum.rs`; `drive-noise.mjs` drives it on
   `narrate-project demo-book FOLDER --noisy`), `report.rs` (five statuses, findings, verdict,
   text report). `wav.rs` (tolerant streaming reader, crash-safe writer, `recover`), `mp3.rs` (frame scanner,
   streaming nanomp3 decode and exact seeking), `fixtures.rs` (generated audio with expected values). `src/bin/narrate-check.rs` is the
@@ -56,7 +56,11 @@ on `ROADMAP.md` is agreed with the owner first. The product proposal is `docs/so
   finds breaths (7b.06: unvoiced, over the room, lower than an s, 0.12 to 1 s) and flags one louder than the speech
   around it; each is lowered by an ordinary `turn_down` edit, never cut, and taken back with `undo_rebuild`
   (`timeline::turned_down` says which pieces are lowered). `demo-book FOLDER --breaths` puts five in Chapter One's
-  pauses and `drive-breaths.mjs` drives the editor's list.
+  pauses and `drive-breaths.mjs` drives the editor's list. `core/src/hum.rs` finds mains hum (7b.07: 50 or 60 Hz and
+  harmonics, lines standing out of a fine spectrum of the approved room tone) and removes it with a narrow notch at
+  each line found, none when none is found: the first mastering stage, a preset's `remove_hum`, the master's
+  `hum_removed_hz`; `demo-book FOLDER --hum` puts a 60 Hz buzz under every take and its room tone, and
+  `drive-hum.mjs` drives it in the delivery panel.
   `core/tests/editing.rs` is the gate's engine half. The editor window:
   `app/src/editor.ts` (with `editview.ts` for its words, places and keys, tested under Node) and
   `app/src-tauri/src/editor.rs` (the edit in words and numbers, peaks, listening to the edit as it is or tried,

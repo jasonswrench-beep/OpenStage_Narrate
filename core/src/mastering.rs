@@ -2,7 +2,8 @@
 //! written to a master. Nothing is changed in place: the takes and the edit stay as they are, and the unprocessed
 //! performance is always one choice away.
 //!
-//! Stages, in order: high-pass (a second-order Butterworth), noise reduction learned from the room tone and a gentle
+//! Stages, in order: hum removal (checklist 7b.07, `hum.rs`: notches at the mains hum found in the room tone, none
+//! when none was found), high-pass (a second-order Butterworth), noise reduction learned from the room tone and a gentle
 //! downward expander (checklist 7b.01, `denoise.rs`), compression (feed-forward, on the signal's power),
 //! de-essing (wideband: turns the voice down briefly while the band above its frequency is loud; with nothing to
 //! reduce it passes the signal through exactly), gain, and a lookahead limiter that lets no sample past its ceiling. Every stage can be
@@ -10,12 +11,14 @@
 //! so a processed master lines up sample for sample with the edit.
 
 use crate::denoise::{self, Denoiser, Expander, NoiseProfile};
+use crate::hum::{self, Hum, Notches};
 use crate::project::model::{Compressor, DeEsser, Limiter, Preset};
 use std::collections::VecDeque;
 
 /// A stage, for bypassing while listening.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stage {
+    Hum,
     HighPass,
     NoiseReduction,
     Expander,
@@ -221,20 +224,26 @@ impl Lim {
     }
 }
 
-/// The room tone as the noise reduction and expander see it (checklist 7b.01).
+/// The room tone as the hum removal, noise reduction and expander see it (checklists 7b.07 and 7b.01).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Room {
+    /// The mains hum found in it, as recorded (checklist 7b.07): found whether or not the preset removes it.
+    pub hum: Hum,
     /// The noise, learned after the high-pass.
     pub profile: NoiseProfile,
     /// The room tone's level (dB RMS) as it reaches the expander: after the noise reduction, if the preset has one.
     pub at_expander_db: f64,
 }
 
-/// Learns the room from room tone at `rate`, through the stages that run before the noise reduction, for a preset
-/// that has a noise reduction or an expander.
+/// Learns the room from room tone at `rate`, for a preset that removes hum or has a noise reduction or an expander:
+/// the hum in it as recorded, then the noise through the stages that run before the noise reduction.
 pub fn learn_room(p: &Preset, room_tone: &[f32], rate: u32) -> Result<Room, String> {
     let most = (denoise::MAX_ROOM_TONE_SECONDS * rate as f64) as usize;
     let mut x: Vec<f32> = room_tone[..room_tone.len().min(most)].to_vec();
+    let hum = hum::detect(&x, rate);
+    if let Some(mut n) = Notches::new(&hum, rate).filter(|_| p.remove_hum) {
+        x.iter_mut().for_each(|v| *v = n.run(*v as f64) as f32);
+    }
     if let Some(f) = p.high_pass_hz {
         let mut h = HighPass::new(f, rate);
         x.iter_mut().for_each(|v| *v = h.run(*v as f64) as f32);
@@ -252,11 +261,14 @@ pub fn learn_room(p: &Preset, room_tone: &[f32], rate: u32) -> Result<Room, Stri
         }
         None => profile.rms_db,
     };
-    Ok(Room { profile, at_expander_db })
+    Ok(Room { hum, profile, at_expander_db })
 }
 
 /// A preset's chain, ready to run over one chapter from its start.
 pub struct Chain {
+    hum: Option<Notches>,
+    /// The frequencies the hum is removed at (empty: no hum removal runs).
+    hum_hz: Vec<f64>,
     high_pass: Option<HighPass>,
     denoise: Option<Denoiser>,
     /// Samples into and out of the noise reduction, so its delay can be made up at the end.
@@ -280,7 +292,10 @@ impl Chain {
         let room = room.filter(|r| r.profile.sample_rate == rate);
         let lim = p.and_then(|p| p.limiter.as_ref()).filter(|_| on(Stage::Limiter)).map(|l| Lim::new(l, rate));
         let gain_db = p.map(|p| p.gain_db).unwrap_or(0.0) + trim_db;
+        let hum = room.filter(|_| p.is_some_and(|p| p.remove_hum) && on(Stage::Hum)).and_then(|r| Notches::new(&r.hum, rate));
         Self {
+            hum_hz: if hum.is_some() { room.map(|r| r.hum.frequencies()).unwrap_or_default() } else { Vec::new() },
+            hum,
             high_pass: p.and_then(|p| p.high_pass_hz).filter(|_| on(Stage::HighPass)).map(|f| HighPass::new(f, rate)),
             denoise: p.and_then(|p| p.noise_reduction.as_ref()).filter(|_| on(Stage::NoiseReduction)).zip(room).map(|(n, r)| Denoiser::new(&r.profile, n.reduction_db)),
             denoise_in: 0,
@@ -303,11 +318,19 @@ impl Chain {
     pub fn process(&mut self, input: &[f32], out: &mut Vec<f32>) {
         for &x in input {
             let mut y = x as f64;
+            if let Some(n) = &mut self.hum {
+                y = n.run(y);
+            }
             if let Some(h) = &mut self.high_pass {
                 y = h.run(y);
             }
             self.after_high_pass(y, out);
         }
+    }
+
+    /// The frequencies hum is removed at: empty when the preset does not remove hum or none was found.
+    pub fn hum_removed_hz(&self) -> &[f64] {
+        &self.hum_hz
     }
 
     /// How much the noise reduction changed the voice so far (dB, 0 or below), if it ran and heard speech.
@@ -396,7 +419,7 @@ mod tests {
     const RATE: u32 = 44100;
 
     fn preset() -> Preset {
-        Preset { name: "Test".into(), narrator: String::new(), setup: String::new(), high_pass_hz: None, noise_reduction: None, expander: None, compressor: None, de_esser: None, gain_db: 0.0, limiter: None }
+        Preset { name: "Test".into(), narrator: String::new(), setup: String::new(), high_pass_hz: None, remove_hum: false, noise_reduction: None, expander: None, compressor: None, de_esser: None, gain_db: 0.0, limiter: None }
     }
 
     fn tone(hz: f64, amp: f64, secs: f64) -> Vec<f32> {

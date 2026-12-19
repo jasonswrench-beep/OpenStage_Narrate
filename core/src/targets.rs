@@ -68,6 +68,11 @@ pub struct Plan {
     pub room_tone: Option<String>,
     /// How much the noise reduction turned the voice itself down (dB), if it ran and heard speech.
     pub voice_change_db: Option<f64>,
+    /// The frequencies mains hum is removed at (checklist 7b.07): empty when the preset does not remove hum or none
+    /// was found in the room tone.
+    pub hum_removed_hz: Vec<f64>,
+    /// Whether hum was looked for in the room tone: the preset removes hum and an approved room tone was there.
+    pub hum_looked_for: bool,
 }
 
 fn r1(x: f64) -> String {
@@ -114,7 +119,7 @@ pub fn plan(a: &Analysis, floor: &NoiseFloor, t: &Targets, limiter_ceiling_db: O
     if limiting > AUDIBLE_LIMITING_DB {
         attention.push(format!("the loudest moments would be turned down by {} dB, which may be heard: listen to them, or lower them by editing", r1(limiting)));
     }
-    Plan { trim_db: trim, expected_rms_db: a.rms_db + trim, limiting_db: limiting, expected_floor_db: floor_db.map(|f| f + trim), attention, floor_before_db: None, room_tone: None, voice_change_db: None }
+    Plan { trim_db: trim, expected_rms_db: a.rms_db + trim, limiting_db: limiting, expected_floor_db: floor_db.map(|f| f + trim), attention, floor_before_db: None, room_tone: None, voice_change_db: None, hum_removed_hz: Vec::new(), hum_looked_for: false }
 }
 
 /// Words for a noise reduction that turned the voice down enough to be heard, if it did.

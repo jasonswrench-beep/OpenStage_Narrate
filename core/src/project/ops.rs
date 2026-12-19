@@ -7,6 +7,9 @@ use super::proof::{self, PickupText};
 use super::timeline::{self, Edit};
 use serde::{Deserialize, Serialize};
 
+// A change is made, journalled and applied one at a time, never held in bulk, so the size of its largest kind (a
+// master's record) costs nothing worth boxing it for.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum Op {
@@ -90,6 +93,9 @@ pub enum Op {
         room_tone: Option<String>,
         #[serde(default)]
         voice_change_db: Option<f64>,
+        /// The frequencies mains hum was removed at (checklist 7b.07).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        hum_removed_hz: Vec<f64>,
     },
     /// A section's level trim (checklist 7.03); 0 removes it.
     SetTrim { section: String, trim_db: f64 },
@@ -393,7 +399,7 @@ fn apply_inner(m: &mut Manifest, op: &Op) -> Result<(), String> {
                 m.mastering.trims.push((section.clone(), *trim_db));
             }
         }
-        Op::AddMaster { section, file, edit_revision, preset, trim_db, source, sample_rate, frames, sha256, at, measured, room_tone, voice_change_db } => {
+        Op::AddMaster { section, file, edit_revision, preset, trim_db, source, sample_rate, frames, sha256, at, measured, room_tone, voice_change_db, hum_removed_hz } => {
             let tl = m.timeline(section).ok_or("that section has no edit to master")?;
             if tl.revision != *edit_revision {
                 return err("the chapter was edited while its master was being made; make the master again");
@@ -419,6 +425,7 @@ fn apply_inner(m: &mut Manifest, op: &Op) -> Result<(), String> {
                 measured: measured.clone(),
                 room_tone: room_tone.clone(),
                 voice_change_db: *voice_change_db,
+                hum_removed_hz: hum_removed_hz.clone(),
             });
             let media = m.new_id("m");
             m.media.push(MediaRef { id: media, kind: MediaKind::Master, file: file.clone(), sha256: Some(sha256.clone()) });

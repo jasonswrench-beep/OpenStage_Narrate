@@ -18,7 +18,7 @@ pub const FORMAT: &str = "openstage-narrate-project";
 /// place. 5: phase 07 adds chapter masters. 6: the book's copyright line, which a schema-5 program would drop.
 /// 7: noise reduction and the expander in presets, and the room tone a master learned from (7b.01), which a schema-6
 /// program would drop.
-pub const SCHEMA: u32 = 7;
+pub const SCHEMA: u32 = 8;
 pub const MANIFEST: &str = "project.json";
 pub const JOURNAL: &str = "project.journal";
 pub const LOCK: &str = ".lock";
@@ -555,6 +555,10 @@ pub struct Segment {
     pub crossfade: u64,
 }
 
+fn is_false(x: &bool) -> bool {
+    !*x
+}
+
 fn is_zero_f64(x: &f64) -> bool {
     *x == 0.0
 }
@@ -745,6 +749,10 @@ pub struct Master {
     /// How much the noise reduction turned the voice itself down (dB, 0 or below), where speech was heard.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice_change_db: Option<f64>,
+    /// The frequencies mains hum was removed at (checklist 7b.07), low to high; empty when the preset does not remove
+    /// hum, or none was found in the room tone.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hum_removed_hz: Vec<f64>,
 }
 
 /// A master's levels as measured on its file (unrounded).
@@ -756,8 +764,8 @@ pub struct Measured {
     pub noise_floor_db: Option<f64>,
 }
 
-/// A mastering preset (checklist 7.02). Its stages run in this order: high-pass, noise reduction and expander
-/// (7b.01, learned from the chapter's approved room tone), compression, de-essing, gain, limiter. A stage left out (None) is not used. Nothing here changes a take or an edit: a master is always rendered
+/// A mastering preset (checklist 7.02). Its stages run in this order: hum removal (7b.07), high-pass, noise
+/// reduction and expander (7b.01; these three learned from the chapter's approved room tone), compression, de-essing, gain, limiter. A stage left out (None) is not used. Nothing here changes a take or an edit: a master is always rendered
 /// from the untouched edit, so the unprocessed performance is one choice away.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Preset {
@@ -769,6 +777,10 @@ pub struct Preset {
     pub setup: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub high_pass_hz: Option<f64>,
+    /// Removes mains hum found in the chapter's approved room tone (checklist 7b.07), at the frequencies found only;
+    /// with none found it does nothing. The first stage, before the high-pass.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub remove_hum: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub noise_reduction: Option<NoiseReduction>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

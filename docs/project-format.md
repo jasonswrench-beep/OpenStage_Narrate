@@ -20,9 +20,10 @@ My Book/
 
 ## The manifest
 
-`project.json`, written as JSON. `format` is `"openstage-narrate-project"` and `schema` is `7` (1 was phase 03; 2 adds
+`project.json`, written as JSON. `format` is `"openstage-narrate-project"` and `schema` is `8` (1 was phase 03; 2 adds
 `takes`; 3 adds `timelines` and resolved marks; 4 adds `pickups`, `signoffs` and `review`; 5 adds `masters`; 6 adds
-`copyright`; 7 adds a preset's `noise_reduction` and `expander` and a master's `room_tone` and `voice_change_db`; an older
+`copyright`; 7 adds a preset's `noise_reduction` and `expander` and a master's `room_tone` and `voice_change_db`; 8 adds
+a preset's `remove_hum` and a master's `hum_removed_hz`; an older
 project is upgraded
 when it is opened); a program refuses a
 schema newer than it knows rather than misreading it. The engine's types are in `core/src/project/model.rs`.
@@ -173,7 +174,7 @@ while the edit revision and preset still match, and stale after an edit. Takes a
 be corrected and mastered again; an older master's file is never changed.
 
 `presets` holds mastering presets by name, each with the narrator and setup it was made for and its stages, which
-run in this order: `high_pass_hz`, `noise_reduction` (`reduction_db`, the most any frequency is turned down; checklist
+run in this order: `remove_hum` (true or left out; checklist 7b.07), `high_pass_hz`, `noise_reduction` (`reduction_db`, the most any frequency is turned down; checklist
 7b.01), `expander` (`above_room_tone_db`, `ratio`, `range_db`, `release_ms`), `compressor` (threshold, ratio, attack, release, make-up), `de_esser` (frequency,
 threshold, largest reduction; wideband), `gain_db`, and `limiter` (ceiling, release, lookahead; no sample passes the
 ceiling). A stage left out is not used. `mastering` holds the book's preset (none: unprocessed) and each section's
@@ -186,6 +187,12 @@ is not set aside, as it sounds after the high-pass. A master made with them reco
 much the noise reduction turned the voice itself down as `voice_change_db` (the change in level of the frames well
 above the noise). Approving a newer room tone makes the master stale. With no approved room tone those two stages do
 not run, and `room_tone` is left out.
+
+Hum removal (7b.07) is set from the same room tone, as recorded (before the high-pass). Mains hum is looked for at 50
+and 60 Hz and their harmonics up to the 20th; where it is found, a narrow notch (4 Hz wide) goes at each line found and
+nowhere else, and the master records those frequencies, low to high, as `hum_removed_hz`. With no hum found there is no
+notch, the audio passes through unchanged, and `hum_removed_hz` is left out; with no approved room tone it does not
+run.
 
 `mastering.trims` holds each section's level trim in dB (checklist 7.03), added to the preset's gain; the program
 suggests it from the chapter as it would be mastered, but the person sets it. A master records its `trim_db` and
