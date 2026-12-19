@@ -22,6 +22,15 @@ const [exe, project, port, shots] = process.argv.slice(2);
 const recentFile = join(process.env.APPDATA, "com.openstageauthor.narrate", "recent-projects.json");
 const recentBefore = existsSync(recentFile) ? readFileSync(recentFile) : null;
 const webview = join(process.env.TEMP, `narrate-clicks-webview-${process.pid}`);
+// The WebView2 processes let go of their folder a moment after the program closes: try for a few seconds, and leave
+// it (in the temporary folder) rather than fail a run that passed.
+const removeWebview = () => {
+  try {
+    rmSync(webview, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+  } catch {
+    console.log(`(the WebView2 folder ${webview} was still in use and is left in the temporary folder)`);
+  }
+};
 const restore = () => {
   if (recentBefore) writeFileSync(recentFile, recentBefore);
   else rmSync(recentFile, { force: true });
@@ -32,7 +41,7 @@ const stopped = (e) => {
   restore();
   proc.kill();
   setTimeout(() => {
-    rmSync(webview, { recursive: true, force: true });
+    removeWebview();
     process.exit(1);
   }, 1500);
 };
@@ -206,5 +215,5 @@ console.log(failures ? `${failures} FAILED` : "ALL PASS");
 proc.kill();
 await wait(1500);
 restore();
-rmSync(webview, { recursive: true, force: true });
+removeWebview();
 process.exit(failures ? 1 : 0);

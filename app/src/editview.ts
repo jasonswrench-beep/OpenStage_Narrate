@@ -1,7 +1,7 @@
 // Words, positions and keys for editing a section's audio, kept apart from the page so they can be tested without a
 // window. Every place is said as a time and, where there is one, the passage being read there.
 
-import type { Bleed, Click, ClickScan, EditView, MarkLink, PassageLink, SegmentView } from "./booktypes.ts";
+import type { Bleed, Click, ClickScan, EditView, MarkLink, PassageLink, Plosive, PlosiveScan, SegmentView } from "./booktypes.ts";
 import { frameClock } from "./boothview.ts";
 import type { Keys } from "./keys.ts";
 
@@ -348,7 +348,7 @@ export const CLICKS_SHOWN = 200;
 
 /** The piece of rebuilt audio over a click, if it has been repaired. */
 export function clickRepair(c: Click, segments: SegmentView[]): SegmentView | null {
-  return segments.find((s) => s.repair && s.start < c.to && s.start + s.len > c.from) ?? null;
+  return segments.find((s) => s.repair && !s.softened && s.start < c.to && s.start + s.len > c.from) ?? null;
 }
 
 /** A click in words: where, how long, how far it stands out, whether a rebuild is clearly cleaner, and its state. */
@@ -375,6 +375,33 @@ export function clicksToRepair(scan: ClickScan, segments: SegmentView[]): Click[
 }
 
 /** Where a click is listened to: a second either side, within the chapter. */
-export function clickListenRange(c: Click, rate: number, length: number): [number, number] {
+export function clickListenRange(c: { from: number; to: number }, rate: number, length: number): [number, number] {
   return [Math.max(0, c.from - rate), Math.min(length, c.to + rate)];
+}
+
+// ---- Plosives (7b.05) ------------------------------------------------------------------------------------------
+
+/** The piece of softened audio over a plosive, if it has been softened. */
+export function plosiveSoftened(p: Plosive, segments: SegmentView[]): SegmentView | null {
+  return segments.find((s) => s.softened && s.start < p.to && s.start + s.len > p.from) ?? null;
+}
+
+/** A plosive in words: where, how long, how far its low end stands out, how far softening turns it down, its state. */
+export function plosiveWords(p: Plosive, index: number, rate: number, softened: boolean): string {
+  const ms = Math.round(((p.to - p.from) / rate) * 1000);
+  return `Plosive ${index + 1} at ${fineClock(p.from, rate)}, ${ms} ms, its low end ${Math.round(p.strengthDb)} dB over the sound around it; softening turns it down by ${Math.round(p.cutDb)} dB. ${softened ? "Softened." : "Not softened."}`;
+}
+
+/** What a search found, and how many are softened now. */
+export function plosiveSummary(scan: PlosiveScan, segments: SegmentView[]): string {
+  const n = scan.plosives.length;
+  if (n === 0) return "No plosives found in this chapter.";
+  const done = scan.plosives.filter((p) => plosiveSoftened(p, segments)).length;
+  const shown = n > CLICKS_SHOWN ? ` The first ${CLICKS_SHOWN} are listed.` : "";
+  return `Found ${n} ${n === 1 ? "plosive" : "plosives"}: listen to each before and after. ${done} softened.${shown}`;
+}
+
+/** The plosives not yet softened: what "soften them all" softens. */
+export function plosivesToSoften(scan: PlosiveScan, segments: SegmentView[]): Plosive[] {
+  return scan.plosives.filter((p) => !plosiveSoftened(p, segments));
 }

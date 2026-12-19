@@ -49,7 +49,10 @@ on `ROADMAP.md` is agreed with the owner first. The product proposal is `docs/so
   mouth clicks in a section's edited audio (7b.04: linear-prediction residual, isolated short bursts, consonant onsets
   left alone, each span checked by rebuilding it), each repaired as its own rebuild and taken back on its own with
   `undo_rebuild`; `narrate-project demo-book FOLDER --clicks` puts five in Chapter One and `drive-clicks.mjs` drives
-  the editor's list.
+  the editor's list. `core/src/deplosive.rs` finds plosives (7b.05: a short burst of the band below 150 Hz standing
+  over the low band either side) and softens each by turning down only that band over the burst, checked with the
+  finder, as a repair take entered by `Op::Soften`; taken back with `undo_rebuild` too. `demo-book FOLDER
+  --plosives` puts five thumps in Chapter One and `drive-plosives.mjs` drives the editor's list.
   `core/tests/editing.rs` is the gate's engine half. The editor window:
   `app/src/editor.ts` (with `editview.ts` for its words, places and keys, tested under Node) and
   `app/src-tauri/src/editor.rs` (the edit in words and numbers, peaks, listening to the edit as it is or tried,

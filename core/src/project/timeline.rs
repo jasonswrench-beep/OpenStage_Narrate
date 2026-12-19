@@ -38,6 +38,10 @@ pub const ROOM_TONE_EDGE_SECONDS: f64 = 0.01;
 /// 50 ms). A working value, to be tuned by listening.
 pub const MAX_REBUILD_SECONDS: f64 = 0.03;
 
+/// The longest plosive softened (checklist 7b.05): a p or b's burst of breath lasts tens of milliseconds. Longer
+/// low-frequency sound is a rumble or a knock, for other repairs. A working value.
+pub const MAX_SOFTEN_SECONDS: f64 = 0.25;
+
 /// One edit to a section's timeline. Positions are frames in the timeline as it is before the edit.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "edit", rename_all = "snake_case")]
@@ -77,6 +81,10 @@ pub enum Edit {
     /// Takes back one rebuild, whenever it was made (a click repaired, checklist 7b.04): its piece of rebuilt audio
     /// is replaced by the audio it replaced, found in the edit history. Other edits made since stay.
     UndoRebuild { segment: String },
+    /// Replaces a range with the same length of a repair take in which only a plosive's low-frequency burst is
+    /// turned down (checklist 7b.05). Outside the burst the repair take is the audio as it was, so its joins have no
+    /// crossfade either. Taken back on its own with `UndoRebuild`.
+    Soften { from: u64, to: u64, take: String, start: u64 },
 }
 
 /// What a take is, as an edit needs to know it.
@@ -450,6 +458,18 @@ fn compute(m: &Manifest, tl: &Timeline, edit: &Edit, cx: &mut Ctx) -> Result<Edi
             // Times are in tenths, so a span this short is named by its length and where it starts.
             Edited { segments: s, label: format!("Rebuild {} at {} from the audio either side", seconds_words(to - from, rate), c(*from)), joins: vec![a, b] }
         }
+        Edit::Soften { from, to, take, start } => {
+            check_range(segs, *from, *to)?;
+            if to - from > secs(MAX_SOFTEN_SECONDS, rate) {
+                return Err(format!("only a plosive's burst is softened: up to {} ms", (MAX_SOFTEN_SECONDS * 1000.0).round()));
+            }
+            if cx.takes.get(take).map(|t| t.kind) != Some(TakeKind::Repair) {
+                return Err("that take is not a repair".into());
+            }
+            let seg = cx.take_segment(take, *start, to - from)?;
+            let (s, a, b) = cx.splice(segs, *from, *to, vec![seg], ripple, 0)?;
+            Edited { segments: s, label: format!("Soften the plosive of {} at {}", seconds_words(to - from, rate), c(*from)), joins: vec![a, b] }
+        }
         Edit::UndoRebuild { segment } => {
             let i = find_segment(segs, segment)?;
             let cur = &segs[i];
@@ -498,7 +518,8 @@ fn compute(m: &Manifest, tl: &Timeline, edit: &Edit, cx: &mut Ctx) -> Result<Edi
             let mut s = segs.clone();
             s.splice(i..=i, pieces);
             fit(&mut s, cx.takes);
-            Edited { segments: s, label: format!("Take back the rebuild of {} at {}", seconds_words(cur.len, rate), c(at)), joins: vec![at, at + cur.len] }
+            let what = if change.label.starts_with("Soften") { "softening" } else { "rebuild" };
+            Edited { segments: s, label: format!("Take back the {what} of {} at {}", seconds_words(cur.len, rate), c(at)), joins: vec![at, at + cur.len] }
         }
         Edit::Fades { segment, fade_in, fade_out } => {
             let i = find_segment(segs, segment)?;

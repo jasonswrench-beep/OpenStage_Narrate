@@ -109,6 +109,9 @@ pub enum Op {
     /// has been written (`repair::Prepared`), or finds it if the same file is already one, and makes the edit. Refused
     /// if the chapter was edited after the repair was worked out from it.
     Rebuild { section: String, from: u64, to: u64, file: String, sample_rate: u32, frames: u64, start: u64, edit_revision: u64, at: String },
+    /// Softens a plosive (checklist 7b.05): as `Rebuild`, with a repair take in which only the burst's low
+    /// frequencies are turned down (`deplosive::prepare`), and the `Soften` edit.
+    Soften { section: String, from: u64, to: u64, file: String, sample_rate: u32, frames: u64, start: u64, edit_revision: u64, at: String },
 }
 
 fn err<T>(words: impl Into<String>) -> Result<T, String> {
@@ -464,7 +467,8 @@ fn apply_inner(m: &mut Manifest, op: &Op) -> Result<(), String> {
                 }
             }
         }
-        Op::Rebuild { section, from, to, file, sample_rate, frames, start, edit_revision, at } => {
+        Op::Rebuild { section, from, to, file, sample_rate, frames, start, edit_revision, at } | Op::Soften { section, from, to, file, sample_rate, frames, start, edit_revision, at } => {
+            let soften = matches!(op, Op::Soften { .. });
             let tl = m.timeline(section).ok_or("this section has no edit yet")?;
             if tl.revision != *edit_revision {
                 return err("the chapter was edited after this repair was worked out; try the repair again");
@@ -486,7 +490,7 @@ fn apply_inner(m: &mut Manifest, op: &Op) -> Result<(), String> {
                         revision: None,
                         file: file.clone(),
                         started: at.clone(),
-                        device: DeviceInfo { host: String::new(), name: "Rebuilt from the audio either side".into(), device_rate: *sample_rate, device_channels: 1, sample_format: "f32".into(), channel: 0 },
+                        device: DeviceInfo { host: String::new(), name: if soften { crate::repair::SOFTENED.into() } else { "Rebuilt from the audio either side".into() }, device_rate: *sample_rate, device_channels: 1, sample_format: "f32".into(), channel: 0 },
                         sample_rate: *sample_rate,
                         bits: 32,
                         frames: *frames,
@@ -500,7 +504,8 @@ fn apply_inner(m: &mut Manifest, op: &Op) -> Result<(), String> {
                     id
                 }
             };
-            timeline::apply_edit(m, section, &Edit::Rebuild { from: *from, to: *to, take: id, start: *start })?;
+            let (from, to, start) = (*from, *to, *start);
+            timeline::apply_edit(m, section, &if soften { Edit::Soften { from, to, take: id, start } } else { Edit::Rebuild { from, to, take: id, start } })?;
         }
     }
     Ok(())

@@ -13,6 +13,7 @@ use narrate_core::project::timeline::{self, Edit, MarkLink, PassageLink};
 use narrate_core::project::{Op, Project};
 use narrate_core::render::{self, Bleed, Renderer};
 use narrate_core::declick::{self, Click};
+use narrate_core::deplosive::{self, Plosive};
 use narrate_core::repair::{self, Prepared};
 use serde::Serialize;
 use std::sync::atomic::Ordering;
@@ -52,8 +53,10 @@ pub struct SegmentView {
     take: Option<String>,
     source_start: u64,
     room_tone: bool,
-    /// Rebuilt from the audio either side (checklist 7b.03).
+    /// Rebuilt from the audio either side (checklist 7b.03), or a plosive softened (7b.05): a repair take.
     repair: bool,
+    /// A plosive softened (checklist 7b.05).
+    softened: bool,
     gain_db: f64,
     fade_in: u64,
     fade_out: u64,
@@ -111,9 +114,11 @@ fn view_of(p: &Project, section: &str, punch: Option<&Punch>) -> Option<EditView
                 Source::Take { take, start } => (Some(take.clone()), *start),
                 Source::Silence => (None, 0),
             };
-            let kind = take.as_deref().and_then(|t| m.take(t)).map(|t| t.kind);
+            let t = take.as_deref().and_then(|t| m.take(t));
+            let kind = t.map(|t| t.kind);
             let (room_tone, repair) = (kind == Some(TakeKind::RoomTone), kind == Some(TakeKind::Repair));
-            SegmentView { id: s.id.clone(), start, len: s.len, take, source_start, room_tone, repair, gain_db: s.gain_db, fade_in: s.fade_in, fade_out: s.fade_out, crossfade: s.crossfade }
+            let softened = repair && t.is_some_and(|t| t.device.name == repair::SOFTENED);
+            SegmentView { id: s.id.clone(), start, len: s.len, take, source_start, room_tone, repair, softened, gain_db: s.gain_db, fade_in: s.fade_in, fade_out: s.fade_out, crossfade: s.crossfade }
         })
         .collect();
     Some(EditView {
@@ -314,6 +319,64 @@ pub async fn edit_repair_clicks(section: String, spans: Vec<(u64, u64)>, book: S
     }
     p.save()?;
     // A rebuild being tried was worked out before these: it no longer fits.
+    editor.lock().unwrap().rebuild = None;
+    result?;
+    b.view()
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlosiveScan {
+    /// The edit revision searched: the places hold until the chapter is changed some other way.
+    revision: u64,
+    plosives: Vec<Plosive>,
+}
+
+/// Searches a section's edited audio for plosives (checklist 7b.05), on a copy of the chapter, as for clicks.
+#[tauri::command]
+pub async fn edit_find_plosives(section: String, book: State<'_, BookState>) -> Result<PlosiveScan, String> {
+    let (root, m, revision) = {
+        let b = book.lock().unwrap();
+        let p = project(&b)?;
+        (p.root().to_path_buf(), p.manifest.clone(), timeline_of(p, &section)?.revision)
+    };
+    let plosives = deplosive::scan(&root, &m, &section)?;
+    Ok(PlosiveScan { revision, plosives })
+}
+
+/// Works out the softening of one plosive and holds it as the repair being tried, to be heard (`edit_play` with
+/// `rebuild`) before it is kept. Nothing in the chapter changes.
+#[tauri::command]
+pub async fn edit_soften_try(section: String, from: u64, to: u64, book: State<'_, BookState>, editor: State<'_, EditorState>) -> Result<Tried, String> {
+    let b = book.lock().unwrap();
+    let p = project(&b)?;
+    let prep = deplosive::prepare(p.root(), &p.manifest, &section, from, to)?;
+    let file = prep.write(p.root())?;
+    let m = trial_op(p, &prep.op(file.clone(), ""))?;
+    let tl = m.timeline(&section).ok_or("This section has no edit yet.")?;
+    let tried = Tried { joins: vec![from, to], length: timeline::length(&tl.segments), label: tl.undo.last().map(|c| c.label.clone()).unwrap_or_default() };
+    editor.lock().unwrap().rebuild = Some((prep, file));
+    Ok(tried)
+}
+
+/// Softens plosives, each as its own edit, so each can be taken back on its own (`Edit::UndoRebuild`). Each is
+/// worked out from the chapter as it is after the ones before it. If one fails, the ones before it stay softened.
+#[tauri::command]
+pub async fn edit_soften_plosives(section: String, spans: Vec<(u64, u64)>, book: State<'_, BookState>, editor: State<'_, EditorState>) -> Result<crate::book::BookView, String> {
+    let mut b = book.lock().unwrap();
+    let p = b.project.as_mut().ok_or("Open a project first.")?;
+    let mut result = Ok(());
+    for (from, to) in spans {
+        let step = deplosive::prepare(p.root(), &p.manifest, &section, from, to).and_then(|prep| {
+            let file = prep.write(p.root())?;
+            p.apply(prep.op(file, &narrate_core::report::utc_now()))
+        });
+        if let Err(e) = step {
+            result = Err(e);
+            break;
+        }
+    }
+    p.save()?;
     editor.lock().unwrap().rebuild = None;
     result?;
     b.view()

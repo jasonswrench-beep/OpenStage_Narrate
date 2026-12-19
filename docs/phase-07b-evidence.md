@@ -374,4 +374,111 @@ Found and fixed while driving:
 - No screen reader was run. The list is an ordered list of words with labelled buttons, and the status line says
   each step.
 
-**Next unblocked task:** 7b.05.
+## 7b.05 Soften plosives: implemented, verified in a test and in the window (2026-12-19)
+
+**What was built.**
+
+- **Finding** (`core/src/deplosive.rs`, `scan`):
+  - The chapter's edited audio is read in 10 s stretches and split into a low band (below 150 Hz, a Butterworth
+    low-pass run forwards then backwards, so nothing moves in time) and the rest. The low band's level is measured
+    every 2.5 ms over 10 ms.
+  - A plosive is a peak of the low band (the highest within 40 ms) that:
+    - rises at least 12 dB over the low band from 80 to 20 ms before it;
+    - is at least half as loud as the rest of the sound there;
+    - lasts at most 250 ms, where its extent ends once the low band is down to one and a half times the level that
+      follows (or 18 dB under its peak);
+    - stands at least 8 dB over the low band either side, the larger of the two. "After" is measured from 60 to
+      260 ms past the peak, by when the burst has died away and the word goes on. This is what keeps a deep voice
+      starting a vowel from being taken for one: its low band carries on into the vowel.
+- **Softening** (`deplosive::prepare`, `soften`):
+  - The output is the audio less a part of its own low band, constant over the burst with 5 ms raised-cosine ramps
+    at each end. The low band comes down to the level either side of it.
+  - Above 150 Hz the audio is as it was, and outside the span nothing changes. So the consonant's own burst (high
+    frequencies) keeps its edge.
+  - The result is checked with the finder. While it still finds a plosive there, it is turned down 6 dB more, to
+    40 dB at most. A voice starting under a burst can hold the low band up.
+  - The list gives the cut actually made.
+- **Through the project**:
+  - A softening is a repair take in `repairs/` (`-soft-` in its name, device "A plosive softened"), entered by the
+    new `Op::Soften` with the new `Edit::Soften` (at most 250 ms).
+  - `undo_rebuild` takes one back as it does a rebuild, labelled "Take back the softening of …".
+  - `repair::Prepared` carries which kind it is, so a softening is tried and heard through the same path as a
+    rebuild.
+- **The window**:
+  - A **Plosives** group in the editor, beside Mouth clicks: Find plosives, a summary and a list. Each entry is in
+    words (where, how long, how far its low end stands over the sound around it, how far softening turns it down,
+    whether it is softened), with Select it, Before, After, and Soften it or Take it back. **Soften all N** softens
+    the rest, each as its own edit.
+  - Commands `edit_find_plosives`, `edit_soften_try` and `edit_soften_plosives`.
+  - The editor's pieces now say which are softened, so a softening is not shown as a click's repair or the other way
+    round.
+- `narrate-project demo-book FOLDER --plosives` puts five thumps in Chapter One: 35 to 90 ms long, 45 to 80 Hz,
+  four as phrases start and one inside a phrase.
+
+**Verified in a test** (`cargo test -p narrate-core deplosive`, 48 and 44.1 kHz):
+
+- Generated words: a p or t (a sharp burst and breath) or an s, then a vowel. The voice pitches run from 85 to
+  220 Hz, with the fundamental itself as loud as the rest of the vowel (a chest voice, the hardest case). Some words
+  start with emphasis, 6 dB louder for the first 80 ms.
+  - With no thumps, nothing is found at either rate.
+  - With five thumps on the consonants, all five are found at both rates, each span covering its thump and not much
+    longer.
+- Before the 85 Hz chest voice, thumps are found down to those standing 8.5 to 8.6 dB over the vowel's own low band.
+- Softened, the five thumps came out 8.0 to 14.6 dB less. Each comes down to the low band of the voice it overlaps,
+  not under it. The test asks for more than 6 dB.
+  - Above 500 Hz the words are unchanged to within 2% over each span.
+  - Outside the spans not a sample changed.
+  - Searching again finds none, and softening made no mouth click that was not there before.
+- Through a project: each was softened as its own edit, the chapter's length unchanged, and searching again found
+  none. After a later gain edit, the second was taken back: it is back exactly as it was and is the only one found
+  again, and the gain edit stays.
+- A span over 250 ms and a place with no burst are refused; so is a 400 ms hum.
+- Speed: the 16 s demo chapter is searched in about 36 ms with each softening worked out, under 10 s per hour.
+
+**Verified in the window.** `tools/dev/drive-plosives.mjs` (new) drove a development build on `narrate-project
+demo-book FOLDER --plosives`:
+
+- It used a fresh WebView2 folder; the booth was never opened. The window was on screen two and the output silenced.
+- The recent-projects list was put back, checked against a copy.
+- All 27 steps passed:
+  - The five were found at the places put, in words, with the summary also on the status line, and finding changed
+    nothing.
+  - Before and After played, After with a softening tried and not kept (its file in `repairs/`, the chapter
+    unchanged).
+  - One was softened as its own edit, named "Soften the plosive of 92 ms at 0:03.6"; then Soften all 4.
+  - The third was taken back as one more edit, named, and the other four stayed. A softened one was heard before and
+    after, and one was selected in the waveform.
+  - Undo made the list out of date, in words.
+  - Searching again with all five softened found none, and the Mouth clicks search then found none either.
+  - Chapter Two found none.
+- `drive-clicks.mjs` was run again (the take-back label and the click list's check changed): all 27 steps passed.
+- Screenshots: `plosives-1-found.png`, `plosives-2-softened.png`, `plosives-3-none.png` (not committed).
+
+Found and fixed while building it:
+
+- **A thump followed straight away by a deep voice was not found.** Its extent ran on into the vowel's low band past
+  the length limit. The extent now ends where the low band is down to the level that follows, and the thump is
+  measured against that level.
+- **A softened thump was found again where a phrase started under it.** The finder and the softening measured the
+  sound after it over different windows. Softening now checks itself with the finder, and the limit is 40 dB, not 30.
+- **The first generated thumps started and stopped abruptly.** That was itself a click: the click search found five
+  before any softening and three more after it (the high-frequency kink at a thump's start, which softening rightly
+  keeps). The generated thump now rises and dies away smoothly, as breath on a microphone does, in the tests and the
+  demo book. The test now checks that softening adds no click.
+- **The drive scripts' last step**, removing their temporary WebView2 folder, could fail while WebView2 was still
+  closing. It now retries for a few seconds and never fails a run (both scripts).
+
+**Not done.**
+
+- Nothing was listened to. These are working values, measured on generated speech and thumps, for 7b.11 on the
+  owner's recordings, heard:
+  - the 150 Hz cutoff;
+  - the 12 dB rise, the 8 dB strength and the half-as-loud rule;
+  - the 250 ms longest;
+  - the 40 dB limit.
+- Real plosives are untested: thumps that clip, a p whose burst merges into a deep voice, wind or handling noise
+  (these may be found as plosives), and voices deeper than 85 Hz.
+- No screen reader was run. The list is an ordered list of words with labelled buttons, and the status line says
+  each step.
+
+**Next unblocked task:** 7b.06, lowering breaths.

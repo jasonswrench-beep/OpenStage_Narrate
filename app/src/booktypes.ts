@@ -425,6 +425,21 @@ export interface ClickScan {
   clicks: Click[];
 }
 
+/** A plosive found (checklist 7b.05): its span in frames of the edited audio, how far its low end stands over the
+ * sound around it, and how far softening turns it down (dB). */
+export interface Plosive {
+  from: number;
+  to: number;
+  strengthDb: number;
+  cutDb: number;
+}
+
+/** A search for plosives, and the edit revision it was made on. */
+export interface PlosiveScan {
+  revision: number;
+  plosives: Plosive[];
+}
+
 export interface SegmentView {
   id: string;
   start: number;
@@ -434,6 +449,8 @@ export interface SegmentView {
   roomTone: boolean;
   /** Rebuilt from the audio either side (7b.03). */
   repair: boolean;
+  /** A plosive softened (7b.05), rather than a span rebuilt. */
+  softened: boolean;
   gainDb: number;
   fadeIn: number;
   fadeOut: number;

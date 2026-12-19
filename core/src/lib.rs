@@ -5,6 +5,7 @@ pub mod analysis;
 pub mod check;
 pub mod clip;
 pub mod declick;
+pub mod deplosive;
 pub mod denoise;
 pub mod cover;
 pub mod encode;

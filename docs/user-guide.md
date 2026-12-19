@@ -385,6 +385,23 @@ repair and edit, even ones made later. **Undo** also works, newest first.
 If you edit the chapter after a search, the list says so: press **Find them again**. The search takes about a third
 of a second per minute of audio. What it finds still wants your ears: it never repairs anything by itself.
 
+### Plosives
+
+A p or b can send a puff of breath at the microphone, heard as a thump. Under **Plosives**, press **Find plosives**.
+The program lists each thump it finds: where it is, how long, how far its low end stands over the sound around it,
+and how far softening would turn it down. A deep voice starting a word is not listed: its low end carries on into
+the word, where a thump's dies away.
+
+Softening turns down only the low end of the thump (below 150 Hz) and only for as long as the thump lasts. The
+consonant itself and everything else in the word stay exactly as they were. For each plosive, **Before** and
+**After** play a second either side of it, without and with the softening (for one not yet softened, After tries it
+without keeping it). **Select it** selects it in the waveform. **Soften it** softens just that one, as its own edit,
+and **Soften all** softens every one in the list not yet softened, each still as its own edit. **Take it back** puts
+one plosive back as it was, keeping every other softening and edit.
+
+Listen to each before and after: the list is what the program measured, not a judgement that a softening sounds
+better. If you edit the chapter after a search, the list says so: press **Find them again**.
+
 ### Room tone in the edit
 
 - **Fill the selection with room tone** replaces a noise with room tone.

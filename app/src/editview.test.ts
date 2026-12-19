@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bandAt, bleedWords, follow, freqTicks, freqY, issueWords, joinAfter, joinBefore, joinNear, joins, lengthChangeWords, linkSummary, moveFor, nearestPause, passageAt, placeWords, parseSpectrogram, rippleWords, segmentAt, shade, snapSelection, spectroWords, zoom, MAX_REBUILD_SECONDS, REPAIR_KINDS, repairListenRange, repairRefusal, repairStillFits, clickListenRange, clickRepair, clickSummary, clicksToRepair, clickWords, CLICKS_SHOWN } from "./editview.ts";
-import type { Click, ClickScan, EditView, SegmentView } from "./booktypes.ts";
+import { bandAt, bleedWords, follow, freqTicks, freqY, issueWords, joinAfter, joinBefore, joinNear, joins, lengthChangeWords, linkSummary, moveFor, nearestPause, passageAt, placeWords, parseSpectrogram, rippleWords, segmentAt, shade, snapSelection, spectroWords, zoom, MAX_REBUILD_SECONDS, REPAIR_KINDS, repairListenRange, repairRefusal, repairStillFits, clickListenRange, clickRepair, clickSummary, clicksToRepair, clickWords, CLICKS_SHOWN, plosiveSoftened, plosiveSummary, plosivesToSoften, plosiveWords } from "./editview.ts";
+import type { Click, ClickScan, EditView, Plosive, PlosiveScan, SegmentView } from "./booktypes.ts";
 
-const seg = (id: string, start: number, len: number, take: string | null, sourceStart: number, gainDb = 0): SegmentView => ({ id, start, len, take, sourceStart, roomTone: false, repair: false, gainDb, fadeIn: 0, fadeOut: 0, crossfade: 0 });
+const seg = (id: string, start: number, len: number, take: string | null, sourceStart: number, gainDb = 0): SegmentView => ({ id, start, len, take, sourceStart, roomTone: false, repair: false, softened: false, gainDb, fadeIn: 0, fadeOut: 0, crossfade: 0 });
 
 // A 30-second chapter at 1 kHz: t-1 split at 10 s (not a join), then a cut at 20 s (a join) to t-1 later on.
 const view: EditView = {
@@ -153,4 +153,24 @@ test("mouth clicks: in words, which are repaired, which a repair-all repairs, an
   assert.deepEqual(clicksToRepair(scan, segments), [c3]);
   assert.deepEqual(clickListenRange(c1, r, 300_000), [32_160, 128_275]);
   assert.deepEqual(clickListenRange(c(100, 50, true), r, 20_000), [0, 20_000]);
+});
+
+test("plosives: in words, which are softened, which soften-all softens; a softening is not a click's repair", () => {
+  const r = 48_000;
+  const p = (from: number, len: number): Plosive => ({ from, to: from + len, strengthDb: 25.6, cutDb: 22.2 });
+  const [p1, p2] = [p(47_400, 3480), p(172_200, 4440)];
+  const scan: PlosiveScan = { revision: 3, plosives: [p1, p2] };
+  const softened = { ...seg("g-9", 47_400, 3480, "t-9", 16_800), repair: true, softened: true };
+  const segments = [seg("g-1", 0, 47_400, "t-1", 0), softened, seg("g-2", 50_880, 300_000, "t-1", 50_880)];
+  assert.equal(plosiveSoftened(p1, segments)?.id, "g-9");
+  assert.equal(plosiveSoftened(p2, segments), null);
+  // A softened piece is not taken for a click's repair, nor a rebuilt one for a softening.
+  assert.equal(clickRepair({ from: 48_000, to: 48_100, strengthDb: 20, clear: true }, segments), null);
+  assert.equal(plosiveSoftened(p1, [{ ...softened, softened: false }]), null);
+  assert.equal(plosiveWords(p1, 0, r, true), "Plosive 1 at 0:00.99, 73 ms, its low end 26 dB over the sound around it; softening turns it down by 22 dB. Softened.");
+  assert.equal(plosiveWords(p2, 1, r, false), "Plosive 2 at 0:03.59, 93 ms, its low end 26 dB over the sound around it; softening turns it down by 22 dB. Not softened.");
+  assert.equal(plosiveSummary(scan, segments), "Found 2 plosives: listen to each before and after. 1 softened.");
+  assert.equal(plosiveSummary({ revision: 1, plosives: [] }, segments), "No plosives found in this chapter.");
+  assert.equal(plosiveSummary({ revision: 1, plosives: [p1] }, []), "Found 1 plosive: listen to each before and after. 0 softened.");
+  assert.deepEqual(plosivesToSoften(scan, segments), [p2]);
 });

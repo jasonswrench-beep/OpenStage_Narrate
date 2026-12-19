@@ -112,10 +112,14 @@ the same take (a gain change), which use straight lines. A new join gets 5 ms un
 
 Every edit is an operation in the journal (`create_timeline`, `edit` with one of `split`, `delete`, `trim`, `move`,
 `gain`, `fades`, `crossfade`, `insert`, `replace`, `punch_in`, `room_tone`, `insert_room_tone`, `turn_down`,
-`undo_rebuild`; `undo`, `redo`, `set_ripple`, `resolve_mark`; and `rebuild`, which enters a repair take with its edit),
-applied from the manifest alone, so replaying gives the same segments and ids. `undo_rebuild` (7b.04) takes back one
-rebuild, named by its repair segment, wherever it sits in the history: the pieces it replaced come back at the same
-place, with any gain change made over it since, and every later edit stays.
+`undo_rebuild`; `undo`, `redo`, `set_ripple`, `resolve_mark`; and `rebuild` and `soften`, each of which enters a repair
+take with its edit), applied from the manifest alone, so replaying gives the same segments and ids. `undo_rebuild`
+(7b.04) takes back one rebuild or softening, named by its repair segment, wherever it sits in the history: the pieces
+it replaced come back at the same place, with any gain change made over it since, and every later edit stays.
+
+A softened plosive (7b.05) is a repair take too, written into `repairs/` with `-soft-` in its name and entered with
+the device name "A plosive softened": the audio heard around the plosive, with only the low band (below 150 Hz) of
+the plosive's burst turned down. Its `soften` edit uses at most 250 ms of it.
 
 Passages are found in the edited audio from the takes' anchors: the newest take whose anchor is still heard wins (so a
 pickup's own anchor takes over from the reading it replaced). A passage whose linked audio was cut or replaced, or is

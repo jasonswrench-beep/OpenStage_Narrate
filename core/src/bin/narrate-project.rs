@@ -21,6 +21,9 @@ narrate-project: OpenStage Narrate book projects
                                             noise reduction (checklist 7b.01)
   narrate-project demo-book FOLDER --clicks The same with five generated mouth clicks in Chapter One (three in
                                             pauses, two inside phrases), for finding and repairing them (7b.04)
+  narrate-project demo-book FOLDER --plosives
+                                            The same with five generated p and b thumps in Chapter One (four as
+                                            phrases start, one inside a phrase), for softening them (7b.05)
   narrate-project demo-book FOLDER --hours N
                                             A long book (checklist 8.02): credits, 2N chapters of 30 minutes, each
                                             its own take on disk, and a manuscript of about 300 pages. Generated
@@ -37,10 +40,11 @@ fn main() {
         Some("import") if args.len() == 3 => import_into(&args[1], &args[2]),
         Some("show") if args.len() == 2 => show(&args[1]),
         Some("lock") if args.len() == 2 => lock(&args[1]),
-        Some("demo-book") if args.len() == 2 => demo_book(&args[1], false, false, false),
-        Some("demo-book") if args.len() == 3 && args[2] == "--long" => demo_book(&args[1], true, false, false),
-        Some("demo-book") if args.len() == 3 && args[2] == "--noisy" => demo_book(&args[1], false, true, false),
-        Some("demo-book") if args.len() == 3 && args[2] == "--clicks" => demo_book(&args[1], false, false, true),
+        Some("demo-book") if args.len() == 2 => demo_book(&args[1], false, false, false, false),
+        Some("demo-book") if args.len() == 3 && args[2] == "--long" => demo_book(&args[1], true, false, false, false),
+        Some("demo-book") if args.len() == 3 && args[2] == "--noisy" => demo_book(&args[1], false, true, false, false),
+        Some("demo-book") if args.len() == 3 && args[2] == "--clicks" => demo_book(&args[1], false, false, true, false),
+        Some("demo-book") if args.len() == 3 && args[2] == "--plosives" => demo_book(&args[1], false, false, false, true),
         Some("demo-book") if args.len() == 4 && args[2] == "--hours" => match args[3].parse::<u32>() {
             Ok(h) if (1..=24).contains(&h) => long_book(&args[1], h),
             _ => Err("--hours takes a whole number from 1 to 24".into()),
@@ -165,8 +169,8 @@ fn lock(folder: &str) -> Result<(), String> {
 /// With `long`, Chapter Two is one ten-minute take used twelve times over, so it runs past ACX's 120-minute file limit
 /// (for splitting, and a package slow enough to cancel) while the take on disk stays small. With `noisy`, the room's
 /// steady noise is about -55 dB RMS (white), and five seconds of the same room are recorded and approved as room tone.
-/// With `clicks`, Chapter One has five mouth clicks (`DEMO_CLICKS`).
-fn demo_book(folder: &str, long: bool, noisy: bool, clicks: bool) -> Result<(), String> {
+/// With `clicks`, Chapter One has five mouth clicks (`DEMO_CLICKS`); with `plosives`, five thumps (`DEMO_PLOSIVES`).
+fn demo_book(folder: &str, long: bool, noisy: bool, clicks: bool, plosives: bool) -> Result<(), String> {
     use narrate_core::project::model::*;
     use narrate_core::project::takes::{self, NewTake};
     use narrate_core::record::Finished;
@@ -199,9 +203,12 @@ fn demo_book(folder: &str, long: bool, noisy: bool, clicks: bool) -> Result<(), 
         let id = p.manifest.sections.iter().find(|s| s.spoken_heading == *heading).map(|s| s.id.clone()).ok_or_else(|| format!("the demo manuscript has no section {heading}"))?;
         p.apply(Op::SetRole { section: id.clone(), role: *role })?;
         let long_one = long && *heading == "Chapter Two";
-        let mut samples = demo_reading(RATE, if long_one { 240 } else { *phrases }, n as u32 + 1, if noisy { NOISY_ROOM } else { QUIET_ROOM }, clicks);
+        let mut samples = demo_reading(RATE, if long_one { 240 } else { *phrases }, n as u32 + 1, if noisy { NOISY_ROOM } else { QUIET_ROOM }, clicks || plosives);
         if clicks && *heading == "Chapter One" {
             add_clicks(&mut samples, RATE);
+        }
+        if plosives && *heading == "Chapter One" {
+            add_plosives(&mut samples, RATE);
         }
         let (take, path) = takes::begin(&mut p, NewTake { kind: TakeKind::Reading, section: Some(&id), device: device.clone(), sample_rate: RATE, bits: 24 })?;
         wav::write_all(&path, WavFormat::pcm(RATE, 1, 24), &samples).map_err(|e| e.to_string())?;
@@ -224,9 +231,10 @@ fn demo_book(folder: &str, long: bool, noisy: bool, clicks: bool) -> Result<(), 
         p.apply(Op::SetRoomTone { take, setup: RoomToneSetup { microphone: "Generated audio".into(), gain: String::new(), position: String::new(), approved: true } })?;
         p.save()?;
     }
-    let extra = match (noisy, clicks) {
-        (true, _) => ", a noisy room with approved room tone",
-        (_, true) => ", five mouth clicks in Chapter One",
+    let extra = match (noisy, clicks, plosives) {
+        (true, ..) => ", a noisy room with approved room tone",
+        (_, true, _) => ", five mouth clicks in Chapter One",
+        (.., true) => ", five p and b thumps in Chapter One",
         _ => "",
     };
     println!("Made the demo book in {} ({} sections, generated audio{extra}).", p.root().display(), plan.len());
@@ -246,6 +254,26 @@ fn add_clicks(x: &mut [f32], rate: u32) {
         for i in 0..n.min(x.len().saturating_sub(start)) {
             let t = i as f64;
             x[start + i] += peak * ((-t / (n as f64 / 3.0)).exp() * (std::f64::consts::TAU * f * t / rate as f64).sin()) as f32;
+        }
+    }
+}
+
+/// The demo's plosives in Chapter One: (seconds, thump in Hz, milliseconds, peak). Phrases start at 1.0, 3.6, 6.2,
+/// 8.8 and 11.4 s; four thumps come as a phrase starts, as a p or b begins a sentence, and one (7.0 s) inside a
+/// phrase.
+const DEMO_PLOSIVES: [(f64, f64, f64, f32); 5] = [(1.0, 60.0, 50.0, 0.12), (3.6, 45.0, 70.0, 0.08), (7.0, 70.0, 40.0, 0.1), (8.8, 50.0, 90.0, 0.15), (11.4, 80.0, 35.0, 0.06)];
+
+/// Adds the demo's plosives: a pulse of breath on the microphone, rising smoothly over a few milliseconds and dying
+/// away to nothing (t² e^(2(1−t)), the last 30% faded out: an abrupt start or end would itself be a click).
+fn add_plosives(x: &mut [f32], rate: u32) {
+    for (at, f, ms, peak) in DEMO_PLOSIVES {
+        let start = (at * rate as f64) as usize;
+        let n = (ms / 1000.0 * rate as f64) as usize;
+        for i in 0..n.min(x.len().saturating_sub(start)) {
+            let u = i as f64 / n as f64;
+            let t = 5.0 * u;
+            let fade = if u > 0.7 { 0.5 * (1.0 + (std::f64::consts::PI * (u - 0.7) / 0.3).cos()) } else { 1.0 };
+            x[start + i] += peak * (t * t * (2.0 * (1.0 - t)).exp() * fade * (std::f64::consts::TAU * f * i as f64 / rate as f64).cos()) as f32;
         }
     }
 }

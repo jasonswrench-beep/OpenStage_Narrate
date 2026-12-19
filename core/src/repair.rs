@@ -17,6 +17,9 @@ use crate::project::Op;
 use crate::render::Renderer;
 use std::path::Path;
 
+/// The device name a softened plosive's repair take is entered with, which tells it from a rebuild.
+pub const SOFTENED: &str = "A plosive softened";
+
 /// How much audio either side the predictor learns from: at least this, and at least four times the span.
 pub const CONTEXT_SECONDS: f64 = 0.06;
 /// The most predictor coefficients: enough for the formants of speech at any rate, few enough to learn from the
@@ -40,6 +43,8 @@ pub struct Prepared {
     pub samples: Vec<f32>,
     /// Where the span starts in `samples`.
     pub start: u64,
+    /// A plosive softened (checklist 7b.05, `deplosive::prepare`) rather than a span rebuilt.
+    pub soften: bool,
 }
 
 impl Prepared {
@@ -52,7 +57,8 @@ impl Prepared {
                 h = h.wrapping_mul(0x0100_0000_01b3);
             }
         }
-        format!("repairs/{}-{}-{}-{:016x}.wav", self.section, self.from, self.to, h)
+        let kind = if self.soften { "-soft" } else { "" };
+        format!("repairs/{}-{}-{}{kind}-{:016x}.wav", self.section, self.from, self.to, h)
     }
 
     /// Writes the repair take's audio (32-bit float, one channel) unless the same file is already there.
@@ -72,16 +78,12 @@ impl Prepared {
 
     /// The operation that keeps this repair, once its file is written.
     pub fn op(&self, file: String, at: &str) -> Op {
-        Op::Rebuild {
-            section: self.section.clone(),
-            from: self.from,
-            to: self.to,
-            file,
-            sample_rate: self.sample_rate,
-            frames: self.samples.len() as u64,
-            start: self.start,
-            edit_revision: self.edit_revision,
-            at: at.into(),
+        let (section, from, to, sample_rate, frames, start, edit_revision, at) =
+            (self.section.clone(), self.from, self.to, self.sample_rate, self.samples.len() as u64, self.start, self.edit_revision, at.to_string());
+        if self.soften {
+            Op::Soften { section, from, to, file, sample_rate, frames, start, edit_revision, at }
+        } else {
+            Op::Rebuild { section, from, to, file, sample_rate, frames, start, edit_revision, at }
         }
     }
 }
@@ -109,7 +111,7 @@ pub fn prepare(root: &Path, m: &Manifest, section: &str, from: u64, to: u64) -> 
     for (k, x) in span.into_iter().enumerate() {
         audio[before as usize + k] = x as f32;
     }
-    Ok(Prepared { section: section.into(), from, to, sample_rate: rate, edit_revision: tl.revision, samples: audio, start: before })
+    Ok(Prepared { section: section.into(), from, to, sample_rate: rate, edit_revision: tl.revision, samples: audio, start: before, soften: false })
 }
 
 /// The predictor order for this much context.

@@ -9,11 +9,11 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { BookView, Click, ClickScan, Edit, EditView, MarkLink, Op, ProjectView, PunchDone, Section, Tried } from "./booktypes.ts";
+import type { BookView, Click, ClickScan, Edit, Plosive, PlosiveScan, EditView, MarkLink, Op, ProjectView, PunchDone, Section, Tried } from "./booktypes.ts";
 import { frameClock } from "./boothview.ts";
 import { button, el, say, type Child } from "./dom.ts";
 import { commandHeld, KEYS } from "./keys.ts";
-import { bandAt, bleedWords, clickListenRange, clickRepair, clicksToRepair, clickSummary, clickWords, CLICKS_SHOWN, follow, freqTicks, issueWords, joinNear, lengthChangeWords, linkSummary, moveFor, nearestPause, opening, parseSpectrogram, placeWords, REPAIR_KINDS, repairListenRange, repairRefusal, repairStillFits, rippleWords, seconds, segmentAt, shade, snapSelection, spectroWords, waveKeys, zoom, type Place, type RepairKind, type Spectro, type Window } from "./editview.ts";
+import { bandAt, bleedWords, clickListenRange, clickRepair, clicksToRepair, clickSummary, clickWords, CLICKS_SHOWN, plosiveSoftened, plosiveSummary, plosivesToSoften, plosiveWords, follow, freqTicks, issueWords, joinNear, lengthChangeWords, linkSummary, moveFor, nearestPause, opening, parseSpectrogram, placeWords, REPAIR_KINDS, repairListenRange, repairRefusal, repairStillFits, rippleWords, seconds, segmentAt, shade, snapSelection, spectroWords, waveKeys, zoom, type Place, type RepairKind, type Spectro, type Window } from "./editview.ts";
 
 export interface EditorHooks {
   setView(v: BookView): void;
@@ -741,6 +741,103 @@ function clickSelect(k: Click, index: number): void {
   say(`Click ${index + 1} selected.`);
 }
 
+// ---- Plosives (7b.05) ------------------------------------------------------------------------------------------
+
+/** The last search for plosives, kept up to date through the softenings made from the list, as for clicks. */
+let plosiveScan: { section: string; revision: number; scan: PlosiveScan } | null = null;
+let plosiveSearching = false;
+
+function plosivesNow(): typeof plosiveScan {
+  return plosiveScan && ev && plosiveScan.section === ev.section && plosiveScan.revision === ev.revision ? plosiveScan : null;
+}
+
+async function plosivesFind(): Promise<void> {
+  if (!ev || plosiveSearching) return;
+  const section = ev.section;
+  plosiveSearching = true;
+  say("Searching the chapter for plosives…");
+  hooks.render();
+  try {
+    const scan = await call<PlosiveScan>("edit_find_plosives", { section });
+    if (!scan || !ev || ev.section !== section) return;
+    plosiveScan = { section, revision: scan.revision, scan };
+    say(plosiveSummary(scan, ev.segments));
+  } finally {
+    plosiveSearching = false;
+    hooks.render();
+    document.getElementById("plosives-find")?.focus();
+  }
+}
+
+/** Softens these plosives, each as its own edit; then the list follows the new revision. */
+async function plosivesSoften(list: Plosive[], done: string): Promise<void> {
+  const c = plosivesNow();
+  if (!c || !ev || busy || list.length === 0) return;
+  busy = true;
+  try {
+    const v = await call<BookView>("edit_soften_plosives", { section: c.section, spans: list.map((k) => [k.from, k.to]) });
+    if (!v) return;
+    const rev = revisionIn(v, c.section);
+    if (rev !== null) c.revision = rev;
+    repairTry = null;
+    stale = true;
+    hooks.setView(v);
+    say(done);
+  } finally {
+    busy = false;
+  }
+}
+
+/** Takes one softening back, whenever it was made. */
+async function plosiveTakeBack(k: Plosive, index: number): Promise<void> {
+  const c = plosivesNow();
+  const seg = ev && plosiveSoftened(k, ev.segments);
+  if (!c || !ev || !seg || busy) return;
+  busy = true;
+  try {
+    const v = await call<BookView>("book_apply", { op: { op: "edit", section: c.section, edit: { edit: "undo_rebuild", segment: seg.id } } });
+    if (!v) return;
+    const rev = revisionIn(v, c.section);
+    if (rev !== null) c.revision = rev;
+    stale = true;
+    hooks.setView(v);
+    say(`Plosive ${index + 1} is back as it was; the other softenings stay.`);
+  } finally {
+    busy = false;
+  }
+}
+
+/** Plays a second either side of a plosive: before (as it was) or after (softened, or with a softening tried). */
+async function plosiveHear(k: Plosive, index: number, after: boolean): Promise<void> {
+  if (!ev) return;
+  const [from, to] = clickListenRange(k, ev.rate, ev.length);
+  const seg = plosiveSoftened(k, ev.segments);
+  const what = `plosive ${index + 1}, a second either side`;
+  if (seg) {
+    if (after) return play(from, to, null, `Listening after: ${what}, softened.`);
+    return play(from, to, { edit: "undo_rebuild", segment: seg.id }, `Listening before: ${what}, as it was.`);
+  }
+  if (!after) return play(from, to, null, `Listening before: ${what}, as it is.`);
+  if (repairTry) {
+    repairTry = null;
+    document.getElementById("repair-tried")?.remove();
+  }
+  const tried = await call<Tried>("edit_soften_try", { section: ev.section, from: k.from, to: k.to });
+  if (!tried) return;
+  await play(from, to, null, `Listening after: ${what}, with a softening tried (not kept).`, true);
+}
+
+/** Selects a plosive and shows it in the waveform. */
+function plosiveSelect(k: Plosive, index: number): void {
+  if (!ev) return;
+  place = { at: k.from, sel: [k.from, k.to] };
+  const half = Math.round(ev.rate / 2);
+  win = { from: Math.max(0, k.from - half), to: Math.min(ev.length, k.to + half) };
+  hooks.render();
+  document.getElementById("wave")?.focus();
+  say(`Plosive ${index + 1} selected.`);
+}
+
 // ---- Punch and roll (5.04) -------------------------------------------------------------------------------------
 
 async function punchStart(): Promise<void> {
@@ -956,6 +1053,52 @@ function clicksGroup(v: EditView, disabled: boolean): HTMLElement {
   );
 }
 
+/** Plosives (7b.05): find them, hear each before and after, soften or take back each on its own. */
+function plosivesGroup(v: EditView, disabled: boolean): HTMLElement {
+  const c = plosivesNow();
+  const r = v.rate;
+  const outdated = !!plosiveScan && plosiveScan.section === v.section && !c;
+  const toSoften = c ? plosivesToSoften(c.scan, v.segments) : [];
+  const small = "button button--small";
+  return el(
+    "fieldset",
+    { class: "editor-group", disabled },
+    el("legend", {}, "Plosives"),
+    el("p", { class: "muted" }, "Finds the thump of breath a p or b can put on the microphone. Softening turns down only the low end of the thump, as its own edit: the consonant and the rest of the word stay as they were, and each softening can be heard before and after and taken back on its own."),
+    el(
+      "div",
+      { class: "actions" },
+      button(plosiveSearching ? "Searching…" : c ? "Find them again" : "Find plosives", () => void plosivesFind(), { class: small, id: "plosives-find", "data-key": "plosives-find", disabled: plosiveSearching }),
+      toSoften.length > 0 &&
+        button(toSoften.length === 1 ? "Soften it" : `Soften all ${toSoften.length}`, () => void plosivesSoften(toSoften, `Softened ${toSoften.length} ${toSoften.length === 1 ? "plosive" : "plosives"}, each as its own edit. Take any back from the list, or undo.`), { class: `${small} button--primary`, "data-key": "plosives-soften-all" }),
+    ),
+    outdated && el("p", { id: "plosives-summary" }, "The chapter has changed since the search; find them again."),
+    c && el("p", { id: "plosives-summary" }, plosiveSummary(c.scan, v.segments)),
+    c &&
+      c.scan.plosives.length > 0 &&
+      el(
+        "ol",
+        { class: "clicks-list", id: "plosives-list" },
+        ...c.scan.plosives.slice(0, CLICKS_SHOWN).map((k, i) => {
+          const seg = plosiveSoftened(k, v.segments);
+          const n = i + 1;
+          return el(
+            "li",
+            { "data-key": `plosive-${n}` },
+            el("span", {}, plosiveWords(k, i, r, !!seg)),
+            " ",
+            button("Select it", () => plosiveSelect(k, i), { class: small, "aria-label": `Select plosive ${n}` }),
+            button("Before", () => void plosiveHear(k, i, false), { class: small, "aria-label": `Listen before, plosive ${n}`, "data-key": `plosive-${n}-before` }),
+            button("After", () => void plosiveHear(k, i, true), { class: small, "aria-label": `Listen after, plosive ${n}`, "data-key": `plosive-${n}-after` }),
+            seg
+              ? button("Take it back", () => void plosiveTakeBack(k, i), { class: small, "aria-label": `Take back the softening of plosive ${n}`, "data-key": `plosive-${n}-back` })
+              : button("Soften it", () => void plosivesSoften([k], `Plosive ${n} softened, as its own edit.`), { class: small, "aria-label": `Soften plosive ${n}`, "data-key": `plosive-${n}-soften` }),
+          );
+        }),
+      ),
+  );
+}
+
 function num(id: string, label: string, value: number, attrs: Record<string, string> = {}): HTMLElement {
   return el("label", { class: "inline-label", for: id }, `${label} `, el("input", { type: "number", id, value: String(value), class: "number-input", ...attrs }));
 }
@@ -1109,6 +1252,7 @@ export function editorPanel(p: ProjectView, s: Section): HTMLElement | null {
     ),
     repairGroup(v, punching || recordingPickup),
     clicksGroup(v, punching || recordingPickup),
+    plosivesGroup(v, punching || recordingPickup),
     el(
       "fieldset",
       { class: "editor-group", disabled: punching || recordingPickup },
@@ -1313,6 +1457,7 @@ export async function initEditor(h: EditorHooks): Promise<void> {
 export function editorClosed(): void {
   fixFor = null;
   clickScan = null;
+  plosiveScan = null;
   pendingPlace = null;
   ev = null;
   evFor = null;
