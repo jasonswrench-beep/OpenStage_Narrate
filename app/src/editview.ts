@@ -134,11 +134,20 @@ export function opening(text: string, words = 6): string {
   return w.length <= words ? w.join(" ") : `${w.slice(0, words).join(" ")}…`;
 }
 
+/** A time to the hundredth of a second ("0:01.67"), for places closer together than tenths can tell apart. */
+export function fineClock(frame: number, rate: number): string {
+  const hundredths = Math.round((frame / Math.max(1, rate)) * 100);
+  return `${Math.floor(hundredths / 6000)}:${String(Math.floor((hundredths % 6000) / 100)).padStart(2, "0")}.${String(hundredths % 100).padStart(2, "0")}`;
+}
+
 export function placeWords(p: Place, v: EditView, texts: Map<string, string>): string {
   const here = passageAt(v.links, p.at);
   const passage = here ? `, in passage ${here.index + 1} (“${opening(texts.get(here.link.block) ?? "")}”)` : "";
-  const sel = p.sel ? ` Selected ${frameClock(p.sel[0], v.rate)} to ${frameClock(p.sel[1], v.rate)} (${seconds(p.sel[1] - p.sel[0], v.rate)}).` : " Nothing selected.";
-  return `At ${frameClock(p.at, v.rate)} of ${frameClock(v.length, v.rate)}${passage}.${sel}`;
+  // A selection under a second (a click to repair) is told in hundredths, so its ends are not the same time.
+  const short = !!p.sel && p.sel[1] - p.sel[0] < v.rate;
+  const at = (f: number) => (short ? fineClock(f, v.rate) : frameClock(f, v.rate));
+  const sel = p.sel ? ` Selected ${at(p.sel[0])} to ${at(p.sel[1])} (${seconds(p.sel[1] - p.sel[0], v.rate)}).` : " Nothing selected.";
+  return `At ${at(p.at)} of ${frameClock(v.length, v.rate)}${passage}.${sel}`;
 }
 
 export function rippleWords(on: boolean): string {
@@ -295,4 +304,39 @@ export function spectroWords(on: boolean): string {
   return on
     ? "The spectrogram is shown below the waveform: the same stretch of time, by pitch, low at the bottom, louder darker. Selecting in either selects in both; the keys and words are the same."
     : "The spectrogram is hidden.";
+}
+
+// ---- Repairing a selection (7b.03) -----------------------------------------------------------------------------
+
+export type RepairKind = "turn_down" | "room_tone" | "rebuild";
+
+/** The longest span rebuilt from the audio either side: the engine's `timeline::MAX_REBUILD_SECONDS`. */
+export const MAX_REBUILD_SECONDS = 0.03;
+
+export const REPAIR_KINDS: [RepairKind, string][] = [
+  ["turn_down", "Turn it down by a set amount"],
+  ["room_tone", "Replace it with matching room tone"],
+  ["rebuild", `Rebuild it from the audio either side (up to ${MAX_REBUILD_SECONDS * 1000} ms)`],
+];
+
+/** Why this repair cannot be tried on the selection, or null when it can. */
+export function repairRefusal(kind: RepairKind, sel: [number, number] | null, rate: number, hasRoomTone: boolean): string | null {
+  if (!sel || sel[1] <= sel[0]) return "Select the stretch to repair first: Shift with the arrow keys in the waveform, or drag across it.";
+  if (kind === "rebuild" && sel[1] - sel[0] > MAX_REBUILD_SECONDS * rate + 0.5) {
+    const ms = ((sel[1] - sel[0]) / rate) * 1000;
+    const size = ms < 1000 ? `${ms.toFixed(1)} ms` : seconds(sel[1] - sel[0], rate);
+    return `Only a very short span can be rebuilt: up to ${MAX_REBUILD_SECONDS * 1000} ms, and this selection is ${size}. Select less (zoom in to see it), or replace it with room tone.`;
+  }
+  if (kind === "room_tone" && !hasRoomTone) return "There is no room tone at this chapter's rate. Record room tone in the booth first.";
+  return null;
+}
+
+/** Where a repair is listened to: from two seconds before the selection to two after, within the chapter. */
+export function repairListenRange(sel: [number, number], rate: number, length: number): [number, number] {
+  return [Math.max(0, sel[0] - 2 * rate), Math.min(length, sel[1] + 2 * rate)];
+}
+
+/** Whether a repair tried earlier still applies: the same selection of the chapter as it is now. */
+export function repairStillFits(t: { sel: [number, number]; revision: number }, sel: [number, number] | null, revision: number): boolean {
+  return !!sel && t.revision === revision && t.sel[0] === sel[0] && t.sel[1] === sel[1];
 }

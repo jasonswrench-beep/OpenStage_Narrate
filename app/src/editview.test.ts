@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bandAt, bleedWords, follow, freqTicks, freqY, issueWords, joinAfter, joinBefore, joinNear, joins, lengthChangeWords, linkSummary, moveFor, nearestPause, passageAt, placeWords, parseSpectrogram, rippleWords, segmentAt, shade, snapSelection, spectroWords, zoom } from "./editview.ts";
+import { bandAt, bleedWords, follow, freqTicks, freqY, issueWords, joinAfter, joinBefore, joinNear, joins, lengthChangeWords, linkSummary, moveFor, nearestPause, passageAt, placeWords, parseSpectrogram, rippleWords, segmentAt, shade, snapSelection, spectroWords, zoom, MAX_REBUILD_SECONDS, REPAIR_KINDS, repairListenRange, repairRefusal, repairStillFits } from "./editview.ts";
 import type { EditView, SegmentView } from "./booktypes.ts";
 
-const seg = (id: string, start: number, len: number, take: string | null, sourceStart: number, gainDb = 0): SegmentView => ({ id, start, len, take, sourceStart, roomTone: false, gainDb, fadeIn: 0, fadeOut: 0, crossfade: 0 });
+const seg = (id: string, start: number, len: number, take: string | null, sourceStart: number, gainDb = 0): SegmentView => ({ id, start, len, take, sourceStart, roomTone: false, repair: false, gainDb, fadeIn: 0, fadeOut: 0, crossfade: 0 });
 
 // A 30-second chapter at 1 kHz: t-1 split at 10 s (not a join), then a cut at 20 s (a join) to t-1 later on.
 const view: EditView = {
@@ -65,6 +65,8 @@ test("the place in words, with its passage", () => {
   const texts = new Map([["b-2", "The lamplighter came down the hill at dusk, as always"]]);
   assert.equal(passageAt(view.links, 15_000)?.index, 1);
   assert.equal(placeWords({ at: 15_000, sel: [12_000, 14_500] }, view, texts), "At 0:15.0 of 0:30.0, in passage 2 (“The lamplighter came down the hill…”). Selected 0:12.0 to 0:14.5 (2.5 s).");
+  // A selection under a second is told in hundredths (a click to repair).
+  assert.match(placeWords({ at: 1_670, sel: [1_670, 1_680] }, view, texts), /^At 0:01\.67 of 0:30\.0.*Selected 0:01\.67 to 0:01\.68 \(10 ms\)\.$/);
   assert.equal(linkSummary(view), "2 of 4 passage(s) placed in the audio; 1 to check; 1 not marked in any take.");
   assert.match(rippleWords(false), /nothing after an edit moves/);
 });
@@ -110,4 +112,23 @@ test("the spectrogram as sent, its shades and its frequency marks", () => {
   // 100 Hz is 50 rows up, 300 Hz 49.7: too close together for two labels 14 rows tall.
   assert.deepEqual(freqTicks(s.edges, 100).map((t) => t.label), ["100 Hz", "3 kHz"]);
   assert.match(spectroWords(true), /Selecting in either selects in both/);
+});
+
+test("a repair: what can be tried on a selection, where it is heard, and when a tried one no longer fits", () => {
+  const r = 48000;
+  assert.deepEqual(REPAIR_KINDS.map(([k]) => k), ["turn_down", "room_tone", "rebuild"]);
+  assert.match(repairRefusal("turn_down", null, r, true)!, /^Select the stretch to repair/);
+  assert.equal(repairRefusal("turn_down", [100, 90000], r, false), null);
+  assert.equal(repairRefusal("rebuild", [1000, 1000 + MAX_REBUILD_SECONDS * r], r, true), null);
+  assert.match(repairRefusal("rebuild", [1000, 1000 + MAX_REBUILD_SECONDS * r + 1], r, true)!, /up to 30 ms, and this selection is 30\.0 ms/);
+  assert.match(repairRefusal("rebuild", [0, r], r, true)!, /this selection is 1\.0 s\. Select less/);
+  assert.match(repairRefusal("room_tone", [0, r], r, false)!, /Record room tone in the booth first/);
+  assert.equal(repairRefusal("room_tone", [0, r], r, true), null);
+  assert.deepEqual(repairListenRange([r, 2 * r], r, 10 * r), [0, 4 * r]);
+  assert.deepEqual(repairListenRange([9 * r, 9.5 * r], r, 10 * r), [7 * r, 10 * r]);
+  const t = { sel: [10, 20] as [number, number], revision: 4 };
+  assert.equal(repairStillFits(t, [10, 20], 4), true);
+  assert.equal(repairStillFits(t, [10, 21], 4), false, "the selection moved");
+  assert.equal(repairStillFits(t, [10, 20], 5), false, "the chapter was edited");
+  assert.equal(repairStillFits(t, null, 4), false);
 });

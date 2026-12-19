@@ -12,6 +12,7 @@ use narrate_core::project::model::*;
 use narrate_core::project::timeline::{self, Edit, MarkLink, PassageLink};
 use narrate_core::project::{Op, Project};
 use narrate_core::render::{self, Bleed, Renderer};
+use narrate_core::repair::{self, Prepared};
 use serde::Serialize;
 use std::sync::atomic::Ordering;
 use std::sync::Mutex;
@@ -34,6 +35,8 @@ pub struct Punch {
 #[derive(Default)]
 pub struct Editor {
     punch: Option<Punch>,
+    /// A rebuild being tried (checklist 7b.03): worked out and its file written, not yet kept.
+    rebuild: Option<(Prepared, String)>,
 }
 
 pub type EditorState = Mutex<Editor>;
@@ -48,6 +51,8 @@ pub struct SegmentView {
     take: Option<String>,
     source_start: u64,
     room_tone: bool,
+    /// Rebuilt from the audio either side (checklist 7b.03).
+    repair: bool,
     gain_db: f64,
     fade_in: u64,
     fade_out: u64,
@@ -105,8 +110,9 @@ fn view_of(p: &Project, section: &str, punch: Option<&Punch>) -> Option<EditView
                 Source::Take { take, start } => (Some(take.clone()), *start),
                 Source::Silence => (None, 0),
             };
-            let room_tone = take.as_deref().and_then(|t| m.take(t)).is_some_and(|t| t.kind == TakeKind::RoomTone);
-            SegmentView { id: s.id.clone(), start, len: s.len, take, source_start, room_tone, gain_db: s.gain_db, fade_in: s.fade_in, fade_out: s.fade_out, crossfade: s.crossfade }
+            let kind = take.as_deref().and_then(|t| m.take(t)).map(|t| t.kind);
+            let (room_tone, repair) = (kind == Some(TakeKind::RoomTone), kind == Some(TakeKind::Repair));
+            SegmentView { id: s.id.clone(), start, len: s.len, take, source_start, room_tone, repair, gain_db: s.gain_db, fade_in: s.fade_in, fade_out: s.fade_out, crossfade: s.crossfade }
         })
         .collect();
     Some(EditView {
@@ -173,30 +179,49 @@ fn trial(p: &Project, section: &str, edit: Option<&Edit>) -> Result<(Timeline, V
     }
 }
 
-fn rendered(p: &Project, tl: &Timeline, from: u64, to: u64) -> Result<Vec<f32>, String> {
+/// The project as it would be with an operation made (a rebuild being tried), without making it.
+fn trial_op(p: &Project, op: &Op) -> Result<Manifest, String> {
+    let mut m = p.manifest.clone();
+    narrate_core::project::ops::apply(&mut m, op)?;
+    Ok(m)
+}
+
+fn rendered(p: &Project, m: &Manifest, tl: &Timeline, from: u64, to: u64) -> Result<Vec<f32>, String> {
     let mut buf = vec![0f32; to.saturating_sub(from) as usize];
-    Renderer::new(p.root(), &p.manifest, tl).render(from, &mut buf)?;
+    Renderer::new(p.root(), m, tl).render(from, &mut buf)?;
     Ok(buf)
 }
 
-/// Plays the chapter from `from` (to `to`, or for up to three minutes), as it is or with `edit` tried. Its place is
-/// reported with the tag "edit", in seconds from the chapter's start.
+/// Plays the chapter from `from` (to `to`, or for up to three minutes), as it is, with `edit` tried, or with the
+/// rebuild being tried (`rebuild`). Its place is reported with the tag "edit", in seconds from the chapter's start.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
-pub async fn edit_play(section: String, from: u64, to: Option<u64>, edit: Option<Edit>, app: AppHandle, booth: State<'_, BoothState>, book: State<'_, BookState>, player: State<'_, Player>) -> Result<(), String> {
+pub async fn edit_play(section: String, from: u64, to: Option<u64>, edit: Option<Edit>, rebuild: Option<bool>, app: AppHandle, booth: State<'_, BoothState>, book: State<'_, BookState>, editor: State<'_, EditorState>, player: State<'_, Player>) -> Result<(), String> {
     if booth.lock().unwrap().recording() {
         return Err("Stop the take before listening.".into());
     }
     let (samples, rate) = {
         let b = book.lock().unwrap();
         let p = project(&b)?;
-        let (tl, _) = trial(p, &section, edit.as_ref())?;
+        let tried = match rebuild {
+            Some(true) => {
+                let e = editor.lock().unwrap();
+                let (prep, file) = e.rebuild.as_ref().filter(|(x, _)| x.section == section).ok_or("There is no repair being tried.")?;
+                Some(trial_op(p, &prep.op(file.clone(), ""))?)
+            }
+            _ => None,
+        };
+        let m = tried.as_ref().unwrap_or(&p.manifest);
+        let tl = match &tried {
+            Some(m) => m.timeline(&section).cloned().ok_or("This section has no edit yet.")?,
+            None => trial(p, &section, edit.as_ref())?.0,
+        };
         let rate = tl.sample_rate;
         let end = timeline::length(&tl.segments).min(to.unwrap_or(u64::MAX)).min(from + (LISTEN_SECONDS * rate as f64) as u64);
         if end <= from {
             return Err("There is nothing to play there.".into());
         }
-        (rendered(p, &tl, from, end)?, rate)
+        (rendered(p, m, &tl, from, end)?, rate)
     };
     player.play_samples(app, samples, rate, from as f64 / rate as f64, Some("edit".into()));
     Ok(())
@@ -218,6 +243,33 @@ pub fn edit_preview(section: String, edit: Edit, book: State<BookState>) -> Resu
     let p = project(&b)?;
     let (tl, joins) = timeline::preview(&p.manifest, &section, &edit)?;
     Ok(Tried { joins, length: timeline::length(&tl.segments), label: tl.undo.last().map(|c| c.label.clone()).unwrap_or_default() })
+}
+
+/// Works out a rebuild of `[from, to)` from the audio either side and writes its file (checklist 7b.03), to be
+/// listened to (`edit_play` with `rebuild`) and then kept (`edit_rebuild_keep`) or left. Nothing in the chapter
+/// changes until it is kept; a file left unkept is not part of the project.
+#[tauri::command]
+pub async fn edit_rebuild_try(section: String, from: u64, to: u64, book: State<'_, BookState>, editor: State<'_, EditorState>) -> Result<Tried, String> {
+    let b = book.lock().unwrap();
+    let p = project(&b)?;
+    let prep = repair::prepare(p.root(), &p.manifest, &section, from, to)?;
+    let file = prep.write(p.root())?;
+    let m = trial_op(p, &prep.op(file.clone(), ""))?;
+    let tl = m.timeline(&section).ok_or("This section has no edit yet.")?;
+    let tried = Tried { joins: vec![from, to], length: timeline::length(&tl.segments), label: tl.undo.last().map(|c| c.label.clone()).unwrap_or_default() };
+    editor.lock().unwrap().rebuild = Some((prep, file));
+    Ok(tried)
+}
+
+/// Keeps the rebuild being tried: the repair take and the edit, in one operation. Undo takes it back.
+#[tauri::command]
+pub fn edit_rebuild_keep(section: String, book: State<BookState>, editor: State<EditorState>) -> Result<crate::book::BookView, String> {
+    let mut b = book.lock().unwrap();
+    let (prep, file) = editor.lock().unwrap().rebuild.take().filter(|(x, _)| x.section == section).ok_or("There is no repair being tried.")?;
+    let p = b.project.as_mut().ok_or("Open a project first.")?;
+    p.apply(prep.op(file, &narrate_core::report::utc_now()))?;
+    p.save()?;
+    b.view()
 }
 
 /// The pauses in `[from, to)`, for choosing a phrase boundary.
@@ -302,7 +354,7 @@ pub async fn edit_punch_start(section: String, at: u64, preroll_seconds: f64, ap
             return Err("That place is past the end of the chapter.".into());
         }
         let preroll = ((preroll_seconds * rate as f64) as u64).min(at);
-        let cue = rendered(p, tl, at - preroll, at)?;
+        let cue = rendered(p, &p.manifest, tl, at - preroll, at)?;
         bo.record(p, TakeKind::Reading, Some(&section), None)?;
         let (take, _) = bo.take_position().ok_or("The take did not start.")?;
         (take, cue, rate, preroll)
@@ -399,5 +451,6 @@ pub fn dev_silent_output(on: bool, player: State<Player>) {
 
 /// The project closed or the window is closing: forget a punch-in (the booth finishes its take).
 pub fn forget(editor: &EditorState) {
+    editor.lock().unwrap().rebuild = None;
     editor.lock().unwrap().punch = None;
 }

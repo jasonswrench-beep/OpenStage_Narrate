@@ -62,6 +62,8 @@
     "allow-edit-view",
     "allow-edit-peaks",
     "allow-edit-spectrogram",
+    "allow-edit-rebuild-try",
+    "allow-edit-rebuild-keep",
     "allow-edit-play",
     "allow-edit-preview",
     "allow-edit-pauses",

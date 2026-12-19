@@ -159,4 +159,105 @@ run's screenshots are clean.
 recorded or listened to, and none was needed for this task. The shading's two levels may want tuning on real
 recordings (7b.11).
 
-**Next unblocked task:** 7b.03, repairing a selected range.
+## 7b.03 Repair a selected range: implemented, verified in a test and in the window (2026-12-19)
+
+**The three repairs.** Each is an edit over the untouched takes, tried and heard before it is kept.
+
+- **Turn it down** (`Edit::TurnDown`): lowers each piece of the selection by a set amount from the gain it already
+  has, never below −24 dB. Its joins get the 5 ms straight ramp a gain change already had.
+- **Room tone**: the existing fill (5.06), matched to the nearby pauses.
+- **Rebuild** (`core/src/repair.rs`, `Edit::Rebuild`, `Op::Rebuild`): up to 30 ms, from the audio either side.
+  - The chapter is rendered around the span as it is heard (gains and crossfades included), with 60 ms either side.
+  - Two methods are tried on audio already known: linear prediction (Burg, up to 80 coefficients), and repeating the
+    last period of the sound (2.5 to 20 ms, found by normalised correlation). The end of the audio before the span is
+    predicted from what came before it; the start of the audio after it from what came after. Prediction is used only
+    if its error there is under a quarter of repetition's, because it fades toward silence in noise and still scores
+    well on squared error.
+  - Each side's guess is carried across the span and the two are crossfaded. The weights are scaled by how alike the
+    guesses are, so the level holds for one sound seen from both sides and for unrelated noise.
+  - The context, the rebuilt span and the context after are written once into `repairs/` as a repair take: a new kind
+    of take, 32-bit float, one channel, named by section, span and a hash of its audio. `Op::Rebuild` enters the take
+    and makes the edit in one journaled step. It is refused if the chapter was edited after the repair was worked out,
+    and the same file kept again reuses its take. The edit's joins have no crossfade, since one would let the defect
+    through; the rebuilt audio carries on from each side.
+- Repair takes play, draw and render like any take. Places that list readings or room tone leave them out.
+
+**What was tried and dropped.** A least-squares rebuild (Janssen, Veldhuis and Vries) was exact on clean tones and far
+worse once a little noise was added. Prediction alone was worse beyond a millisecond or two. Measured against the
+clean vowel, as dB of closeness:
+
+| Span (noisy vowel, noise ±0.01) | Prediction alone (80 coefficients, both sides) | As built |
+|---|---|---|
+| 2 ms | 4 | 32 |
+| 10 ms | 0 | 34 |
+| 30 ms | 0 | 34 |
+
+The span was first limited to 50 ms. A pitch falling 60 Hz a second came back at 6.6 dB there, so the limit is 30 ms
+(`MAX_REBUILD_SECONDS`, a working value).
+
+**Tests.**
+
+- `repair.rs` (5 tests):
+  - A vowel with room noise is rebuilt within 25 dB of the clean sound at 1 to 30 ms.
+  - A falling pitch is rebuilt within 20 dB up to 10 ms and within 10 dB at 20 and 30 ms (measured: 25 to 37, then 17
+    to 19, then 11.5 to 13.4).
+  - Room noise is refilled within 2 dB of its level, at 2, 20 and 50 ms.
+  - A 2 ms click is removed, within 0.02 of the clean sound, with no step at either end.
+  - At a chapter's start only the audio after is used; with neither side it is refused.
+  - Through the project: the rebuild is rendered from the chapter heard at −6 dB. It is clean through the span, and
+    nothing before it changes. The same rebuild is one file. Keeping it enters one repair take, and keeping it again
+    uses the same take. Undo brings the click back, and a repair worked out before an edit is refused. Too long, and a
+    take that is not a repair, are both refused.
+- `timeline.rs`: turning down is from each piece's own gain, its label, the −24 dB floor, and refusing 0 or less.
+- `editview.test.ts`:
+  - The three repairs, the refusals (no selection; a rebuild over 30 ms, said to a tenth of a millisecond; no room
+    tone), the range heard, and when a tried repair no longer fits.
+  - A selection under a second is told in hundredths ("Selected 0:01.67 to 0:01.68 (10 ms)"), since in tenths both
+    ends of a 10 ms span were the same time.
+
+The full suite ran 2026-12-19 and passed: `cargo test --release --workspace` (186), Node 45/45, `tsc --noEmit`, window
+Rust 11/11. `npx tauri build --no-bundle` built, and `clippy` shows no new warnings.
+
+**The window.** A **Repair the selection** group sits between Edit and Room tone.
+
+- Its controls: the repair (a list), the amount for turning down, and **Try it and listen**. Trying changes nothing:
+  `edit_rebuild_try` writes the file and holds the operation in the program, so the page never handles its name. The
+  turn-down and room-tone repairs are previewed as edits.
+- **Listen with the repair** and **Listen without it** play from two seconds before the selection to two after;
+  `edit_play` takes `rebuild` for the one held. **Keep the repair** (`edit_rebuild_keep`, or the edit through
+  `book_apply`) and **Do not keep it** finish the try.
+- A tried repair is dropped as soon as the selection moves or the chapter changes. Its line goes without redrawing the
+  page, so the focus stays in the waveform.
+- A rebuild's label gives its length and where it starts ("Rebuild 10 ms at 0:01.7 from the audio either side"), since
+  in tenths its two ends read the same. The piece under the cursor is called "rebuilt audio".
+
+`tools/dev/drive-repair.mjs` (new) drove a development build on `narrate-project demo-book FOLDER --noisy`. It used a
+fresh WebView2 folder (the booth was never opened), put the window on screen two and silenced the output. All 23
+steps passed on the final run:
+
+- A 100 ms rebuild was refused in words.
+- A 10 ms span was selected by dragging on the closest zoom. It was tried, with its file written and the chapter
+  unchanged, heard with and without, and kept as one edit with undo offered. It is a repair take, the length is
+  unchanged, and undo takes it back.
+- A 9 dB turn-down and a room-tone fill were each tried and kept.
+- Moving the selection dropped a tried repair, and the focus stayed in the waveform.
+- `drive-spectro.mjs` was run again afterwards and still passed all 18 steps.
+
+Found and fixed while driving:
+
+- At first the tried line stayed after the selection moved (the panel was not redrawn). Keep then refused, which was
+  safe but confusing.
+- The first run of the script stopped on a missing helper, and the recent-projects list was not put back: the test
+  book was left at its top. It was taken out by hand, leaving the list as it was. The script now restores the list
+  the moment it stops on any error, and each later run was checked against a copy of the list.
+
+**Not done.**
+
+- Nothing was listened to. The rebuild's quality on real narration, the 30 ms limit and the choice between the two
+  methods are working values for 7b.11 (the owner's recordings, heard).
+- No screen reader was run. The new controls are a labelled list, a number field and buttons, and the status line
+  says each step.
+- A file in `repairs/` that is tried and not kept stays in the folder, unnamed by the project. It is small, and the
+  format document says it can be deleted.
+
+**Next unblocked task:** 7b.04, repairing mouth clicks.

@@ -405,7 +405,9 @@ export type Edit =
   | { edit: "replace"; from: number; to: number; take: string; start: number; len: number; crossfade: number }
   | { edit: "punch_in"; at: number; take: string; start: number; crossfade: number }
   | { edit: "room_tone"; from: number; to: number; take: string | null; gain_db: number }
-  | { edit: "insert_room_tone"; at: number; len: number; take: string | null; gain_db: number };
+  | { edit: "insert_room_tone"; at: number; len: number; take: string | null; gain_db: number }
+  | { edit: "turn_down"; from: number; to: number; by_db: number }
+  | { edit: "rebuild"; from: number; to: number; take: string; start: number };
 
 export interface SegmentView {
   id: string;
@@ -414,6 +416,8 @@ export interface SegmentView {
   take: string | null;
   sourceStart: number;
   roomTone: boolean;
+  /** Rebuilt from the audio either side (7b.03). */
+  repair: boolean;
   gainDb: number;
   fadeIn: number;
   fadeOut: number;
@@ -478,7 +482,7 @@ export interface DeviceInfo {
   channel: number;
 }
 
-export type TakeKind = "reading" | "room_tone";
+export type TakeKind = "reading" | "room_tone" | "repair";
 export type TakeStatus =
   | { state: "recording" }
   | { state: "complete" }

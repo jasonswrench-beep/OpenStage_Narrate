@@ -19,6 +19,7 @@ pub mod project;
 pub mod peaks;
 pub mod record;
 pub mod render;
+pub mod repair;
 pub mod report;
 pub mod resample;
 pub mod roomtone;

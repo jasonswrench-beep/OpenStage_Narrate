@@ -13,7 +13,7 @@ import type { BookView, Edit, EditView, MarkLink, Op, ProjectView, PunchDone, Se
 import { frameClock } from "./boothview.ts";
 import { button, el, say, type Child } from "./dom.ts";
 import { commandHeld, KEYS } from "./keys.ts";
-import { bandAt, bleedWords, follow, freqTicks, issueWords, joinNear, lengthChangeWords, linkSummary, moveFor, nearestPause, opening, parseSpectrogram, placeWords, rippleWords, seconds, segmentAt, shade, snapSelection, spectroWords, waveKeys, zoom, type Place, type Spectro, type Window } from "./editview.ts";
+import { bandAt, bleedWords, follow, freqTicks, issueWords, joinNear, lengthChangeWords, linkSummary, moveFor, nearestPause, opening, parseSpectrogram, placeWords, REPAIR_KINDS, repairListenRange, repairRefusal, repairStillFits, rippleWords, seconds, segmentAt, shade, snapSelection, spectroWords, waveKeys, zoom, type Place, type RepairKind, type Spectro, type Window } from "./editview.ts";
 
 export interface EditorHooks {
   setView(v: BookView): void;
@@ -170,10 +170,10 @@ export function editToggleButton(): HTMLElement {
 
 // ---- Listening -------------------------------------------------------------------------------------------------
 
-async function play(from: number, to: number | null, e: Edit | null = null, words?: string): Promise<void> {
+async function play(from: number, to: number | null, e: Edit | null = null, words?: string, rebuild = false): Promise<void> {
   if (!ev) return;
   if (hooks.boothRecording()) return say("Stop the take before listening.");
-  const ok = await call("edit_play", { section: ev.section, from, to, edit: e });
+  const ok = await call("edit_play", { section: ev.section, from, to, edit: e, rebuild });
   if (ok !== undefined && words) say(words);
 }
 
@@ -222,6 +222,9 @@ function updatePlace(): void {
     wave.setAttribute("aria-valuetext", text);
   }
   if (words) words.textContent = text;
+  // A repair tried on another selection no longer applies: its line and buttons go (the page is not drawn again,
+  // so the focus stays in the waveform).
+  if (repairTry && !repairNow()) document.getElementById("repair-tried")?.remove();
   void drawWave();
 }
 
@@ -563,6 +566,77 @@ async function roomToneAt(where: "start" | "end" | "cursor"): Promise<void> {
   await edit({ edit: "insert_room_tone", at, len: Math.round(secs * ev.rate), take: null, gain_db: gain ?? 0 });
 }
 
+// ---- Repairing a selection (7b.03) -----------------------------------------------------------------------------
+
+let repairKind: RepairKind = "turn_down";
+/** A repair being tried: which, over which selection of which revision of the edit, and the edit itself (null for a
+ * rebuild, which is held in the program until it is kept). */
+let repairTry: { kind: RepairKind; sel: [number, number]; revision: number; label: string; edit: Edit | null } | null = null;
+
+function repairNow(): typeof repairTry {
+  if (repairTry && ev && !repairStillFits(repairTry, place.sel, ev.revision)) repairTry = null;
+  return repairTry;
+}
+
+async function repairTryIt(): Promise<void> {
+  if (!ev) return;
+  const refusal = repairRefusal(repairKind, place.sel, ev.rate, !!ev.roomTone);
+  if (refusal) return say(refusal);
+  const sel = place.sel!;
+  let e: Edit | null = null;
+  let label: string;
+  if (repairKind === "rebuild") {
+    const tried = await call<Tried>("edit_rebuild_try", { section: ev.section, from: sel[0], to: sel[1] });
+    if (!tried) return;
+    label = tried.label;
+  } else {
+    if (repairKind === "turn_down") {
+      const by = numberIn("repair-db", 6);
+      if (!(by > 0 && by <= 48)) return say("Say how many dB to turn it down by: more than 0, up to 48.");
+      e = { edit: "turn_down", from: sel[0], to: sel[1], by_db: by };
+    } else {
+      const gain = await call<number | null>("edit_room_tone_gain", { section: ev.section, at: Math.round((sel[0] + sel[1]) / 2), take: null });
+      e = { edit: "room_tone", from: sel[0], to: sel[1], take: null, gain_db: gain ?? 0 };
+    }
+    const tried = await call<Tried>("edit_preview", { section: ev.section, edit: e });
+    if (!tried) return;
+    label = tried.label;
+  }
+  repairTry = { kind: repairKind, sel, revision: ev.revision, label, edit: e };
+  hooks.render();
+  await repairHear(true, `Trying: ${label}. Listening with it, from two seconds before to two after. Then keep it or not.`);
+}
+
+async function repairHear(withIt: boolean, words?: string): Promise<void> {
+  const t = repairNow();
+  if (!t || !ev) return say("Try a repair on the selection first.");
+  const [from, to] = repairListenRange(t.sel, ev.rate, ev.length);
+  const said = words ?? (withIt ? "Listening with the repair, two seconds either side." : "Listening without the repair, as the chapter is now.");
+  if (!withIt) return play(from, to, null, said);
+  await play(from, to, t.edit, said, t.edit === null);
+}
+
+async function repairKeep(): Promise<void> {
+  const t = repairNow();
+  if (!t || !ev) return say("The chapter or the selection changed since the repair was tried; try it again.");
+  if (t.edit) {
+    if (await apply({ op: "edit", section: ev.section, edit: t.edit }, `Kept: ${t.label}. Undo takes it back.`)) repairTry = null;
+    return;
+  }
+  if (busy) return;
+  busy = true;
+  try {
+    const v = await call<BookView>("edit_rebuild_keep", { section: ev.section });
+    if (!v) return;
+    repairTry = null;
+    stale = true;
+    hooks.setView(v);
+    say(`Kept: ${t.label}. Undo takes it back.`);
+  } finally {
+    busy = false;
+  }
+}
+
 // ---- Punch and roll (5.04) -------------------------------------------------------------------------------------
 
 async function punchStart(): Promise<void> {
@@ -693,6 +767,45 @@ async function pickupAccept(): Promise<void> {
 
 // ---- Drawing ---------------------------------------------------------------------------------------------------
 
+/** Repairing the selection (7b.03): try a repair, hear it with and without, then keep it or not. */
+function repairGroup(v: EditView, disabled: boolean): HTMLElement {
+  const t = repairNow();
+  const r = v.rate;
+  const kind = el("select", { id: "repair-kind", "data-key": "repair-kind" }, ...REPAIR_KINDS.map(([k, w]) => el("option", { value: k, selected: k === repairKind }, w))) as HTMLSelectElement;
+  kind.addEventListener("change", () => {
+    repairKind = kind.value as RepairKind;
+    hooks.render();
+    document.getElementById("repair-kind")?.focus();
+  });
+  return el(
+    "fieldset",
+    { class: "editor-group", disabled },
+    el("legend", {}, "Repair the selection"),
+    el("p", { class: "muted" }, "Each repair is an edit over the untouched take. Try it, listen to it with two seconds either side and without it, then keep it or not; undo takes back a kept one."),
+    el(
+      "div",
+      { class: "actions" },
+      el("label", { class: "inline-label", for: "repair-kind" }, "Repair ", kind),
+      repairKind === "turn_down" && num("repair-db", "By (dB)", 6, { min: "0.5", max: "48", step: "0.5" }),
+      button("Try it and listen", () => void repairTryIt(), { class: "button button--small", "data-key": "repair-try" }),
+    ),
+    t &&
+      el(
+        "div",
+        { class: "actions", id: "repair-tried" },
+        el("span", { id: "repair-state" }, `Trying: ${t.label}.`),
+        button("Listen with the repair", () => void repairHear(true), { class: "button button--small", "data-key": "repair-with" }),
+        button("Listen without it", () => void repairHear(false), { class: "button button--small", "data-key": "repair-without" }),
+        button("Keep the repair", () => void repairKeep(), { class: "button button--small button--primary", "data-key": "repair-keep" }),
+        button("Do not keep it", () => {
+          repairTry = null;
+          hooks.render();
+          say("The repair was not kept; the chapter is as it was.");
+        }, { class: "button button--small", "data-key": "repair-drop" }),
+      ),
+  );
+}
+
 function num(id: string, label: string, value: number, attrs: Record<string, string> = {}): HTMLElement {
   return el("label", { class: "inline-label", for: id }, `${label} `, el("input", { type: "number", id, value: String(value), class: "number-input", ...attrs }));
 }
@@ -821,7 +934,7 @@ export function editorPanel(p: ProjectView, s: Section): HTMLElement | null {
         el(
           "div",
           { class: "actions" },
-          el("span", {}, `The piece under the cursor: ${frameClock(seg.start, r)} to ${frameClock(seg.start + seg.len, r)}, ${seg.take ? `${seg.roomTone ? "room tone" : "take"} ${seg.take}` : "silence"}${seg.gainDb ? `, ${seg.gainDb > 0 ? "+" : "−"}${Math.abs(seg.gainDb).toFixed(1)} dB` : ""}.`),
+          el("span", {}, `The piece under the cursor: ${frameClock(seg.start, r)} to ${frameClock(seg.start + seg.len, r)}, ${seg.take ? `${seg.roomTone ? "room tone" : seg.repair ? "rebuilt audio" : "take"} ${seg.take}` : "silence"}${seg.gainDb ? `, ${seg.gainDb > 0 ? "+" : "−"}${Math.abs(seg.gainDb).toFixed(1)} dB` : ""}.`),
           seg.take && button("Start 0.1 s earlier", () => void edit({ edit: "trim", segment: seg.id, start: Math.max(0, seg.sourceStart - r / 10), len: seg.len + Math.min(seg.sourceStart, r / 10) }), { class: "button button--small", "data-key": "trim-start-earlier" }),
           seg.take && button("Start 0.1 s later", () => void edit({ edit: "trim", segment: seg.id, start: seg.sourceStart + r / 10, len: Math.max(1, seg.len - r / 10) }), { class: "button button--small", "data-key": "trim-start-later" }),
           seg.take && button("End 0.1 s earlier", () => void edit({ edit: "trim", segment: seg.id, start: seg.sourceStart, len: Math.max(1, seg.len - r / 10) }), { class: "button button--small", "data-key": "trim-end-earlier" }),
@@ -844,6 +957,7 @@ export function editorPanel(p: ProjectView, s: Section): HTMLElement | null {
         joinSeg && button("Listen to the join", () => void play(Math.max(0, joinSeg.start - 2 * r), Math.min(v.length, joinSeg.start + 2 * r), null, "Listening to the join: two seconds either side."), { class: "button button--small", "data-key": "join-listen" }),
       ),
     ),
+    repairGroup(v, punching || recordingPickup),
     el(
       "fieldset",
       { class: "editor-group", disabled: punching || recordingPickup },
@@ -1054,5 +1168,6 @@ export function editorClosed(): void {
   moving = null;
   peaks = null;
   spectro = null;
+  repairTry = null;
   stale = true;
 }

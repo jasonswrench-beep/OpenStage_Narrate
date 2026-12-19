@@ -14,6 +14,7 @@ after a crash, a full disk or a missing file. Where it says something was tested
 | `project.journal` | Changes made since the last save | The last few changes. Keep it with `project.json` |
 | `manuscript/` | Each imported manuscript, byte for byte, and its passages | The text you read and recorded against. **Essential** |
 | `takes/`, `roomtone/` | Every recording, never changed once made | The recordings themselves. **Essential, and the largest part** |
+| `repairs/` | Short stretches the editor rebuilt from the audio either side, never changed once made | The repairs kept in the edits. **Essential**, but small |
 | `references/` | Pronunciation clips and other reference audio you added | Those clips |
 | `edits/` | `edits/peaks/` and `edits/spectro/` are the waveform and spectrogram drawing caches | Nothing: it is made again when needed |
 | `masters/` | Each chapter master (WAV) | Nothing that cannot be made again from the takes and edits, but mastering takes time |
@@ -38,7 +39,7 @@ every file. An eight-hour book with its masters and one delivery measured about 
    open showing your latest work, with nothing reported missing.
 
 If space is short, `edits/peaks/` and `edits/spectro/` can be left out of a backup, and so can `masters/` (master again after restoring).
-Never leave out `takes/`, `roomtone/`, `manuscript/`, `project.json` or `project.journal`.
+Never leave out `takes/`, `roomtone/`, `repairs/`, `manuscript/`, `project.json` or `project.journal`.
 
 Do not let a cloud storage program sync the folder **while the book is open and you are recording**: it reads files
 as they are being written, and on a full or slow disk it competes with the recorder. Pause it, or copy to it after

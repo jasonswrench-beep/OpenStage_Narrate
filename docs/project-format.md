@@ -15,7 +15,7 @@ My Book/
   .lock                 held while the project is open (one writer at a time)
   manuscript/rev-0001/  the manuscript as imported (source.docx, .epub, .md or .txt, byte for byte) and blocks.json
   manuscript/rev-0002/  a revised manuscript, if one was imported
-  takes/  roomtone/  references/  edits/  masters/  exports/  reports/
+  takes/  roomtone/  repairs/  references/  edits/  masters/  exports/  reports/
 ```
 
 ## The manifest
@@ -65,11 +65,15 @@ Each section has three names, kept apart:
 ### Takes
 
 A take is one recording, kept in `takes/t-41.wav` (room tone in `roomtone/`). Its file is never changed once it is
-finished; edits (phase 05) are operations over it. Each take records:
+finished; edits (phase 05) are operations over it. A repair take (7b.03) is not recorded: it is a very short span the
+editor rebuilt from the audio either side, written once into `repairs/` (32-bit float, one channel: the audio heard
+before the span, the rebuilt span, the audio heard after it) and entered with the edit that uses it, by the `rebuild`
+operation. Its name carries the section, the span and a hash of its audio, so the same rebuild is one file. A file
+in `repairs/` that no take names was tried and not kept, and can be deleted. Each take records:
 
 | Field | What it holds |
 |---|---|
-| `kind` | `reading` or `room_tone` |
+| `kind` | `reading`, `room_tone` or `repair` |
 | `section`, `revision` | The section read and the locked revision it was read against |
 | `file`, `started` | The WAV, by relative path, and when recording started (UTC) |
 | `device` | The host and input name, the device's own rate, channel count and sample format, and the channel kept |

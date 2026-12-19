@@ -33,6 +33,10 @@ pub const ROOM_TONE_MARGIN_SECONDS: f64 = 0.25;
 pub const ROOM_TONE_JOIN_SECONDS: f64 = 0.05;
 /// Room tone meets speech with a crossfade this long (where the speech has audio past its edge).
 pub const ROOM_TONE_EDGE_SECONDS: f64 = 0.01;
+/// The longest span rebuilt from the audio either side (checklist 7b.03): past this a voice's pitch has moved on
+/// from what either side holds (measured: a pitch falling 60 Hz a second is rebuilt within 14 dB at 25 ms, 7 dB at
+/// 50 ms). A working value, to be tuned by listening.
+pub const MAX_REBUILD_SECONDS: f64 = 0.03;
 
 /// One edit to a section's timeline. Positions are frames in the timeline as it is before the edit.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -65,6 +69,11 @@ pub enum Edit {
     RoomTone { from: u64, to: u64, take: Option<String>, gain_db: f64 },
     /// Puts room tone in at a place (a chapter's head or tail, or a join), adding time.
     InsertRoomTone { at: u64, len: u64, take: Option<String>, gain_db: f64 },
+    /// Turns a range down by `by_db` from the gain it has, piece by piece (a repair, checklist 7b.03).
+    TurnDown { from: u64, to: u64, by_db: f64 },
+    /// Replaces a very short range with the same length of a repair take, from its frame `start` (checklist 7b.03).
+    /// The repair continues the audio either side, so its joins have no crossfade (one would let the defect through).
+    Rebuild { from: u64, to: u64, take: String, start: u64 },
 }
 
 /// What a take is, as an edit needs to know it.
@@ -414,25 +423,29 @@ fn compute(m: &Manifest, tl: &Timeline, edit: &Edit, cx: &mut Ctx) -> Result<Edi
             if !gain_db.is_finite() || gain_db.abs() > MAX_GAIN_DB {
                 return Err(format!("gain can be set from −{MAX_GAIN_DB} to +{MAX_GAIN_DB} dB"));
             }
-            let mut s = segs.clone();
-            let i = cut(&mut s, *from, &mut cx.ids)?;
-            let j = cut(&mut s, *to, &mut cx.ids)?;
-            for seg in &mut s[i..j] {
-                seg.gain_db = *gain_db;
-            }
-            // A join between pieces now at different gains needs its crossfade.
-            if let Some(seg) = s.get_mut(i) {
-                if i > 0 && seg.crossfade == 0 {
-                    seg.crossfade = join;
-                }
-            }
-            if let Some(seg) = s.get_mut(j) {
-                if seg.crossfade == 0 {
-                    seg.crossfade = join;
-                }
-            }
-            fit(&mut s, cx.takes);
+            let s = set_gain(segs, *from, *to, |_| *gain_db, cx)?;
             Edited { segments: s, label: format!("Gain {gain_db:+.1} dB, {} to {}", c(*from), c(*to)), joins: vec![*from, *to] }
+        }
+        Edit::TurnDown { from, to, by_db } => {
+            check_range(segs, *from, *to)?;
+            if !by_db.is_finite() || *by_db <= 0.0 || *by_db > 2.0 * MAX_GAIN_DB {
+                return Err(format!("turn it down by more than 0 and up to {} dB", 2.0 * MAX_GAIN_DB));
+            }
+            let s = set_gain(segs, *from, *to, |g| (g - by_db).max(-MAX_GAIN_DB), cx)?;
+            Edited { segments: s, label: format!("Turn down {} to {} by {by_db:.1} dB", c(*from), c(*to)), joins: vec![*from, *to] }
+        }
+        Edit::Rebuild { from, to, take, start } => {
+            check_range(segs, *from, *to)?;
+            if to - from > secs(MAX_REBUILD_SECONDS, rate) {
+                return Err(format!("only a very short span can be rebuilt: up to {} ms", (MAX_REBUILD_SECONDS * 1000.0).round()));
+            }
+            if cx.takes.get(take).map(|t| t.kind) != Some(TakeKind::Repair) {
+                return Err("that take is not a repair".into());
+            }
+            let seg = cx.take_segment(take, *start, to - from)?;
+            let (s, a, b) = cx.splice(segs, *from, *to, vec![seg], ripple, 0)?;
+            // Times are in tenths, so a span this short is named by its length and where it starts.
+            Edited { segments: s, label: format!("Rebuild {} at {} from the audio either side", seconds_words(to - from, rate), c(*from)), joins: vec![a, b] }
         }
         Edit::Fades { segment, fade_in, fade_out } => {
             let i = find_segment(segs, segment)?;
@@ -517,6 +530,30 @@ fn compute(m: &Manifest, tl: &Timeline, edit: &Edit, cx: &mut Ctx) -> Result<Edi
             Edited { segments: s, label: format!("Add {} of room tone at {}", seconds_words(*len, rate), c(*at)), joins: vec![a, b] }
         }
     })
+}
+
+/// Gives each piece of `[from, to)` a new gain worked out from the one it has. A join between pieces now at
+/// different gains gets a short crossfade (the renderer makes it a straight ramp, since both sides are the same audio).
+fn set_gain(segs: &[Segment], from: u64, to: u64, gain: impl Fn(f64) -> f64, cx: &mut Ctx) -> Result<Vec<Segment>, String> {
+    let join = cx.join();
+    let mut s = segs.to_vec();
+    let i = cut(&mut s, from, &mut cx.ids)?;
+    let j = cut(&mut s, to, &mut cx.ids)?;
+    for seg in &mut s[i..j] {
+        seg.gain_db = gain(seg.gain_db);
+    }
+    if let Some(seg) = s.get_mut(i) {
+        if i > 0 && seg.crossfade == 0 {
+            seg.crossfade = join;
+        }
+    }
+    if let Some(seg) = s.get_mut(j) {
+        if seg.crossfade == 0 {
+            seg.crossfade = join;
+        }
+    }
+    fit(&mut s, cx.takes);
+    Ok(s)
 }
 
 fn seconds_words(frames: u64, rate: u32) -> String {
@@ -763,7 +800,7 @@ pub fn repeated_room_tone(m: &Manifest, tl: &Timeline) -> Vec<(u64, u64)> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     pub fn manifest_with(takes: &[(&str, TakeKind, u64)]) -> Manifest {
@@ -854,6 +891,22 @@ mod tests {
         apply_edit(&mut m, "s-1", &Edit::Split { at: 50 }).unwrap();
         assert!(m.timelines[0].redo.is_empty(), "a new edit clears redo");
         assert_eq!(m.timelines[0].revision, 5 + 5 + 5 + 1 + 1);
+    }
+
+    #[test]
+    fn turning_down_is_from_the_gain_each_piece_has() {
+        let mut m = manifest_with(&[("t-1", TakeKind::Reading, 10_000)]);
+        create(&mut m, "s-1", &["t-1".into()]).unwrap();
+        apply_edit(&mut m, "s-1", &Edit::Gain { from: 0, to: 5000, gain_db: -3.0 }).unwrap();
+        apply_edit(&mut m, "s-1", &Edit::TurnDown { from: 4000, to: 6000, by_db: 6.0 }).unwrap();
+        let gains: Vec<(u64, f64)> = m.timelines[0].segments.iter().map(|s| (s.len, s.gain_db)).collect();
+        assert_eq!(gains, vec![(4000, -3.0), (1000, -9.0), (1000, -6.0), (4000, 0.0)]);
+        assert_eq!(m.timelines[0].undo.last().unwrap().label, "Turn down 0:04.0 to 0:06.0 by 6.0 dB");
+        // Never below the lowest gain; nothing turned down by nothing or by a negative amount.
+        apply_edit(&mut m, "s-1", &Edit::TurnDown { from: 4000, to: 5000, by_db: 40.0 }).unwrap();
+        assert_eq!(m.timelines[0].segments[1].gain_db, -MAX_GAIN_DB);
+        assert!(apply_edit(&mut m, "s-1", &Edit::TurnDown { from: 0, to: 100, by_db: 0.0 }).is_err());
+        assert!(apply_edit(&mut m, "s-1", &Edit::TurnDown { from: 0, to: 100, by_db: -3.0 }).is_err());
     }
 
     #[test]

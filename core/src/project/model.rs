@@ -407,6 +407,9 @@ pub enum TakeKind {
     Reading,
     /// Room tone for this setup (checklist 4.05).
     RoomTone,
+    /// Audio the editor rebuilt over a very short span from the audio either side (checklist 7b.03): written once
+    /// into `repairs/`, never recorded, never changed.
+    Repair,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

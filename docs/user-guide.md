@@ -342,6 +342,25 @@ to 3 seconds either way.
 - **Fade in** and **Fade out** (milliseconds), with **Set this piece's fades**.
 - At a join: **Crossfade (ms)**, **Set the crossfade**, and **Listen to the join**.
 
+### Repairing a selection
+
+Under **Repair the selection**, choose a repair, then press **Try it and listen**:
+
+- **Turn it down by a set amount**, by the dB you give (6 to start with): for a breath, a rustle or a loud click you
+  would rather keep quieter than remove. It is taken from the gain each piece already has.
+- **Replace it with matching room tone**: for a noise in a pause. The room tone is matched to the nearby pauses.
+- **Rebuild it from the audio either side**: for a click or a tick inside a word, up to 30 ms. The program learns
+  the sound just before and just after the selection and carries each across it. Zoom in to select so little: at the
+  closest zoom the waveform shows a fifth of a second.
+
+Trying a repair changes nothing yet. You hear it in place, from two seconds before the selection to two after.
+**Listen with the repair** and **Listen without it** compare the two as often as you like. Then press **Keep the
+repair**, or **Do not keep it**. A kept repair is one edit, and **Undo** takes it back. Moving the selection or
+editing the chapter drops a repair you were trying, so what you keep is always what you heard.
+
+A rebuilt stretch is kept as a small file in the book's `repairs\` folder. The recordings themselves are never
+changed.
+
 ### Room tone in the edit
 
 - **Fill the selection with room tone** replaces a noise with room tone.
@@ -552,6 +571,7 @@ within about 0.1 dB of a limit as on the limit.
 | `project.json` and `project.journal` | The book, and the changes not yet folded into it. Keep them together. |
 | `manuscript\` | Each imported manuscript, exactly as it was |
 | `takes\` and `roomtone\` | Every recording. The largest part, and the part you cannot make again. |
+| `repairs\` | Short stretches the editor rebuilt (Repair the selection). Small; keep them with the takes. |
 | `references\` | Clips attached to notes |
 | `edits\peaks\` and `edits\spectro\` | The waveforms and spectrograms, which can be made again |
 | `masters\` | The masters, which can be made again |

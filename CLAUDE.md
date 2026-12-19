@@ -43,7 +43,10 @@ on `ROADMAP.md` is agreed with the owner first. The product proposal is `docs/so
   punch-in and pickups, and passages and issue marks placed in the edited audio. `core/src/render.rs` is the one
   renderer for listening and the master file, plus pauses, room-tone level and cue bleed; `core/src/peaks.rs` caches
   each take's waveform peaks in `edits/peaks/`, and `core/src/spectro.rs` its spectrogram in `edits/spectro/` (7b.02,
-  read from the file a stretch at a time; `drive-spectro.mjs` drives it). `core/tests/editing.rs` is the gate's engine half. The editor window:
+  read from the file a stretch at a time; `drive-spectro.mjs` drives it). `core/src/repair.rs` rebuilds a very short
+  span from the audio either side into a repair take in `repairs/` (7b.03, with the turn-down and room-tone repairs:
+  tried, heard with and without, then kept as one edit; `drive-repair.mjs` drives it).
+  `core/tests/editing.rs` is the gate's engine half. The editor window:
   `app/src/editor.ts` (with `editview.ts` for its words, places and keys, tested under Node) and
   `app/src-tauri/src/editor.rs` (the edit in words and numbers, peaks, listening to the edit as it is or tried,
   pauses, room-tone level, pickup bounds, punch and roll with its cue; locks booth, then book, then editor). Edits go

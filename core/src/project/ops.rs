@@ -105,6 +105,10 @@ pub enum Op {
     RemovePreset { name: String },
     /// The book's preset (section None; `Book` is not allowed there) or a section's override.
     ChoosePreset { section: Option<String>, choice: PresetChoice },
+    /// Rebuilds a very short range from the audio either side (checklist 7b.03): enters the repair take whose file
+    /// has been written (`repair::Prepared`), or finds it if the same file is already one, and makes the edit. Refused
+    /// if the chapter was edited after the repair was worked out from it.
+    Rebuild { section: String, from: u64, to: u64, file: String, sample_rate: u32, frames: u64, start: u64, edit_revision: u64, at: String },
 }
 
 fn err<T>(words: impl Into<String>) -> Result<T, String> {
@@ -459,6 +463,44 @@ fn apply_inner(m: &mut Manifest, op: &Op) -> Result<(), String> {
                     }
                 }
             }
+        }
+        Op::Rebuild { section, from, to, file, sample_rate, frames, start, edit_revision, at } => {
+            let tl = m.timeline(section).ok_or("this section has no edit yet")?;
+            if tl.revision != *edit_revision {
+                return err("the chapter was edited after this repair was worked out; try the repair again");
+            }
+            if !file.starts_with("repairs/") || !file.ends_with(".wav") {
+                return err("a repair's file is kept in the repairs folder");
+            }
+            if start + (to.saturating_sub(*from)) > *frames {
+                return err("the repair's file does not hold the span");
+            }
+            let id = match m.takes.iter().find(|t| t.kind == TakeKind::Repair && &t.file == file) {
+                Some(t) => t.id.clone(),
+                None => {
+                    let id = m.new_id("t");
+                    m.takes.push(Take {
+                        id: id.clone(),
+                        kind: TakeKind::Repair,
+                        section: Some(section.clone()),
+                        revision: None,
+                        file: file.clone(),
+                        started: at.clone(),
+                        device: DeviceInfo { host: String::new(), name: "Rebuilt from the audio either side".into(), device_rate: *sample_rate, device_channels: 1, sample_format: "f32".into(), channel: 0 },
+                        sample_rate: *sample_rate,
+                        bits: 32,
+                        frames: *frames,
+                        status: TakeStatus::Complete,
+                        anchors: Vec::new(),
+                        marks: Vec::new(),
+                        room_tone: None,
+                        checkpoint: None,
+                        discarded: false,
+                    });
+                    id
+                }
+            };
+            timeline::apply_edit(m, section, &Edit::Rebuild { from: *from, to: *to, take: id, start: *start })?;
         }
     }
     Ok(())

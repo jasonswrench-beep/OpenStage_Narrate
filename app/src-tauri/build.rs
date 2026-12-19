@@ -55,6 +55,8 @@ fn main() {
         "edit_view",
         "edit_peaks",
         "edit_spectrogram",
+        "edit_rebuild_try",
+        "edit_rebuild_keep",
         "edit_play",
         "edit_preview",
         "edit_pauses",
