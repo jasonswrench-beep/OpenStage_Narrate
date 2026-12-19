@@ -85,6 +85,11 @@ pub enum Op {
         at: String,
         #[serde(default)]
         measured: Option<Measured>,
+        /// The room-tone take the noise reduction was learned from.
+        #[serde(default)]
+        room_tone: Option<String>,
+        #[serde(default)]
+        voice_change_db: Option<f64>,
     },
     /// A section's level trim (checklist 7.03); 0 removes it.
     SetTrim { section: String, trim_db: f64 },
@@ -381,7 +386,7 @@ fn apply_inner(m: &mut Manifest, op: &Op) -> Result<(), String> {
                 m.mastering.trims.push((section.clone(), *trim_db));
             }
         }
-        Op::AddMaster { section, file, edit_revision, preset, trim_db, source, sample_rate, frames, sha256, at, measured } => {
+        Op::AddMaster { section, file, edit_revision, preset, trim_db, source, sample_rate, frames, sha256, at, measured, room_tone, voice_change_db } => {
             let tl = m.timeline(section).ok_or("that section has no edit to master")?;
             if tl.revision != *edit_revision {
                 return err("the chapter was edited while its master was being made; make the master again");
@@ -405,6 +410,8 @@ fn apply_inner(m: &mut Manifest, op: &Op) -> Result<(), String> {
                 sha256: sha256.clone(),
                 rendered_at: at.clone(),
                 measured: measured.clone(),
+                room_tone: room_tone.clone(),
+                voice_change_db: *voice_change_db,
             });
             let media = m.new_id("m");
             m.media.push(MediaRef { id: media, kind: MediaKind::Master, file: file.clone(), sha256: Some(sha256.clone()) });

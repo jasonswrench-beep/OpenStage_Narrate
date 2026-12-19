@@ -22,19 +22,32 @@ test("a master's state is said in words, never colour alone", () => {
   assert.equal(stateWords(row({ hasEdit: false })), "No recording yet");
   const m = { id: "ma-1", section: "s-2", file: "masters/x.wav", edit_revision: 0, text_revision: null, preset: null, source: "", sample_rate: 48000, frames: 1, sha256: "", rendered_at: "", measured: { rms_db: -20, sample_peak_db: -6.5, noise_floor_db: null } };
   assert.equal(measuredWords(row({ master: m })), "Level −20.0 dB RMS, peak −6.5 dBFS, room tone not measured cleanly.");
+  // Noise reduction (7b.01): a change to the voice needs listening; stages that could not run are said.
+  const nr = { ...deliveryPreset("Home", ""), noise_reduction: { reduction_db: 12 }, expander: null };
+  const reduced = { ...m, preset: nr, room_tone: "t-3", voice_change_db: -1.6, measured: { rms_db: -20, sample_peak_db: -6.5, noise_floor_db: -66 } };
+  assert.equal(measuredWords(row({ master: reduced })), "Level −20.0 dB RMS, peak −6.5 dBFS, room tone −66.0 dB. Needs listening: the noise reduction turned the voice down by 1.6 dB.");
+  assert.equal(measuredWords(row({ master: { ...reduced, voice_change_db: -0.3 } })), "Level −20.0 dB RMS, peak −6.5 dBFS, room tone −66.0 dB.");
+  assert.match(measuredWords(row({ master: { ...reduced, room_tone: null, voice_change_db: null } })), /did not run: there was no approved room tone/);
 });
 
 test("presets: the delivery starting point and its stages in order", () => {
   const p = deliveryPreset("Delivery", "N. Reader");
   assert.deepEqual(presetStages(p), ["high_pass", "gain", "limiter"]);
   assert.equal(presetWords(p), "high-pass 80 Hz, gain 0.0 dB, limiter at −4.0 dBFS");
+  const home = { ...p, noise_reduction: { reduction_db: 12 }, expander: { above_room_tone_db: 6, ratio: 2, range_db: 6, release_ms: 150 } };
+  assert.deepEqual(presetStages(home), ["high_pass", "noise_reduction", "expander", "gain", "limiter"]);
+  assert.equal(presetWords(home), "high-pass 80 Hz, noise reduction up to −12.0 dB, expander 2:1 from 6 dB above the room tone, up to −6.0 dB, gain 0.0 dB, limiter at −4.0 dBFS");
 });
 
 test("the suggested level says what needs a person", () => {
-  const w = planWords({ trim_db: 18.2, expected_rms_db: -20, limiting_db: 0, expected_floor_db: -67, attention: ["no clear room tone was found"] }, 0);
+  const w = planWords({ trim_db: 18.2, expected_rms_db: -20, limiting_db: 0, expected_floor_db: -67, attention: ["no clear room tone was found"], floor_before_db: null, room_tone: null, voice_change_db: null }, 0);
   assert.equal(w[0], "Suggested level trim +18.2 dB (now 0.0 dB): about −20.0 dB RMS.");
   assert.equal(w[1], "The limiter will not need to act.");
   assert.equal(w[3], "Needs you: no clear room tone was found.");
+  // With noise reduction: the room tone before and after, and how much the voice changed.
+  const n = planWords({ trim_db: 15.3, expected_rms_db: -20, limiting_db: 0, expected_floor_db: -62, attention: [], floor_before_db: -55, room_tone: "t-3", voice_change_db: -0.02 }, 0);
+  assert.equal(n[2], "Room tone as recorded: −55.0 dB; after noise reduction and the level change: about −62.0 dB.");
+  assert.equal(n[3], "The noise reduction changed the voice's own level by 0.0 dB.");
 });
 
 test("readiness, progress and issues", () => {

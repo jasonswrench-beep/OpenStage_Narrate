@@ -2,12 +2,14 @@
 //! written to a master. Nothing is changed in place: the takes and the edit stay as they are, and the unprocessed
 //! performance is always one choice away.
 //!
-//! Stages, in order: high-pass (a second-order Butterworth), compression (feed-forward, on the signal's power),
+//! Stages, in order: high-pass (a second-order Butterworth), noise reduction learned from the room tone and a gentle
+//! downward expander (checklist 7b.01, `denoise.rs`), compression (feed-forward, on the signal's power),
 //! de-essing (wideband: turns the voice down briefly while the band above its frequency is loud; with nothing to
 //! reduce it passes the signal through exactly), gain, and a lookahead limiter that lets no sample past its ceiling. Every stage can be
-//! bypassed for listening. Only the limiter delays the audio, and the chain removes that delay, so a processed
-//! master lines up sample for sample with the edit.
+//! bypassed for listening. The noise reduction and the limiter delay the audio, and the chain removes those delays,
+//! so a processed master lines up sample for sample with the edit.
 
+use crate::denoise::{self, Denoiser, Expander, NoiseProfile};
 use crate::project::model::{Compressor, DeEsser, Limiter, Preset};
 use std::collections::VecDeque;
 
@@ -15,6 +17,8 @@ use std::collections::VecDeque;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stage {
     HighPass,
+    NoiseReduction,
+    Expander,
     Compressor,
     DeEsser,
     Gain,
@@ -36,6 +40,15 @@ pub fn check(p: &Preset) -> Result<(), String> {
     }
     if let Some(f) = p.high_pass_hz {
         in_range("the high-pass frequency (Hz)", f, 20.0, 300.0)?;
+    }
+    if let Some(n) = &p.noise_reduction {
+        in_range("the noise reduction's largest reduction (dB)", n.reduction_db, 0.0, 30.0)?;
+    }
+    if let Some(e) = &p.expander {
+        in_range("the expander's opening above the room tone (dB)", e.above_room_tone_db, 0.0, 30.0)?;
+        in_range("the expander's ratio", e.ratio, 1.0, 4.0)?;
+        in_range("the expander's largest reduction (dB)", e.range_db, 0.0, 20.0)?;
+        in_range("the expander's release (ms)", e.release_ms, 20.0, 2000.0)?;
     }
     if let Some(c) = &p.compressor {
         in_range("the compressor's threshold (dB)", c.threshold_db, -60.0, 0.0)?;
@@ -208,9 +221,48 @@ impl Lim {
     }
 }
 
+/// The room tone as the noise reduction and expander see it (checklist 7b.01).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Room {
+    /// The noise, learned after the high-pass.
+    pub profile: NoiseProfile,
+    /// The room tone's level (dB RMS) as it reaches the expander: after the noise reduction, if the preset has one.
+    pub at_expander_db: f64,
+}
+
+/// Learns the room from room tone at `rate`, through the stages that run before the noise reduction, for a preset
+/// that has a noise reduction or an expander.
+pub fn learn_room(p: &Preset, room_tone: &[f32], rate: u32) -> Result<Room, String> {
+    let most = (denoise::MAX_ROOM_TONE_SECONDS * rate as f64) as usize;
+    let mut x: Vec<f32> = room_tone[..room_tone.len().min(most)].to_vec();
+    if let Some(f) = p.high_pass_hz {
+        let mut h = HighPass::new(f, rate);
+        x.iter_mut().for_each(|v| *v = h.run(*v as f64) as f32);
+    }
+    // Leave out the filter's first moments, while it settles.
+    let settle = (x.len() / 10).min(rate as usize / 10);
+    let profile = denoise::learn(&x[settle..], rate)?;
+    let at_expander_db = match &p.noise_reduction {
+        Some(n) => {
+            let mut d = Denoiser::new(&profile, n.reduction_db);
+            let mut y: Vec<f64> = x.iter().filter_map(|&v| d.run(v as f64)).collect();
+            let skip = (y.len() / 4).min(profile.frame * 2);
+            y.drain(..skip);
+            10.0 * (y.iter().map(|v| v * v).sum::<f64>() / y.len().max(1) as f64).max(1e-20).log10()
+        }
+        None => profile.rms_db,
+    };
+    Ok(Room { profile, at_expander_db })
+}
+
 /// A preset's chain, ready to run over one chapter from its start.
 pub struct Chain {
     high_pass: Option<HighPass>,
+    denoise: Option<Denoiser>,
+    /// Samples into and out of the noise reduction, so its delay can be made up at the end.
+    denoise_in: u64,
+    denoise_out: u64,
+    expander: Option<Expander>,
     comp: Option<Comp>,
     de_ess: Option<DeEss>,
     gain: f64,
@@ -220,14 +272,24 @@ pub struct Chain {
 }
 
 impl Chain {
-    /// The chain for a preset (None: no stages) and a chapter's level trim at a rate, with any stages bypassed (for
-    /// listening). The trim is applied with the gain stage.
-    pub fn new(p: Option<&Preset>, trim_db: f64, rate: u32, bypass: &[Stage]) -> Self {
+    /// The chain for a preset (None: no stages), the room it learned (needed by a noise reduction or expander; without
+    /// it they do not run) and a chapter's level trim at a rate, with any stages bypassed (for listening). The trim is
+    /// applied with the gain stage.
+    pub fn new(p: Option<&Preset>, room: Option<&Room>, trim_db: f64, rate: u32, bypass: &[Stage]) -> Self {
         let on = |s: Stage| !bypass.contains(&s);
+        let room = room.filter(|r| r.profile.sample_rate == rate);
         let lim = p.and_then(|p| p.limiter.as_ref()).filter(|_| on(Stage::Limiter)).map(|l| Lim::new(l, rate));
         let gain_db = p.map(|p| p.gain_db).unwrap_or(0.0) + trim_db;
         Self {
             high_pass: p.and_then(|p| p.high_pass_hz).filter(|_| on(Stage::HighPass)).map(|f| HighPass::new(f, rate)),
+            denoise: p.and_then(|p| p.noise_reduction.as_ref()).filter(|_| on(Stage::NoiseReduction)).zip(room).map(|(n, r)| Denoiser::new(&r.profile, n.reduction_db)),
+            denoise_in: 0,
+            denoise_out: 0,
+            expander: p
+                .and_then(|p| p.expander.as_ref())
+                .filter(|_| on(Stage::Expander))
+                .zip(room)
+                .map(|(e, r)| Expander::new(r.at_expander_db + e.above_room_tone_db, e.ratio, e.range_db, e.release_ms, rate)),
             comp: p.and_then(|p| p.compressor.as_ref()).filter(|_| on(Stage::Compressor)).map(|c| Comp::new(c, rate)),
             de_ess: p.and_then(|p| p.de_esser.as_ref()).filter(|_| on(Stage::DeEsser)).map(|d| DeEss::new(d, rate)),
             gain: if on(Stage::Gain) { db(gain_db) } else { 1.0 },
@@ -236,33 +298,61 @@ impl Chain {
         }
     }
 
-    /// Processes the next stretch, appending to `out`. The output lags by the limiter's delay until `finish`.
+    /// Processes the next stretch, appending to `out`. The output lags by the noise reduction's and the limiter's
+    /// delays until `finish`.
     pub fn process(&mut self, input: &[f32], out: &mut Vec<f32>) {
         for &x in input {
             let mut y = x as f64;
             if let Some(h) = &mut self.high_pass {
                 y = h.run(y);
             }
-            if let Some(c) = &mut self.comp {
-                y = c.run(y);
-            }
-            if let Some(d) = &mut self.de_ess {
-                y = d.run(y);
-            }
-            y *= self.gain;
-            match &mut self.lim {
-                Some(l) => {
-                    if let Some(z) = l.run(y) {
-                        out.push(z as f32);
-                    }
+            self.after_high_pass(y, out);
+        }
+    }
+
+    /// How much the noise reduction changed the voice so far (dB, 0 or below), if it ran and heard speech.
+    pub fn voice_change_db(&self) -> Option<f64> {
+        self.denoise.as_ref().and_then(|d| d.voice.db())
+    }
+
+    fn after_high_pass(&mut self, mut y: f64, out: &mut Vec<f32>) {
+        if let Some(d) = &mut self.denoise {
+            self.denoise_in += 1;
+            match d.run(y) {
+                Some(z) => {
+                    self.denoise_out += 1;
+                    y = z;
                 }
-                None => out.push(y as f32),
+                None => return,
             }
+        }
+        if let Some(e) = &mut self.expander {
+            y = e.run(y);
+        }
+        if let Some(c) = &mut self.comp {
+            y = c.run(y);
+        }
+        if let Some(d) = &mut self.de_ess {
+            y = d.run(y);
+        }
+        y *= self.gain;
+        match &mut self.lim {
+            Some(l) => {
+                if let Some(z) = l.run(y) {
+                    out.push(z as f32);
+                }
+            }
+            None => out.push(y as f32),
         }
     }
 
     /// The last outputs, so the total equals the input's length.
     pub fn finish(&mut self, out: &mut Vec<f32>) {
+        // Silence after the end lets the noise reduction give out what it holds: exactly as many as went in.
+        let target = self.denoise_in;
+        while self.denoise.is_some() && self.denoise_out < target {
+            self.after_high_pass(0.0, out);
+        }
         if let Some(l) = &mut self.lim {
             for _ in 0..self.pending {
                 if let Some(z) = l.run(0.0) {
@@ -276,12 +366,12 @@ impl Chain {
 
 /// Runs a whole stretch through a preset (for short stretches: listening, tests).
 pub fn apply(p: &Preset, rate: u32, bypass: &[Stage], input: &[f32]) -> Vec<f32> {
-    apply_with(Some(p), 0.0, rate, bypass, input)
+    apply_with(Some(p), None, 0.0, rate, bypass, input)
 }
 
-/// As `apply`, with a chapter's level trim and possibly no preset (the trim alone).
-pub fn apply_with(p: Option<&Preset>, trim_db: f64, rate: u32, bypass: &[Stage], input: &[f32]) -> Vec<f32> {
-    let mut c = Chain::new(p, trim_db, rate, bypass);
+/// As `apply`, with the room learned from room tone, a chapter's level trim and possibly no preset (the trim alone).
+pub fn apply_with(p: Option<&Preset>, room: Option<&Room>, trim_db: f64, rate: u32, bypass: &[Stage], input: &[f32]) -> Vec<f32> {
+    let mut c = Chain::new(p, room, trim_db, rate, bypass);
     let mut out = Vec::with_capacity(input.len());
     c.process(input, &mut out);
     c.finish(&mut out);
@@ -306,7 +396,7 @@ mod tests {
     const RATE: u32 = 44100;
 
     fn preset() -> Preset {
-        Preset { name: "Test".into(), narrator: String::new(), setup: String::new(), high_pass_hz: None, compressor: None, de_esser: None, gain_db: 0.0, limiter: None }
+        Preset { name: "Test".into(), narrator: String::new(), setup: String::new(), high_pass_hz: None, noise_reduction: None, expander: None, compressor: None, de_esser: None, gain_db: 0.0, limiter: None }
     }
 
     fn tone(hz: f64, amp: f64, secs: f64) -> Vec<f32> {

@@ -152,6 +152,9 @@ function presetEditor(p: Preset): HTMLElement {
     { class: "panel", "aria-label": `Preset ${p.name}` },
     el("h4", {}, `Preset: ${p.name}`),
     f("pre-hp", "High-pass (Hz)", p.high_pass_hz, "20 to 300; empty: off"),
+    f("pre-nr", "Noise reduction, at most (dB)", p.noise_reduction?.reduction_db, "0 to 30; learned from the approved room tone; empty: off"),
+    f("pre-exp", "Expander opens above the room tone (dB)", p.expander?.above_room_tone_db, "0 to 30; lowers the gaps between phrases; empty: off"),
+    f("pre-exr", "Expander lowers the gaps by at most (dB)", p.expander?.range_db ?? 6, "0 to 20"),
     f("pre-cthr", "Compressor threshold (dB)", p.compressor?.threshold_db, "−60 to 0; empty: no compressor"),
     f("pre-crat", "Compressor ratio", p.compressor?.ratio ?? 2, "1 to 20"),
     f("pre-dfreq", "De-esser from (Hz)", p.de_esser?.frequency_hz, "2000 to 12000; empty: no de-esser"),
@@ -162,11 +165,15 @@ function presetEditor(p: Preset): HTMLElement {
       "div",
       { class: "actions" },
       button("Save the preset", () => {
+        const nr = num("pre-nr"), exp = num("pre-exp"), exr = num("pre-exr");
+        if ([nr, exp, exr].some((x) => Number.isNaN(x))) return say("Each setting is a number, or empty for off.");
         const hp = num("pre-hp"), cthr = num("pre-cthr"), crat = num("pre-crat"), dfreq = num("pre-dfreq"), dthr = num("pre-dthr"), gain = num("pre-gain"), lim = num("pre-lim");
         if ([hp, cthr, crat, dfreq, dthr, gain, lim].some((x) => Number.isNaN(x))) return say("Each setting is a number, or empty for off.");
         const next: Preset = {
           ...p,
           high_pass_hz: hp,
+          noise_reduction: nr === null ? null : { reduction_db: nr },
+          expander: exp === null ? null : { above_room_tone_db: exp, ratio: p.expander?.ratio ?? 2, range_db: exr ?? 6, release_ms: p.expander?.release_ms ?? 150 },
           compressor: cthr === null ? null : { threshold_db: cthr, ratio: crat ?? 2, attack_ms: 10, release_ms: 150, makeup_db: 0 },
           de_esser: dfreq === null ? null : { frequency_hz: dfreq, threshold_db: dthr ?? -30, max_reduction_db: 6 },
           gain_db: gain ?? 0,
@@ -241,7 +248,7 @@ function listeningOptions(): HTMLElement {
     i.addEventListener("change", () => onChange(i.checked));
     return el("label", { class: "inline-label", for: id }, i, ` ${label}`);
   };
-  const stages: Stage[] = ["high_pass", "compressor", "de_esser", "gain", "limiter"];
+  const stages: Stage[] = ["high_pass", "noise_reduction", "expander", "compressor", "de_esser", "gain", "limiter"];
   return el(
     "fieldset",
     {},

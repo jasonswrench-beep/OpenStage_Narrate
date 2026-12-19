@@ -435,7 +435,13 @@ one choice away.
 
 **Presets**: without one, a master is the performance as edited. **Add a delivery preset** adds a high-pass filter at
 80 Hz and a limiter at −4 dBFS (which leaves room under ACX's −3 dBFS for the MP3 encoding). **Change** a preset to set
-its high-pass (20 to 300 Hz), compressor, de-esser, gain and limiter ceiling; they run in that order. **The book is
+its high-pass (20 to 300 Hz), noise reduction, expander, compressor, de-esser, gain and limiter ceiling; they run in
+that order. The **noise reduction** learns the room's steady noise (fans, hiss, a computer) from the room tone you
+recorded and approved for this setup, and lowers it by no more than the amount you set; speech well above the noise is
+left as it is. The **expander** gently lowers the gaps between phrases, opening a set number of dB above the room
+tone. Both need an approved room tone at the chapter's sample rate; without one they do not run, and the section says
+so. They cannot remove sudden sounds (a door, a car), and too much reduction can make a voice sound thin or watery:
+when it turns the voice itself down by more than 1 dB the section is marked for listening. **The book is
 mastered with** chooses the book's preset, and each section can have its own.
 
 **Sections** lists each section's state (No recording yet, Not mastered yet, Mastered, or Changed since it was
@@ -443,7 +449,8 @@ mastered) and its measured level, peak and room tone. For each:
 
 - **Master** (or **Master again**).
 - **Suggest the level**: proposes a gain to bring the section near −20 dB RMS, ACX's usual target, says how much the
-  limiter would then do and what happens to the room tone, and names anything that needs you. **Use this level**
+  limiter would then do and what happens to the room tone (as recorded and after any noise reduction), and names
+  anything that needs you. **Use this level**
   takes it.
 - **Listen as mastered** and **Listen unprocessed**. While listening as mastered you can match the level to the
   unprocessed performance for a fair comparison, and bypass each stage of the preset.

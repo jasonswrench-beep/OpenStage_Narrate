@@ -42,11 +42,20 @@ export function measuredWords(r: MasterRow): string {
   const m = r.master?.measured;
   if (!m) return "";
   const floor = m.noise_floor_db === null ? "room tone not measured cleanly" : `room tone ${db(m.noise_floor_db)}`;
-  return `Level ${db(m.rms_db)} RMS, peak ${db(m.sample_peak_db, "dBFS")}, ${floor}.`;
+  const voice = r.master?.voice_change_db;
+  const changed = voice !== null && voice !== undefined && -voice > AUDIBLE_VOICE_CHANGE_DB ? ` Needs listening: the noise reduction turned the voice down by ${(-voice).toFixed(1)} dB.` : "";
+  const p = r.master?.preset;
+  const skipped = p && (p.noise_reduction || p.expander) && !r.master?.room_tone ? " The noise reduction and expander did not run: there was no approved room tone at this chapter's rate." : "";
+  return `Level ${db(m.rms_db)} RMS, peak ${db(m.sample_peak_db, "dBFS")}, ${floor}.${changed}${skipped}`;
 }
+
+/** The engine's working value (targets::AUDIBLE_VOICE_CHANGE_DB): a larger change to the voice needs listening. */
+export const AUDIBLE_VOICE_CHANGE_DB = 1.0;
 
 export const STAGE_WORDS: Record<Stage, string> = {
   high_pass: "High-pass",
+  noise_reduction: "Noise reduction",
+  expander: "Expander",
   compressor: "Compressor",
   de_esser: "De-esser",
   gain: "Gain and trim",
@@ -57,6 +66,8 @@ export const STAGE_WORDS: Record<Stage, string> = {
 export function presetStages(p: Preset): Stage[] {
   const out: Stage[] = [];
   if (p.high_pass_hz) out.push("high_pass");
+  if (p.noise_reduction) out.push("noise_reduction");
+  if (p.expander) out.push("expander");
   if (p.compressor) out.push("compressor");
   if (p.de_esser) out.push("de_esser");
   out.push("gain");
@@ -67,6 +78,8 @@ export function presetStages(p: Preset): Stage[] {
 export function presetWords(p: Preset): string {
   const parts: string[] = [];
   if (p.high_pass_hz) parts.push(`high-pass ${p.high_pass_hz} Hz`);
+  if (p.noise_reduction) parts.push(`noise reduction up to ${db(-p.noise_reduction.reduction_db)}`);
+  if (p.expander) parts.push(`expander ${p.expander.ratio}:1 from ${p.expander.above_room_tone_db} dB above the room tone, up to ${db(-p.expander.range_db)}`);
   if (p.compressor) parts.push(`compressor ${p.compressor.ratio}:1 above ${db(p.compressor.threshold_db)}`);
   if (p.de_esser) parts.push(`de-esser from ${p.de_esser.frequency_hz} Hz, up to ${db(-p.de_esser.max_reduction_db)}`);
   parts.push(`gain ${db(p.gain_db)}`);
@@ -77,13 +90,15 @@ export function presetWords(p: Preset): string {
 /** A starting preset for delivery to ACX: rumble removed, the level set by each chapter's trim, peaks held 1 dB
  * under ACX's −3 dBFS. */
 export function deliveryPreset(name: string, narrator: string): Preset {
-  return { name, narrator, setup: "", high_pass_hz: 80, compressor: null, de_esser: null, gain_db: 0, limiter: { ceiling_db: -4, release_ms: 100, lookahead_ms: 5 } };
+  return { name, narrator, setup: "", high_pass_hz: 80, noise_reduction: null, expander: null, compressor: null, de_esser: null, gain_db: 0, limiter: { ceiling_db: -4, release_ms: 100, lookahead_ms: 5 } };
 }
 
 export function planWords(p: Plan, current: number): string[] {
   const out = [`Suggested level trim ${db(p.trim_db)} (now ${db(current)}): about ${db(p.expected_rms_db)} RMS.`];
   out.push(p.limiting_db > 0.05 ? `The limiter will turn the loudest moment down by ${p.limiting_db.toFixed(1)} dB.` : "The limiter will not need to act.");
-  if (p.expected_floor_db !== null) out.push(`Room tone after the change: about ${db(p.expected_floor_db)}.`);
+  if (p.floor_before_db !== null && p.expected_floor_db !== null) out.push(`Room tone as recorded: ${db(p.floor_before_db)}; after noise reduction and the level change: about ${db(p.expected_floor_db)}.`);
+  else if (p.expected_floor_db !== null) out.push(`Room tone after the change: about ${db(p.expected_floor_db)}.`);
+  if (p.voice_change_db !== null) out.push(`The noise reduction changed the voice's own level by ${db(p.voice_change_db)}.`);
   for (const a of p.attention) out.push(`Needs you: ${a}.`);
   return out;
 }

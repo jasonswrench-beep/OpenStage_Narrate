@@ -532,6 +532,7 @@ dependencies = [
  "libloading",
  "nanomp3",
  "quick-xml",
+ "realfft",
  "rtrb",
  "rubato",
  "serde",

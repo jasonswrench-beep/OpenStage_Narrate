@@ -4,6 +4,7 @@
 pub mod analysis;
 pub mod check;
 pub mod clip;
+pub mod denoise;
 pub mod cover;
 pub mod encode;
 pub mod fixtures;

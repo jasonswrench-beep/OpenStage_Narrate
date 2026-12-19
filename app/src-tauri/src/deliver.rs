@@ -254,6 +254,8 @@ pub fn deliver_suggest_split(section: String, book: State<BookState>) -> Result<
 fn stage(name: &str) -> Option<Stage> {
     Some(match name {
         "high_pass" => Stage::HighPass,
+        "noise_reduction" => Stage::NoiseReduction,
+        "expander" => Stage::Expander,
         "compressor" => Stage::Compressor,
         "de_esser" => Stage::DeEsser,
         "gain" => Stage::Gain,
@@ -283,7 +285,9 @@ pub async fn deliver_listen(section: String, from: u64, processed: bool, bypass:
         let mut raw = vec![0f32; (end - from) as usize];
         Renderer::new(p.root(), m, tl).render(from, &mut raw)?;
         let skip: Vec<Stage> = bypass.iter().filter_map(|s| stage(s)).collect();
-        let done = mastering::apply_with(m.preset_for(&section), m.trim_for(&section), rate, &skip, &raw);
+        // Without an approved room tone the noise reduction and expander do not run, as in the master.
+        let room = masters::room_for(p.root(), m, &section).ok().flatten();
+        let done = mastering::apply_with(m.preset_for(&section), room.as_ref().map(|(_, r)| r), m.trim_for(&section), rate, &skip, &raw);
         let match_db = mastering::level_match_db(&raw, &done);
         let mut out = if processed { done } else { raw };
         if matched && processed {

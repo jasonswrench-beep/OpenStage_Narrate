@@ -16,6 +16,9 @@ narrate-project: OpenStage Narrate book projects
                                             trying mastering and delivery: credits, two chapters and a sample
   narrate-project demo-book FOLDER --long   The same with Chapter Two over two hours (one ten-minute take used
                                             12 times), for splitting a long section and cancelling a package
+  narrate-project demo-book FOLDER --noisy  The same in a noisy room (steady noise about -55 dB, over ACX's -60
+                                            once the level is raised) with an approved room tone, for trying the
+                                            noise reduction (checklist 7b.01)
   narrate-project demo-book FOLDER --hours N
                                             A long book (checklist 8.02): credits, 2N chapters of 30 minutes, each
                                             its own take on disk, and a manuscript of about 300 pages. Generated
@@ -32,8 +35,9 @@ fn main() {
         Some("import") if args.len() == 3 => import_into(&args[1], &args[2]),
         Some("show") if args.len() == 2 => show(&args[1]),
         Some("lock") if args.len() == 2 => lock(&args[1]),
-        Some("demo-book") if args.len() == 2 => demo_book(&args[1], false),
-        Some("demo-book") if args.len() == 3 && args[2] == "--long" => demo_book(&args[1], true),
+        Some("demo-book") if args.len() == 2 => demo_book(&args[1], false, false),
+        Some("demo-book") if args.len() == 3 && args[2] == "--long" => demo_book(&args[1], true, false),
+        Some("demo-book") if args.len() == 3 && args[2] == "--noisy" => demo_book(&args[1], false, true),
         Some("demo-book") if args.len() == 4 && args[2] == "--hours" => match args[3].parse::<u32>() {
             Ok(h) if (1..=24).contains(&h) => long_book(&args[1], h),
             _ => Err("--hours takes a whole number from 1 to 24".into()),
@@ -156,8 +160,9 @@ fn lock(folder: &str) -> Result<(), String> {
 /// syllable-like swell) and pauses over quiet room tone, a second of room tone at the head and three at the tail. For
 /// trying mastering and delivery, and for the drive scripts; nobody is recorded.
 /// With `long`, Chapter Two is one ten-minute take used twelve times over, so it runs past ACX's 120-minute file limit
-/// (for splitting, and a package slow enough to cancel) while the take on disk stays small.
-fn demo_book(folder: &str, long: bool) -> Result<(), String> {
+/// (for splitting, and a package slow enough to cancel) while the take on disk stays small. With `noisy`, the room's
+/// steady noise is about -55 dB RMS (white), and five seconds of the same room are recorded and approved as room tone.
+fn demo_book(folder: &str, long: bool, noisy: bool) -> Result<(), String> {
     use narrate_core::project::model::*;
     use narrate_core::project::takes::{self, NewTake};
     use narrate_core::record::Finished;
@@ -190,7 +195,7 @@ fn demo_book(folder: &str, long: bool) -> Result<(), String> {
         let id = p.manifest.sections.iter().find(|s| s.spoken_heading == *heading).map(|s| s.id.clone()).ok_or_else(|| format!("the demo manuscript has no section {heading}"))?;
         p.apply(Op::SetRole { section: id.clone(), role: *role })?;
         let long_one = long && *heading == "Chapter Two";
-        let samples = demo_reading(RATE, if long_one { 240 } else { *phrases }, n as u32 + 1);
+        let samples = demo_reading(RATE, if long_one { 240 } else { *phrases }, n as u32 + 1, if noisy { NOISY_ROOM } else { QUIET_ROOM });
         let (take, path) = takes::begin(&mut p, NewTake { kind: TakeKind::Reading, section: Some(&id), device: device.clone(), sample_rate: RATE, bits: 24 })?;
         wav::write_all(&path, WavFormat::pcm(RATE, 1, 24), &samples).map_err(|e| e.to_string())?;
         takes::finish(&mut p, &take, &Finished { frames: samples.len() as u64, interrupted: None, overruns_at: vec![], overrun_frames: 0 })?;
@@ -198,13 +203,31 @@ fn demo_book(folder: &str, long: bool) -> Result<(), String> {
         p.apply(Op::CreateTimeline { section: id, takes: vec![take; uses] })?;
         p.save()?;
     }
-    println!("Made the demo book in {} ({} sections, generated audio).", p.root().display(), plan.len());
+    if noisy {
+        let mut s = 977u32;
+        let room: Vec<f32> = (0..5 * RATE)
+            .map(|_| {
+                s = s.wrapping_mul(1664525).wrapping_add(1013904223);
+                ((s >> 8) as f32 / (1u32 << 24) as f32 * 2.0 - 1.0) * NOISY_ROOM
+            })
+            .collect();
+        let (take, path) = takes::begin(&mut p, NewTake { kind: TakeKind::RoomTone, section: None, device: device.clone(), sample_rate: RATE, bits: 24 })?;
+        wav::write_all(&path, WavFormat::pcm(RATE, 1, 24), &room).map_err(|e| e.to_string())?;
+        takes::finish(&mut p, &take, &Finished { frames: room.len() as u64, interrupted: None, overruns_at: vec![], overrun_frames: 0 })?;
+        p.apply(Op::SetRoomTone { take, setup: RoomToneSetup { microphone: "Generated audio".into(), gain: String::new(), position: String::new(), approved: true } })?;
+        p.save()?;
+    }
+    println!("Made the demo book in {} ({} sections, generated audio{}).", p.root().display(), plan.len(), if noisy { ", a noisy room with approved room tone" } else { "" });
     Ok(())
 }
 
-fn demo_reading(rate: u32, phrases: usize, seed: u32) -> Vec<f32> {
+/// The demo's room noise: quiet (about -85 dB RMS), or noisy (about -55 dB, white).
+const QUIET_ROOM: f32 = 0.0001;
+const NOISY_ROOM: f32 = 0.0031;
+
+fn demo_reading(rate: u32, phrases: usize, seed: u32, room: f32) -> Vec<f32> {
     let mut x = Vec::new();
-    demo_reading_into(rate, phrases, seed, |chunk| {
+    demo_reading_into(rate, phrases, seed, room, |chunk| {
         x.extend_from_slice(chunk);
         Ok(())
     })
@@ -214,11 +237,11 @@ fn demo_reading(rate: u32, phrases: usize, seed: u32) -> Vec<f32> {
 
 /// The generated reading, handed over a phrase at a time (a second of room tone first, three at the end), so a long
 /// take can be written as it is made.
-fn demo_reading_into(rate: u32, phrases: usize, seed: u32, mut out: impl FnMut(&[f32]) -> Result<(), String>) -> Result<u64, String> {
+fn demo_reading_into(rate: u32, phrases: usize, seed: u32, room: f32, mut out: impl FnMut(&[f32]) -> Result<(), String>) -> Result<u64, String> {
     let mut s = seed.wrapping_mul(2654435761) | 1;
     let mut noise = move || {
         s = s.wrapping_mul(1664525).wrapping_add(1013904223);
-        ((s >> 8) as f32 / (1u32 << 24) as f32 * 2.0 - 1.0) * 0.0001
+        ((s >> 8) as f32 / (1u32 << 24) as f32 * 2.0 - 1.0) * room
     };
     let r = rate as usize;
     let mut frames = 0u64;
@@ -294,7 +317,7 @@ fn long_book(folder: &str, hours: u32) -> Result<(), String> {
         p.apply(Op::SetRole { section: id.clone(), role: *role })?;
         let (take, path) = takes::begin(&mut p, NewTake { kind: TakeKind::Reading, section: Some(&id), device: device.clone(), sample_rate: RATE, bits: 24 })?;
         let mut w = SafeWavWriter::create(&path, WavFormat::pcm(RATE, 1, 24)).map_err(|e| e.to_string())?;
-        let frames = demo_reading_into(RATE, *phrases, n as u32 + 1, |chunk| w.write(chunk).map_err(|e| e.to_string()))?;
+        let frames = demo_reading_into(RATE, *phrases, n as u32 + 1, QUIET_ROOM, |chunk| w.write(chunk).map_err(|e| e.to_string()))?;
         w.finish().map_err(|e| e.to_string())?;
         takes::finish(&mut p, &take, &Finished { frames, interrupted: None, overruns_at: vec![], overrun_frames: 0 })?;
         p.apply(Op::CreateTimeline { section: id, takes: vec![take] })?;

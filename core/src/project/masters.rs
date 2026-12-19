@@ -7,7 +7,7 @@ use super::model::*;
 use super::ops::{safe_file_name, Op};
 use super::store::Project;
 use crate::analysis::Analyzer;
-use crate::mastering::{Chain, Stage};
+use crate::mastering::{self, Chain, Room, Stage};
 use crate::profile::Profile;
 use crate::render::Renderer;
 use crate::roomtone::{self, NoiseFloor};
@@ -33,11 +33,45 @@ pub enum MasterState<'a> {
 pub fn state<'a>(m: &'a Manifest, section: &str) -> MasterState<'a> {
     let Some(master) = m.latest_master(section) else { return MasterState::None };
     let edit = m.timeline(section).map(|t| t.revision);
-    if edit == Some(master.edit_revision) && master.preset.as_ref() == m.preset_for(section) && master.trim_db == m.trim_for(section) {
+    let rate = m.timeline(section).map(|t| t.sample_rate).unwrap_or(0);
+    let room = room_tone_for(m, m.preset_for(section), rate).map(|t| t.id.clone());
+    if edit == Some(master.edit_revision) && master.preset.as_ref() == m.preset_for(section) && master.trim_db == m.trim_for(section) && master.room_tone == room {
         MasterState::Current(master)
     } else {
         MasterState::Stale(master)
     }
+}
+
+/// Whether a preset has a stage that is set from the room tone (checklist 7b.01).
+fn needs_room(p: Option<&Preset>) -> bool {
+    p.is_some_and(|p| p.noise_reduction.is_some() || p.expander.is_some())
+}
+
+/// The room tone a preset's noise reduction and expander are set from: the newest approved room tone at the
+/// chapter's rate that is not set aside. None when the preset needs none, or none has been approved.
+pub fn room_tone_for<'a>(m: &'a Manifest, p: Option<&Preset>, rate: u32) -> Option<&'a Take> {
+    if !needs_room(p) {
+        return None;
+    }
+    m.takes.iter().rev().find(|t| {
+        t.kind == TakeKind::RoomTone && t.sample_rate == rate && !t.discarded && t.frames > 0 && t.status != TakeStatus::Recording && t.room_tone.as_ref().is_some_and(|r| r.approved)
+    })
+}
+
+/// The room learned for a section's preset, and its take; None when the preset needs none. Err says, in words, why a
+/// preset that needs one cannot have it (then those stages do not run).
+pub fn room_for(root: &Path, m: &Manifest, section: &str) -> Result<Option<(String, Room)>, String> {
+    let p = m.preset_for(section);
+    if !needs_room(p) {
+        return Ok(None);
+    }
+    let rate = m.timeline(section).map(|t| t.sample_rate).ok_or("that section has no edit yet")?;
+    let t = room_tone_for(m, p, rate).ok_or_else(|| format!("the preset's noise reduction and expander need an approved room tone recorded at this chapter's rate ({rate} Hz); until one is approved they do not run"))?;
+    let w = crate::wav::read(&root.join(t.playable_file())).map_err(|e| format!("the room tone cannot be read: {e}"))?;
+    let margin = (super::timeline::ROOM_TONE_MARGIN_SECONDS * rate as f64) as usize;
+    let inner = if w.samples.len() > 4 * margin { &w.samples[margin..w.samples.len() - margin] } else { &w.samples[..] };
+    let room = mastering::learn_room(p.unwrap(), inner, rate).map_err(|e| format!("the noise could not be learned from the room tone: {e}"))?;
+    Ok(Some((t.id.clone(), room)))
 }
 
 /// The takes' formats, in words, each distinct one once, in the order they first play.
@@ -77,7 +111,7 @@ fn free_name(root: &Path, m: &Manifest, section: &Section, revision: u64) -> Str
 
 /// Runs the chapter, a second at a time, through a chain, handing each processed stretch to `sink`. With no preset
 /// and no trim the chain changes nothing.
-fn run(r: &mut Renderer, mut chain: Chain, mut sink: impl FnMut(&[f32]) -> Result<(), String>) -> Result<(), String> {
+fn run(r: &mut Renderer, chain: &mut Chain, mut sink: impl FnMut(&[f32]) -> Result<(), String>) -> Result<(), String> {
     let rate = r.sample_rate();
     let total = r.length();
     let mut buf = vec![0f32; rate as usize];
@@ -97,7 +131,7 @@ fn run(r: &mut Renderer, mut chain: Chain, mut sink: impl FnMut(&[f32]) -> Resul
 }
 
 /// Writes the chapter through its chain into a new 24-bit mono WAV.
-fn write(r: &mut Renderer, chain: Chain, path: &Path) -> Result<u64, String> {
+fn write(r: &mut Renderer, chain: &mut Chain, path: &Path) -> Result<u64, String> {
     let mut w = SafeWavWriter::create(path, WavFormat::pcm(r.sample_rate(), 1, 24)).map_err(|e| format!("could not create {}: {e}", path.display()))?;
     run(r, chain, |s| w.write(s).map_err(|e| e.to_string()))?;
     w.finish().map_err(|e| e.to_string())
@@ -134,16 +168,49 @@ pub fn suggest(p: &Project, section: &str, profile: &Profile) -> Result<Plan, St
     let m = &p.manifest;
     let tl = m.timeline(section).ok_or("that section has no edit yet")?;
     let preset = m.preset_for(section);
+    let (room, room_problem) = match room_for(p.root(), m, section) {
+        Ok(r) => (r, None),
+        Err(e) => (None, Some(e)),
+    };
     let mut r = Renderer::new(p.root(), m, tl);
     let mut an = Analyzer::new(r.sample_rate(), 1);
-    run(&mut r, Chain::new(preset, 0.0, tl.sample_rate, &[Stage::Limiter]), |s| {
-        an.push(s);
-        Ok(())
-    })?;
+    // The chapter as recorded too, for its room tone before any stage.
+    let mut raw = needs_room(preset).then(|| Analyzer::new(tl.sample_rate, 1));
+    let mut chain = Chain::new(preset, room.as_ref().map(|(_, r)| r), 0.0, tl.sample_rate, &[Stage::Limiter]);
+    let rate = r.sample_rate();
+    let total = r.length();
+    let mut buf = vec![0f32; rate as usize];
+    let mut out = Vec::with_capacity(rate as usize * 2);
+    let mut at = 0;
+    while at < total {
+        let n = (total - at).min(rate as u64) as usize;
+        r.render(at, &mut buf[..n])?;
+        if let Some(raw) = &mut raw {
+            raw.push(&buf[..n]);
+        }
+        out.clear();
+        chain.process(&buf[..n], &mut out);
+        an.push(&out);
+        at += n as u64;
+    }
+    out.clear();
+    chain.finish(&mut out);
+    an.push(&out);
     let a = an.finish();
     let floor = roomtone::find(&a).noise_floor;
     let t = Targets::from_profile(profile)?;
-    Ok(targets::plan(&a, &floor, &t, preset.and_then(|x| x.limiter.as_ref()).map(|l| l.ceiling_db)))
+    let mut plan = targets::plan(&a, &floor, &t, preset.and_then(|x| x.limiter.as_ref()).map(|l| l.ceiling_db));
+    if let Some(raw) = raw {
+        plan.floor_before_db = match roomtone::find(&raw.finish()).noise_floor {
+            NoiseFloor::Measured { rms_db, .. } => Some(rms_db),
+            _ => None,
+        };
+    }
+    plan.room_tone = room.map(|(id, _)| id);
+    plan.voice_change_db = chain.voice_change_db();
+    plan.attention.extend(room_problem);
+    plan.attention.extend(targets::voice_change_words(plan.voice_change_db));
+    Ok(plan)
 }
 
 fn file_sha256(path: &Path) -> Result<String, String> {
@@ -239,9 +306,13 @@ fn make_file(root: &Path, m: &Manifest, section: &str, made: &mut Option<std::pa
     let path = root.join(&file);
     *made = Some(path.clone());
     let trim_db = m.trim_for(section);
+    // A preset that needs room tone and has none is mastered without those stages; the suggestion says why.
+    let room = room_for(&root, m, section).ok().flatten();
     let mut r = Renderer::new(&root, m, tl);
     let expected = r.length();
-    let frames = write(&mut r, Chain::new(preset.as_ref(), trim_db, tl.sample_rate, &[]), &path)?;
+    let mut chain = Chain::new(preset.as_ref(), room.as_ref().map(|(_, r)| r), trim_db, tl.sample_rate, &[]);
+    let frames = write(&mut r, &mut chain, &path)?;
+    let voice_change_db = chain.voice_change_db();
     // Read back what was written: a master is only recorded once its file is whole, and its levels are the file's.
     let (back, rate, channels, measured) = measure_file(&path)?;
     if frames != expected || back != expected || channels != 1 || rate != tl.sample_rate {
@@ -259,5 +330,7 @@ fn make_file(root: &Path, m: &Manifest, section: &str, made: &mut Option<std::pa
         frames,
         sha256: file_sha256(&path)?,
         at: crate::report::utc_now(),
+        room_tone: room.map(|(id, _)| id),
+        voice_change_db,
     })
 }

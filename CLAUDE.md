@@ -15,7 +15,9 @@ on `ROADMAP.md` is agreed with the owner first. The product proposal is `docs/so
   (noise floor: measured, intermittent or insufficient; digital silence apart), `space.rs` (free disk as recording
   time; whether mastering and the package fit; warnings only), `spacing.rs` (head and tail, a confidence per end,
   boundaries a person sets), `profile.rs` + `profiles/acx.json` (the versioned rules as data),
-  `check.rs` (applies file and book rules; package manifest; overrides), `report.rs` (five statuses, findings, verdict,
+  `check.rs` (applies file and book rules; package manifest; overrides), `mastering.rs` and `denoise.rs` (the mastering chain; noise
+  reduction and expander learned from the approved room tone, 7b.01; `drive-noise.mjs` drives it on
+  `narrate-project demo-book FOLDER --noisy`), `report.rs` (five statuses, findings, verdict,
   text report). `wav.rs` (tolerant streaming reader, crash-safe writer, `recover`), `mp3.rs` (frame scanner,
   streaming nanomp3 decode and exact seeking), `fixtures.rs` (generated audio with expected values). `src/bin/narrate-check.rs` is the
   command line. `tests/golden.rs` is the Phase 01 gate; `tests/docs.rs` keeps `docs/checks.md` in step with the

@@ -16,7 +16,9 @@ pub const FORMAT: &str = "openstage-narrate-project";
 /// 1: phase 03 (manuscript, outline, notes). 2: phase 04 adds takes, which a schema-1 program would silently drop.
 /// 3: phase 05 adds chapter timelines (edits) and resolved marks. 4: phase 06 adds pickups, signoffs and the review
 /// place. 5: phase 07 adds chapter masters. 6: the book's copyright line, which a schema-5 program would drop.
-pub const SCHEMA: u32 = 6;
+/// 7: noise reduction and the expander in presets, and the room tone a master learned from (7b.01), which a schema-6
+/// program would drop.
+pub const SCHEMA: u32 = 7;
 pub const MANIFEST: &str = "project.json";
 pub const JOURNAL: &str = "project.journal";
 pub const LOCK: &str = ".lock";
@@ -734,6 +736,12 @@ pub struct Master {
     /// What the written file measured.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub measured: Option<Measured>,
+    /// The room-tone take the preset's noise reduction and expander were set from (checklist 7b.01).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub room_tone: Option<String>,
+    /// How much the noise reduction turned the voice itself down (dB, 0 or below), where speech was heard.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice_change_db: Option<f64>,
 }
 
 /// A master's levels as measured on its file (unrounded).
@@ -745,8 +753,8 @@ pub struct Measured {
     pub noise_floor_db: Option<f64>,
 }
 
-/// A mastering preset (checklist 7.02). Its stages run in this order: high-pass, compression, de-essing, gain,
-/// limiter. A stage left out (None) is not used. Nothing here changes a take or an edit: a master is always rendered
+/// A mastering preset (checklist 7.02). Its stages run in this order: high-pass, noise reduction and expander
+/// (7b.01, learned from the chapter's approved room tone), compression, de-essing, gain, limiter. A stage left out (None) is not used. Nothing here changes a take or an edit: a master is always rendered
 /// from the untouched edit, so the unprocessed performance is one choice away.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Preset {
@@ -758,6 +766,10 @@ pub struct Preset {
     pub setup: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub high_pass_hz: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub noise_reduction: Option<NoiseReduction>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expander: Option<Expander>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub compressor: Option<Compressor>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -776,6 +788,24 @@ pub struct Compressor {
     pub release_ms: f64,
     #[serde(default)]
     pub makeup_db: f64,
+}
+
+/// Lowers the room's steady noise, learned from the chapter's approved room tone (checklist 7b.01): no frequency is
+/// turned down by more than `reduction_db`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct NoiseReduction {
+    pub reduction_db: f64,
+}
+
+/// A gentle downward expander for the gaps between phrases (checklist 7b.01). Its threshold is set from the room tone:
+/// `above_room_tone_db` over the room tone's level as it reaches this stage. Below it the signal is turned down by
+/// `ratio - 1` dB for each dB under, by no more than `range_db`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Expander {
+    pub above_room_tone_db: f64,
+    pub ratio: f64,
+    pub range_db: f64,
+    pub release_ms: f64,
 }
 
 /// Turns the voice down briefly while the band from `frequency_hz` up is louder than the threshold (sibilance).

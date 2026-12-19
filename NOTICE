@@ -33,7 +33,7 @@ rubato (converting sample rates for playback; Rust crate linked into the program
   MIT License (text below)
   https://github.com/HEnquist/rubato
 
-realfft (used by rubato)
+realfft (used by rubato, and for the noise reduction's frames)
   Copyright (c) 2020 Henrik Enquist and RealFFT contributors
   MIT License (text below)
   https://github.com/HEnquist/realfft

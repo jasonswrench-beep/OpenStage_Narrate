@@ -17,6 +17,9 @@ pub const FLOOR_MARGIN_DB: f64 = 2.0;
 pub const RMS_MARGIN_DB: f64 = 0.5;
 /// More limiting than this on the loudest moments is likely to be heard: the chapter is flagged for listening.
 pub const AUDIBLE_LIMITING_DB: f64 = 6.0;
+/// When the noise reduction turns the voice itself down by more than this, the voice may sound changed: the chapter
+/// is flagged for listening (checklist 7b.01).
+pub const AUDIBLE_VOICE_CHANGE_DB: f64 = 1.0;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Targets {
@@ -59,6 +62,12 @@ pub struct Plan {
     pub expected_floor_db: Option<f64>,
     /// What needs a person, in words. Empty when the targets can be met without audible change.
     pub attention: Vec<String>,
+    /// The chapter's room tone as recorded, before any stage (checklist 7b.01), if it could be measured.
+    pub floor_before_db: Option<f64>,
+    /// The room-tone take the noise reduction and expander were set from, if they ran.
+    pub room_tone: Option<String>,
+    /// How much the noise reduction turned the voice itself down (dB), if it ran and heard speech.
+    pub voice_change_db: Option<f64>,
 }
 
 fn r1(x: f64) -> String {
@@ -105,7 +114,12 @@ pub fn plan(a: &Analysis, floor: &NoiseFloor, t: &Targets, limiter_ceiling_db: O
     if limiting > AUDIBLE_LIMITING_DB {
         attention.push(format!("the loudest moments would be turned down by {} dB, which may be heard: listen to them, or lower them by editing", r1(limiting)));
     }
-    Plan { trim_db: trim, expected_rms_db: a.rms_db + trim, limiting_db: limiting, expected_floor_db: floor_db.map(|f| f + trim), attention }
+    Plan { trim_db: trim, expected_rms_db: a.rms_db + trim, limiting_db: limiting, expected_floor_db: floor_db.map(|f| f + trim), attention, floor_before_db: None, room_tone: None, voice_change_db: None }
+}
+
+/// Words for a noise reduction that turned the voice down enough to be heard, if it did.
+pub fn voice_change_words(voice_change_db: Option<f64>) -> Option<String> {
+    voice_change_db.filter(|v| -v > AUDIBLE_VOICE_CHANGE_DB).map(|v| format!("the noise reduction turned the voice itself down by {} dB, which may change how it sounds: listen to it, or lower the reduction", r1(-v)))
 }
 
 /// What a mastered file's own measurements say against the targets, in words (empty when all is within them).

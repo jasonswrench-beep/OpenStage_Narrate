@@ -178,13 +178,15 @@ export interface Preset {
   narrator: string;
   setup: string;
   high_pass_hz?: number | null;
+  noise_reduction?: { reduction_db: number } | null;
+  expander?: { above_room_tone_db: number; ratio: number; range_db: number; release_ms: number } | null;
   compressor?: { threshold_db: number; ratio: number; attack_ms: number; release_ms: number; makeup_db: number } | null;
   de_esser?: { frequency_hz: number; threshold_db: number; max_reduction_db: number } | null;
   gain_db: number;
   limiter?: { ceiling_db: number; release_ms: number; lookahead_ms: number } | null;
 }
 export type PresetChoice = { use: "book" } | { use: "unprocessed" } | { use: "named"; preset: string };
-export type Stage = "high_pass" | "compressor" | "de_esser" | "gain" | "limiter";
+export type Stage = "high_pass" | "noise_reduction" | "expander" | "compressor" | "de_esser" | "gain" | "limiter";
 export interface Measured {
   rms_db: number;
   sample_peak_db: number;
@@ -204,6 +206,8 @@ export interface Master {
   sha256: string;
   rendered_at: string;
   measured?: Measured | null;
+  room_tone?: string | null;
+  voice_change_db?: number | null;
 }
 export interface MasterRow {
   section: string;
@@ -224,6 +228,9 @@ export interface Plan {
   limiting_db: number;
   expected_floor_db: number | null;
   attention: string[];
+  floor_before_db: number | null;
+  room_tone: string | null;
+  voice_change_db: number | null;
 }
 export interface SplitPoint {
   at: number;

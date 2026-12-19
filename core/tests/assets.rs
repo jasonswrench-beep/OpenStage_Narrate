@@ -275,7 +275,7 @@ fn the_copyright_line_is_kept_and_the_credits_are_heard_again_when_it_changes() 
     drop(p);
     let (p, _) = Project::open(&root).unwrap();
     assert_eq!(p.manifest.copyright, "Copyright 2026 by A. Writer");
-    assert_eq!(p.manifest.schema, 6);
+    assert_eq!(p.manifest.schema, SCHEMA);
 }
 
 #[test]
