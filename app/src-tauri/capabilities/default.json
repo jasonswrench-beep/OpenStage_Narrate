@@ -69,6 +69,8 @@
     "allow-edit-find-plosives",
     "allow-edit-soften-try",
     "allow-edit-soften-plosives",
+    "allow-edit-find-breaths",
+    "allow-edit-lower-breaths",
     "allow-edit-play",
     "allow-edit-preview",
     "allow-edit-pauses",

@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bandAt, bleedWords, follow, freqTicks, freqY, issueWords, joinAfter, joinBefore, joinNear, joins, lengthChangeWords, linkSummary, moveFor, nearestPause, passageAt, placeWords, parseSpectrogram, rippleWords, segmentAt, shade, snapSelection, spectroWords, zoom, MAX_REBUILD_SECONDS, REPAIR_KINDS, repairListenRange, repairRefusal, repairStillFits, clickListenRange, clickRepair, clickSummary, clicksToRepair, clickWords, CLICKS_SHOWN, plosiveSoftened, plosiveSummary, plosivesToSoften, plosiveWords } from "./editview.ts";
-import type { Click, ClickScan, EditView, Plosive, PlosiveScan, SegmentView } from "./booktypes.ts";
+import { bandAt, bleedWords, follow, freqTicks, freqY, issueWords, joinAfter, joinBefore, joinNear, joins, lengthChangeWords, linkSummary, moveFor, nearestPause, passageAt, placeWords, parseSpectrogram, rippleWords, segmentAt, shade, snapSelection, spectroWords, zoom, MAX_REBUILD_SECONDS, REPAIR_KINDS, repairListenRange, repairRefusal, repairStillFits, clickListenRange, clickRepair, clickSummary, clicksToRepair, clickWords, CLICKS_SHOWN, plosiveSoftened, plosiveSummary, plosivesToSoften, plosiveWords, breathLowerAmount, breathLowered, breathsToLower, breathSummary, breathWords } from "./editview.ts";
+import type { Breath, BreathScan, Click, ClickScan, EditView, Plosive, PlosiveScan, SegmentView } from "./booktypes.ts";
 
-const seg = (id: string, start: number, len: number, take: string | null, sourceStart: number, gainDb = 0): SegmentView => ({ id, start, len, take, sourceStart, roomTone: false, repair: false, softened: false, gainDb, fadeIn: 0, fadeOut: 0, crossfade: 0 });
+const seg = (id: string, start: number, len: number, take: string | null, sourceStart: number, gainDb = 0): SegmentView => ({ id, start, len, take, sourceStart, roomTone: false, repair: false, softened: false, loweredDb: null, gainDb, fadeIn: 0, fadeOut: 0, crossfade: 0 });
 
 // A 30-second chapter at 1 kHz: t-1 split at 10 s (not a join), then a cut at 20 s (a join) to t-1 later on.
 const view: EditView = {
@@ -173,4 +173,26 @@ test("plosives: in words, which are softened, which soften-all softens; a soften
   assert.equal(plosiveSummary({ revision: 1, plosives: [] }, segments), "No plosives found in this chapter.");
   assert.equal(plosiveSummary({ revision: 1, plosives: [p1] }, []), "Found 1 plosive: listen to each before and after. 0 softened.");
   assert.deepEqual(plosivesToSoften(scan, segments), [p2]);
+});
+
+test("breaths: in words, the loud ones flagged, which are lowered, which lower-all lowers, the amount", () => {
+  const rate = 48000;
+  const b1 = { from: 25440, to: 44400, levelDb: -48.2, speechDb: -36.4, loud: false };
+  const b2 = { from: 394800, to: 419280, levelDb: -31.0, speechDb: -36.0, loud: true };
+  const b3 = { from: 500000, to: 510000, levelDb: -50, speechDb: null, loud: false };
+  const scan: BreathScan = { revision: 4, breaths: [b1, b2, b3] };
+  // b1 lowered in two pieces either side of a join; b2 and b3 not.
+  const segments = [seg("a", 0, 30000, "t-1", 0), { ...seg("b", 30000, 10000, "t-1", 30000), loweredDb: 6 }, { ...seg("c", 40000, 4400, "t-2", 0), loweredDb: 6 }, seg("d", 44400, 600000, "t-2", 4400)];
+  assert.equal(breathLowered(b1, segments)?.id, "b");
+  assert.equal(breathLowered(b2, segments), null);
+  assert.equal(breathWords(b1, 0, rate, 6), "Breath 1 at 0:00.53, 395 ms, at \u221248 dB against the speech around it at \u221236 dB. Lowered by 6 dB.");
+  assert.equal(breathWords(b2, 1, rate, null), "Breath 2 at 0:08.23, 510 ms, at \u221231 dB against the speech around it at \u221236 dB. Louder than the speech around it. Not lowered.");
+  assert.equal(breathWords(b3, 2, rate, null), "Breath 3 at 0:10.42, 208 ms, at \u221250 dB with no speech near it. Not lowered.");
+  assert.equal(breathSummary(scan, segments), "Found 3 breaths: listen to each before and after. 1 louder than the speech around it. 1 lowered.");
+  assert.equal(breathSummary({ revision: 4, breaths: [b1] }, []), "Found 1 breath: listen to each before and after. None is louder than the speech around it. 0 lowered.");
+  assert.equal(breathSummary({ revision: 4, breaths: [] }, []), "No breaths found in this chapter.");
+  assert.deepEqual(breathsToLower(scan, segments), [b2, b3]);
+  assert.equal(breathLowerAmount("6"), 6);
+  assert.equal(breathLowerAmount(" 12.5 "), 12.5);
+  for (const bad of ["", "0", "-3", "41", "six"]) assert.equal(breathLowerAmount(bad), "Lower breaths by 1 to 40 dB.");
 });

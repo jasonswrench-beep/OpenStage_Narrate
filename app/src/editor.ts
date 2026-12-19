@@ -9,11 +9,11 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { BookView, Click, ClickScan, Edit, Plosive, PlosiveScan, EditView, MarkLink, Op, ProjectView, PunchDone, Section, Tried } from "./booktypes.ts";
+import type { BookView, Breath, BreathScan, Click, ClickScan, Edit, Plosive, PlosiveScan, EditView, MarkLink, Op, ProjectView, PunchDone, Section, Tried } from "./booktypes.ts";
 import { frameClock } from "./boothview.ts";
 import { button, el, say, type Child } from "./dom.ts";
 import { commandHeld, KEYS } from "./keys.ts";
-import { bandAt, bleedWords, clickListenRange, clickRepair, clicksToRepair, clickSummary, clickWords, CLICKS_SHOWN, plosiveSoftened, plosiveSummary, plosivesToSoften, plosiveWords, follow, freqTicks, issueWords, joinNear, lengthChangeWords, linkSummary, moveFor, nearestPause, opening, parseSpectrogram, placeWords, REPAIR_KINDS, repairListenRange, repairRefusal, repairStillFits, rippleWords, seconds, segmentAt, shade, snapSelection, spectroWords, waveKeys, zoom, type Place, type RepairKind, type Spectro, type Window } from "./editview.ts";
+import { BREATH_LOWER_DB, BREATH_LOWER_MAX_DB, breathLowerAmount, breathLowered, breathsToLower, breathSummary, breathWords, bandAt, bleedWords, clickListenRange, clickRepair, clicksToRepair, clickSummary, clickWords, CLICKS_SHOWN, plosiveSoftened, plosiveSummary, plosivesToSoften, plosiveWords, follow, freqTicks, issueWords, joinNear, lengthChangeWords, linkSummary, moveFor, nearestPause, opening, parseSpectrogram, placeWords, REPAIR_KINDS, repairListenRange, repairRefusal, repairStillFits, rippleWords, seconds, segmentAt, shade, snapSelection, spectroWords, waveKeys, zoom, type Place, type RepairKind, type Spectro, type Window } from "./editview.ts";
 
 export interface EditorHooks {
   setView(v: BookView): void;
@@ -838,6 +838,116 @@ function plosiveSelect(k: Plosive, index: number): void {
   say(`Plosive ${index + 1} selected.`);
 }
 
+// ---- Breaths (7b.06) -------------------------------------------------------------------------------------------
+
+/** The last search for breaths, kept up to date through the lowerings made from the list, as for clicks. */
+let breathScan: { section: string; revision: number; scan: BreathScan } | null = null;
+let breathSearching = false;
+/** How far to lower breaths, as last typed (a valid amount only). */
+let breathDb = BREATH_LOWER_DB;
+
+function breathsNow(): typeof breathScan {
+  return breathScan && ev && breathScan.section === ev.section && breathScan.revision === ev.revision ? breathScan : null;
+}
+
+async function breathsFind(): Promise<void> {
+  if (!ev || breathSearching) return;
+  const section = ev.section;
+  breathSearching = true;
+  say("Searching the chapter for breaths…");
+  hooks.render();
+  try {
+    const scan = await call<BreathScan>("edit_find_breaths", { section });
+    if (!scan || !ev || ev.section !== section) return;
+    breathScan = { section, revision: scan.revision, scan };
+    say(breathSummary(scan, ev.segments));
+  } finally {
+    breathSearching = false;
+    hooks.render();
+    document.getElementById("breaths-find")?.focus();
+  }
+}
+
+/** The amount typed, or null after saying why it cannot be used. */
+function breathAmount(): number | null {
+  const input = document.getElementById("breaths-db") as HTMLInputElement | null;
+  const a = breathLowerAmount(input?.value ?? String(breathDb));
+  if (typeof a === "string") {
+    say(a);
+    input?.focus();
+    return null;
+  }
+  breathDb = a;
+  return a;
+}
+
+/** Lowers these breaths by the amount typed, each as its own edit; then the list follows the new revision. */
+async function breathsLower(list: Breath[], done: (db: number) => string): Promise<void> {
+  const c = breathsNow();
+  if (!c || !ev || busy || list.length === 0) return;
+  const db = breathAmount();
+  if (db === null) return;
+  busy = true;
+  try {
+    const v = await call<BookView>("edit_lower_breaths", { section: c.section, spans: list.map((b) => [b.from, b.to]), byDb: db });
+    if (!v) return;
+    const rev = revisionIn(v, c.section);
+    if (rev !== null) c.revision = rev;
+    repairTry = null;
+    stale = true;
+    hooks.setView(v);
+    say(done(db));
+  } finally {
+    busy = false;
+  }
+}
+
+/** Takes one breath's lowering back, whenever it was made. */
+async function breathTakeBack(b: Breath, index: number): Promise<void> {
+  const c = breathsNow();
+  const seg = ev && breathLowered(b, ev.segments);
+  if (!c || !ev || !seg || busy) return;
+  busy = true;
+  try {
+    const v = await call<BookView>("book_apply", { op: { op: "edit", section: c.section, edit: { edit: "undo_rebuild", segment: seg.id } } });
+    if (!v) return;
+    const rev = revisionIn(v, c.section);
+    if (rev !== null) c.revision = rev;
+    stale = true;
+    hooks.setView(v);
+    say(`Breath ${index + 1} is back as it was; the other lowerings stay.`);
+  } finally {
+    busy = false;
+  }
+}
+
+/** Plays a second either side of a breath: before (as it was) or after (lowered, or with the amount typed tried). */
+async function breathHear(b: Breath, index: number, after: boolean): Promise<void> {
+  if (!ev) return;
+  const [from, to] = clickListenRange(b, ev.rate, ev.length);
+  const seg = breathLowered(b, ev.segments);
+  const what = `breath ${index + 1}, a second either side`;
+  if (seg) {
+    if (after) return play(from, to, null, `Listening after: ${what}, lowered by ${Math.round(seg.loweredDb ?? 0)} dB.`);
+    return play(from, to, { edit: "undo_rebuild", segment: seg.id }, `Listening before: ${what}, as it was.`);
+  }
+  if (!after) return play(from, to, null, `Listening before: ${what}, as it is.`);
+  const db = breathAmount();
+  if (db === null) return;
+  await play(from, to, { edit: "turn_down", from: b.from, to: b.to, by_db: db }, `Listening after: ${what}, lowered by ${db} dB (tried, not kept).`);
+}
+
+/** Selects a breath and shows it in the waveform. */
+function breathSelect(b: Breath, index: number): void {
+  if (!ev) return;
+  place = { at: b.from, sel: [b.from, b.to] };
+  const half = Math.round(ev.rate / 2);
+  win = { from: Math.max(0, b.from - half), to: Math.min(ev.length, b.to + half) };
+  hooks.render();
+  document.getElementById("wave")?.focus();
+  say(`Breath ${index + 1} selected.`);
+}
+
 // ---- Punch and roll (5.04) -------------------------------------------------------------------------------------
 
 async function punchStart(): Promise<void> {
@@ -1099,6 +1209,58 @@ function plosivesGroup(v: EditView, disabled: boolean): HTMLElement {
   );
 }
 
+/** Breaths (7b.06): find them, hear each before and after, lower or take back each on its own. */
+function breathsGroup(v: EditView, disabled: boolean): HTMLElement {
+  const c = breathsNow();
+  const r = v.rate;
+  const outdated = !!breathScan && breathScan.section === v.section && !c;
+  const toLower = c ? breathsToLower(c.scan, v.segments) : [];
+  const small = "button button--small";
+  const amount = num("breaths-db", "Lower by (dB)", breathDb, { min: "1", max: String(BREATH_LOWER_MAX_DB), step: "1" });
+  amount.querySelector("input")?.addEventListener("input", (e) => {
+    const a = breathLowerAmount((e.target as HTMLInputElement).value);
+    if (typeof a === "number") breathDb = a;
+  });
+  return el(
+    "fieldset",
+    { class: "editor-group", disabled },
+    el("legend", {}, "Breaths"),
+    el("p", { class: "muted" }, "Finds the breaths between phrases and says which are louder than the speech around them. Lowering turns a breath down by the amount you set, as its own edit; it never cuts it, so the read keeps its timing. Each can be heard before and after and taken back on its own."),
+    el(
+      "div",
+      { class: "actions" },
+      button(breathSearching ? "Searching…" : c ? "Find them again" : "Find breaths", () => void breathsFind(), { class: small, id: "breaths-find", "data-key": "breaths-find", disabled: breathSearching }),
+      amount,
+      toLower.length > 0 &&
+        button(toLower.length === 1 ? "Lower it" : `Lower all ${toLower.length}`, () => void breathsLower(toLower, (db) => `Lowered ${toLower.length} ${toLower.length === 1 ? "breath" : "breaths"} by ${db} dB, each as its own edit. Take any back from the list, or undo.`), { class: `${small} button--primary`, "data-key": "breaths-lower-all" }),
+    ),
+    outdated && el("p", { id: "breaths-summary" }, "The chapter has changed since the search; find them again."),
+    c && el("p", { id: "breaths-summary" }, breathSummary(c.scan, v.segments)),
+    c &&
+      c.scan.breaths.length > 0 &&
+      el(
+        "ol",
+        { class: "clicks-list", id: "breaths-list" },
+        ...c.scan.breaths.slice(0, CLICKS_SHOWN).map((b, i) => {
+          const seg = breathLowered(b, v.segments);
+          const n = i + 1;
+          return el(
+            "li",
+            { "data-key": `breath-${n}` },
+            el("span", {}, breathWords(b, i, r, seg ? seg.loweredDb : null)),
+            " ",
+            button("Select it", () => breathSelect(b, i), { class: small, "aria-label": `Select breath ${n}` }),
+            button("Before", () => void breathHear(b, i, false), { class: small, "aria-label": `Listen before, breath ${n}`, "data-key": `breath-${n}-before` }),
+            button("After", () => void breathHear(b, i, true), { class: small, "aria-label": `Listen after, breath ${n}`, "data-key": `breath-${n}-after` }),
+            seg
+              ? button("Take it back", () => void breathTakeBack(b, i), { class: small, "aria-label": `Take back the lowering of breath ${n}`, "data-key": `breath-${n}-back` })
+              : button("Lower it", () => void breathsLower([b], (db) => `Breath ${n} lowered by ${db} dB, as its own edit.`), { class: small, "aria-label": `Lower breath ${n}`, "data-key": `breath-${n}-lower` }),
+          );
+        }),
+      ),
+  );
+}
+
 function num(id: string, label: string, value: number, attrs: Record<string, string> = {}): HTMLElement {
   return el("label", { class: "inline-label", for: id }, `${label} `, el("input", { type: "number", id, value: String(value), class: "number-input", ...attrs }));
 }
@@ -1253,6 +1415,7 @@ export function editorPanel(p: ProjectView, s: Section): HTMLElement | null {
     repairGroup(v, punching || recordingPickup),
     clicksGroup(v, punching || recordingPickup),
     plosivesGroup(v, punching || recordingPickup),
+    breathsGroup(v, punching || recordingPickup),
     el(
       "fieldset",
       { class: "editor-group", disabled: punching || recordingPickup },
@@ -1458,6 +1621,7 @@ export function editorClosed(): void {
   fixFor = null;
   clickScan = null;
   plosiveScan = null;
+  breathScan = null;
   pendingPlace = null;
   ev = null;
   evFor = null;

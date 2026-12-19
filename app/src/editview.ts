@@ -1,7 +1,7 @@
 // Words, positions and keys for editing a section's audio, kept apart from the page so they can be tested without a
 // window. Every place is said as a time and, where there is one, the passage being read there.
 
-import type { Bleed, Click, ClickScan, EditView, MarkLink, PassageLink, Plosive, PlosiveScan, SegmentView } from "./booktypes.ts";
+import type { Bleed, Breath, BreathScan, Click, ClickScan, EditView, MarkLink, PassageLink, Plosive, PlosiveScan, SegmentView } from "./booktypes.ts";
 import { frameClock } from "./boothview.ts";
 import type { Keys } from "./keys.ts";
 
@@ -404,4 +404,52 @@ export function plosiveSummary(scan: PlosiveScan, segments: SegmentView[]): stri
 /** The plosives not yet softened: what "soften them all" softens. */
 export function plosivesToSoften(scan: PlosiveScan, segments: SegmentView[]): Plosive[] {
   return scan.plosives.filter((p) => !plosiveSoftened(p, segments));
+}
+
+// ---- Breaths (7b.06) -------------------------------------------------------------------------------------------
+
+/** How far breaths are lowered unless the person says otherwise, and the most. */
+export const BREATH_LOWER_DB = 6;
+export const BREATH_LOWER_MAX_DB = 40;
+
+/** A piece of a breath a turn-down lowered, if it is lowered (taking it back brings the whole breath back). */
+export function breathLowered(b: Breath, segments: SegmentView[]): SegmentView | null {
+  return segments.find((s) => s.loweredDb !== null && s.start < b.to && s.start + s.len > b.from) ?? null;
+}
+
+function dbWords(db: number): string {
+  const r = Math.round(db);
+  return r < 0 ? `−${-r} dB` : `${r} dB`;
+}
+
+/** A breath in words: where, how long, how loud against the speech around it, whether louder, its state. */
+export function breathWords(b: Breath, index: number, rate: number, loweredDb: number | null): string {
+  const ms = Math.round(((b.to - b.from) / rate) * 1000);
+  const against = b.speechDb === null ? "with no speech near it" : `against the speech around it at ${dbWords(b.speechDb)}`;
+  const loud = b.loud ? " Louder than the speech around it." : "";
+  const state = loweredDb === null ? "Not lowered." : `Lowered by ${Math.round(loweredDb)} dB.`;
+  return `Breath ${index + 1} at ${fineClock(b.from, rate)}, ${ms} ms, at ${dbWords(b.levelDb)} ${against}.${loud} ${state}`;
+}
+
+/** What a search found: how many, how many louder than the speech, how many lowered now. */
+export function breathSummary(scan: BreathScan, segments: SegmentView[]): string {
+  const n = scan.breaths.length;
+  if (n === 0) return "No breaths found in this chapter.";
+  const loud = scan.breaths.filter((b) => b.loud).length;
+  const done = scan.breaths.filter((b) => breathLowered(b, segments)).length;
+  const shown = n > CLICKS_SHOWN ? ` The first ${CLICKS_SHOWN} are listed.` : "";
+  const louder = loud === 0 ? "None is louder than the speech around it." : `${loud} louder than the speech around it.`;
+  return `Found ${n} ${n === 1 ? "breath" : "breaths"}: listen to each before and after. ${louder} ${done} lowered.${shown}`;
+}
+
+/** The breaths not yet lowered: what "lower them all" lowers. */
+export function breathsToLower(scan: BreathScan, segments: SegmentView[]): Breath[] {
+  return scan.breaths.filter((b) => !breathLowered(b, segments));
+}
+
+/** The amount typed for lowering breaths, in dB, or why it cannot be used. */
+export function breathLowerAmount(text: string): number | string {
+  const v = Number(text.trim());
+  if (text.trim() === "" || !Number.isFinite(v) || v < 1 || v > BREATH_LOWER_MAX_DB) return `Lower breaths by 1 to ${BREATH_LOWER_MAX_DB} dB.`;
+  return v;
 }

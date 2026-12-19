@@ -13,6 +13,7 @@ use narrate_core::project::timeline::{self, Edit, MarkLink, PassageLink};
 use narrate_core::project::{Op, Project};
 use narrate_core::render::{self, Bleed, Renderer};
 use narrate_core::declick::{self, Click};
+use narrate_core::breaths::{self, Breath};
 use narrate_core::deplosive::{self, Plosive};
 use narrate_core::repair::{self, Prepared};
 use serde::Serialize;
@@ -57,6 +58,8 @@ pub struct SegmentView {
     repair: bool,
     /// A plosive softened (checklist 7b.05).
     softened: bool,
+    /// How far a turn-down lowered it (a breath lowered, checklist 7b.06, or a selection turned down, 7b.03).
+    lowered_db: Option<f64>,
     gain_db: f64,
     fade_in: u64,
     fade_out: u64,
@@ -105,6 +108,7 @@ fn view_of(p: &Project, section: &str, punch: Option<&Punch>) -> Option<EditView
     let m = &p.manifest;
     let tl = m.timeline(section)?;
     let starts = timeline::starts(&tl.segments);
+    let lowered = timeline::turned_down(tl);
     let segments = tl
         .segments
         .iter()
@@ -118,7 +122,7 @@ fn view_of(p: &Project, section: &str, punch: Option<&Punch>) -> Option<EditView
             let kind = t.map(|t| t.kind);
             let (room_tone, repair) = (kind == Some(TakeKind::RoomTone), kind == Some(TakeKind::Repair));
             let softened = repair && t.is_some_and(|t| t.device.name == repair::SOFTENED);
-            SegmentView { id: s.id.clone(), start, len: s.len, take, source_start, room_tone, repair, softened, gain_db: s.gain_db, fade_in: s.fade_in, fade_out: s.fade_out, crossfade: s.crossfade }
+            SegmentView { id: s.id.clone(), start, len: s.len, take, source_start, room_tone, repair, softened, lowered_db: lowered.get(&s.id).copied(), gain_db: s.gain_db, fade_in: s.fade_in, fade_out: s.fade_out, crossfade: s.crossfade }
         })
         .collect();
     Some(EditView {
@@ -372,6 +376,45 @@ pub async fn edit_soften_plosives(section: String, spans: Vec<(u64, u64)>, book:
             p.apply(prep.op(file, &narrate_core::report::utc_now()))
         });
         if let Err(e) = step {
+            result = Err(e);
+            break;
+        }
+    }
+    p.save()?;
+    editor.lock().unwrap().rebuild = None;
+    result?;
+    b.view()
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BreathScan {
+    /// The edit revision searched: the places hold until the chapter is changed some other way.
+    revision: u64,
+    breaths: Vec<Breath>,
+}
+
+/// Searches a section's edited audio for breaths (checklist 7b.06), on a copy of the chapter, as for clicks.
+#[tauri::command]
+pub async fn edit_find_breaths(section: String, book: State<'_, BookState>) -> Result<BreathScan, String> {
+    let (root, m, revision) = {
+        let b = book.lock().unwrap();
+        let p = project(&b)?;
+        (p.root().to_path_buf(), p.manifest.clone(), timeline_of(p, &section)?.revision)
+    };
+    let breaths = breaths::scan(&root, &m, &section)?;
+    Ok(BreathScan { revision, breaths })
+}
+
+/// Lowers breaths by `by_db`, each turned down as its own edit (never cut, so the read keeps its timing), so each
+/// can be taken back on its own (`Edit::UndoRebuild`). If one fails, the ones before it stay lowered.
+#[tauri::command]
+pub async fn edit_lower_breaths(section: String, spans: Vec<(u64, u64)>, by_db: f64, book: State<'_, BookState>, editor: State<'_, EditorState>) -> Result<crate::book::BookView, String> {
+    let mut b = book.lock().unwrap();
+    let p = b.project.as_mut().ok_or("Open a project first.")?;
+    let mut result = Ok(());
+    for (from, to) in spans {
+        if let Err(e) = p.apply(Op::Edit { section: section.clone(), edit: Edit::TurnDown { from, to, by_db } }) {
             result = Err(e);
             break;
         }

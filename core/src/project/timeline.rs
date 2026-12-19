@@ -17,7 +17,7 @@
 
 use super::model::*;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// The crossfade a new join gets unless the edit sets one: 5 ms, enough to avoid a click.
 pub const DEFAULT_JOIN_SECONDS: f64 = 0.005;
@@ -78,8 +78,9 @@ pub enum Edit {
     /// Replaces a very short range with the same length of a repair take, from its frame `start` (checklist 7b.03).
     /// The repair continues the audio either side, so its joins have no crossfade (one would let the defect through).
     Rebuild { from: u64, to: u64, take: String, start: u64 },
-    /// Takes back one rebuild, whenever it was made (a click repaired, checklist 7b.04): its piece of rebuilt audio
-    /// is replaced by the audio it replaced, found in the edit history. Other edits made since stay.
+    /// Takes back one repair, whenever it was made: a rebuild (a click repaired, checklist 7b.04), a softening
+    /// (7b.05) or a turn-down (a breath lowered, 7b.06). Its piece is replaced by the audio it replaced, found in the
+    /// edit history, with any gain change made over it since. Other edits made since stay.
     UndoRebuild { segment: String },
     /// Replaces a range with the same length of a repair take in which only a plosive's low-frequency burst is
     /// turned down (checklist 7b.05). Outside the burst the repair take is the audio as it was, so its joins have no
@@ -473,53 +474,80 @@ fn compute(m: &Manifest, tl: &Timeline, edit: &Edit, cx: &mut Ctx) -> Result<Edi
         Edit::UndoRebuild { segment } => {
             let i = find_segment(segs, segment)?;
             let cur = &segs[i];
-            let not = || "that piece is not rebuilt audio".to_string();
+            let not = || "that piece is not a repair".to_string();
             let Source::Take { take, .. } = &cur.source else { return Err(not()) };
-            if cx.takes.get(take).map(|t| t.kind) != Some(TakeKind::Repair) {
-                return Err(not());
-            }
-            // The edit that put this piece in: what it replaced is in its change, at the same place (a rebuild keeps
+            let repair = cx.takes.get(take).map(|t| t.kind) == Some(TakeKind::Repair);
+            // The edit that put this piece in: what it replaced is in its change, at the same place (a repair keeps
             // the length), and any gain given to the piece since is carried over.
             let (change, j) = tl
                 .undo
                 .iter()
                 .rev()
                 .find_map(|c| c.after.iter().position(|s| s.id == *segment).map(|j| (c, j)))
-                .ok_or("the audio this repair replaced is older than the edit history keeps, so it cannot be brought back on its own")?;
-            let off: u64 = change.after[..j].iter().map(|s| s.len).sum();
-            let delta = cur.gain_db - change.after[j].gain_db;
+                .ok_or_else(|| if repair { "the audio this repair replaced is older than the edit history keeps, so it cannot be brought back on its own".to_string() } else { not() })?;
+            // A piece of a take is a repair when a turn-down made it (a breath lowered, checklist 7b.06).
+            let turned_down = change.label.starts_with("Turn down");
+            if !repair && !turned_down {
+                return Err(not());
+            }
+            // The pieces to bring back: this one, and for a turn-down that crossed a join, the other pieces it
+            // turned down beside it that are still there together.
+            let by = lowered_by(change);
+            let lowered = |k: usize| by[k].is_some();
+            let (mut k0, mut k1) = (j, j);
+            if turned_down {
+                while k0 > 0 && i > j - k0 && segs[i - (j - k0) - 1].id == change.after[k0 - 1].id && lowered(k0 - 1) {
+                    k0 -= 1;
+                }
+                while k1 + 1 < change.after.len() && segs.get(i + (k1 - j) + 1).is_some_and(|s| s.id == change.after[k1 + 1].id) && lowered(k1 + 1) {
+                    k1 += 1;
+                }
+            }
+            let first = i - (j - k0);
             let mut pieces = Vec::new();
-            let mut pos = 0;
-            for s in &change.before {
-                let (a, b) = (pos, pos + s.len);
-                pos = b;
-                let (lo, hi) = (a.max(off), b.min(off + cur.len));
-                if lo >= hi {
-                    continue;
+            for k in k0..=k1 {
+                let now = &segs[first + (k - k0)];
+                let off: u64 = change.after[..k].iter().map(|s| s.len).sum();
+                let delta = now.gain_db - change.after[k].gain_db;
+                let mut got = 0;
+                let mut pos = 0;
+                for s in &change.before {
+                    let (a, b) = (pos, pos + s.len);
+                    pos = b;
+                    let (lo, hi) = (a.max(off), b.min(off + now.len));
+                    if lo >= hi {
+                        continue;
+                    }
+                    let mut p = s.clone();
+                    p.id = cx.ids.next();
+                    p.len = hi - lo;
+                    if let Source::Take { start, .. } = &mut p.source {
+                        *start += lo - a;
+                    }
+                    p.gain_db = (s.gain_db + delta).clamp(-MAX_GAIN_DB, MAX_GAIN_DB);
+                    p.fade_in = 0;
+                    p.fade_out = 0;
+                    p.crossfade = if got == 0 { now.crossfade } else { 0 };
+                    got += p.len;
+                    pieces.push(p);
                 }
-                let mut p = s.clone();
-                p.id = cx.ids.next();
-                p.len = hi - lo;
-                if let Source::Take { start, .. } = &mut p.source {
-                    *start += lo - a;
+                if got != now.len {
+                    return Err("the audio this repair replaced cannot be found in the edit history".into());
                 }
-                p.gain_db = (s.gain_db + delta).clamp(-MAX_GAIN_DB, MAX_GAIN_DB);
-                p.fade_in = 0;
-                p.fade_out = 0;
-                if pieces.is_empty() {
-                    p.crossfade = cur.crossfade;
-                }
-                pieces.push(p);
             }
-            if pieces.iter().map(|p| p.len).sum::<u64>() != cur.len {
-                return Err("the audio this repair replaced cannot be found in the edit history".into());
-            }
-            let at = starts(segs)[i];
+            let at = starts(segs)[first];
+            let len: u64 = segs[first..=first + (k1 - k0)].iter().map(|s| s.len).sum();
             let mut s = segs.clone();
-            s.splice(i..=i, pieces);
+            s.splice(first..=first + (k1 - k0), pieces);
             fit(&mut s, cx.takes);
-            let what = if change.label.starts_with("Soften") { "softening" } else { "rebuild" };
-            Edited { segments: s, label: format!("Take back the {what} of {} at {}", seconds_words(cur.len, rate), c(at)), joins: vec![at, at + cur.len] }
+            let what = if change.label.starts_with("Soften") {
+                "softening"
+            } else if turned_down {
+                "turn-down"
+            } else {
+                "rebuild"
+            };
+            Edited { segments: s, label: format!("Take back the {what} of {} at {}", seconds_words(len, rate), c(at)), joins: vec![at, at + len] }
         }
         Edit::Fades { segment, fade_in, fade_out } => {
             let i = find_segment(segs, segment)?;
@@ -628,6 +656,42 @@ fn set_gain(segs: &[Segment], from: u64, to: u64, gain: impl Fn(f64) -> f64, cx:
     }
     fit(&mut s, cx.takes);
     Ok(s)
+}
+
+/// For each piece a change left (its `after`), how far below the audio it replaced it was turned down, if it was.
+fn lowered_by(change: &Change) -> Vec<Option<f64>> {
+    let mut off = 0;
+    change
+        .after
+        .iter()
+        .map(|a| {
+            let mut pos = 0;
+            let was = change.before.iter().find(|b| {
+                let hit = pos <= off && off < pos + b.len;
+                pos += b.len;
+                hit
+            });
+            off += a.len;
+            was.map(|b| b.gain_db - a.gain_db).filter(|d| *d > 0.0)
+        })
+        .collect()
+}
+
+/// The pieces of a section's edit that a turn-down lowered (a breath lowered, checklist 7b.06, or a selection
+/// turned down, 7b.03), and by how much: what the editor shows, and what `Edit::UndoRebuild` takes back.
+pub fn turned_down(tl: &Timeline) -> HashMap<String, f64> {
+    let now: HashSet<&str> = tl.segments.iter().map(|s| s.id.as_str()).collect();
+    let mut out = HashMap::new();
+    for change in tl.undo.iter().rev().filter(|c| c.label.starts_with("Turn down")) {
+        for (a, by) in change.after.iter().zip(lowered_by(change)) {
+            if let Some(by) = by {
+                if now.contains(a.id.as_str()) {
+                    out.entry(a.id.clone()).or_insert(by);
+                }
+            }
+        }
+    }
+    out
 }
 
 fn seconds_words(frames: u64, rate: u32) -> String {

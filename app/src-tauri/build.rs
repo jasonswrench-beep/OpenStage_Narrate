@@ -62,6 +62,8 @@ fn main() {
         "edit_find_plosives",
         "edit_soften_try",
         "edit_soften_plosives",
+        "edit_find_breaths",
+        "edit_lower_breaths",
         "edit_play",
         "edit_preview",
         "edit_pauses",

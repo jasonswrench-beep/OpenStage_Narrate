@@ -117,6 +117,10 @@ take with its edit), applied from the manifest alone, so replaying gives the sam
 (7b.04) takes back one rebuild or softening, named by its repair segment, wherever it sits in the history: the pieces
 it replaced come back at the same place, with any gain change made over it since, and every later edit stays.
 
+`undo_rebuild` also takes back a turn-down (7b.06, lowering a breath), which needs no file of its own: the pieces the
+turn-down lowered (where it crossed a join between pieces, every one of them still there together) come back as they
+were, as one edit. The editor tells which pieces a turn-down lowered, and by how much, from the edit history.
+
 A softened plosive (7b.05) is a repair take too, written into `repairs/` with `-soft-` in its name and entered with
 the device name "A plosive softened": the audio heard around the plosive, with only the low band (below 150 Hz) of
 the plosive's burst turned down. Its `soften` edit uses at most 250 ms of it.

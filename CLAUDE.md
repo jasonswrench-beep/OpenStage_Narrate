@@ -52,7 +52,11 @@ on `ROADMAP.md` is agreed with the owner first. The product proposal is `docs/so
   the editor's list. `core/src/deplosive.rs` finds plosives (7b.05: a short burst of the band below 150 Hz standing
   over the low band either side) and softens each by turning down only that band over the burst, checked with the
   finder, as a repair take entered by `Op::Soften`; taken back with `undo_rebuild` too. `demo-book FOLDER
-  --plosives` puts five thumps in Chapter One and `drive-plosives.mjs` drives the editor's list.
+  --plosives` puts five thumps in Chapter One and `drive-plosives.mjs` drives the editor's list. `core/src/breaths.rs`
+  finds breaths (7b.06: unvoiced, over the room, lower than an s, 0.12 to 1 s) and flags one louder than the speech
+  around it; each is lowered by an ordinary `turn_down` edit, never cut, and taken back with `undo_rebuild`
+  (`timeline::turned_down` says which pieces are lowered). `demo-book FOLDER --breaths` puts five in Chapter One's
+  pauses and `drive-breaths.mjs` drives the editor's list.
   `core/tests/editing.rs` is the gate's engine half. The editor window:
   `app/src/editor.ts` (with `editview.ts` for its words, places and keys, tested under Node) and
   `app/src-tauri/src/editor.rs` (the edit in words and numbers, peaks, listening to the edit as it is or tried,

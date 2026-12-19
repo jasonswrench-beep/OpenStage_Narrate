@@ -24,6 +24,9 @@ narrate-project: OpenStage Narrate book projects
   narrate-project demo-book FOLDER --plosives
                                             The same with five generated p and b thumps in Chapter One (four as
                                             phrases start, one inside a phrase), for softening them (7b.05)
+  narrate-project demo-book FOLDER --breaths
+                                            The same with five generated breaths in Chapter One's pauses, one of
+                                            them louder than the speech, for lowering them (7b.06)
   narrate-project demo-book FOLDER --hours N
                                             A long book (checklist 8.02): credits, 2N chapters of 30 minutes, each
                                             its own take on disk, and a manuscript of about 300 pages. Generated
@@ -40,11 +43,12 @@ fn main() {
         Some("import") if args.len() == 3 => import_into(&args[1], &args[2]),
         Some("show") if args.len() == 2 => show(&args[1]),
         Some("lock") if args.len() == 2 => lock(&args[1]),
-        Some("demo-book") if args.len() == 2 => demo_book(&args[1], false, false, false, false),
-        Some("demo-book") if args.len() == 3 && args[2] == "--long" => demo_book(&args[1], true, false, false, false),
-        Some("demo-book") if args.len() == 3 && args[2] == "--noisy" => demo_book(&args[1], false, true, false, false),
-        Some("demo-book") if args.len() == 3 && args[2] == "--clicks" => demo_book(&args[1], false, false, true, false),
-        Some("demo-book") if args.len() == 3 && args[2] == "--plosives" => demo_book(&args[1], false, false, false, true),
+        Some("demo-book") if args.len() == 2 => demo_book(&args[1], false, false, false, false, false),
+        Some("demo-book") if args.len() == 3 && args[2] == "--long" => demo_book(&args[1], true, false, false, false, false),
+        Some("demo-book") if args.len() == 3 && args[2] == "--noisy" => demo_book(&args[1], false, true, false, false, false),
+        Some("demo-book") if args.len() == 3 && args[2] == "--clicks" => demo_book(&args[1], false, false, true, false, false),
+        Some("demo-book") if args.len() == 3 && args[2] == "--plosives" => demo_book(&args[1], false, false, false, true, false),
+        Some("demo-book") if args.len() == 3 && args[2] == "--breaths" => demo_book(&args[1], false, false, false, false, true),
         Some("demo-book") if args.len() == 4 && args[2] == "--hours" => match args[3].parse::<u32>() {
             Ok(h) if (1..=24).contains(&h) => long_book(&args[1], h),
             _ => Err("--hours takes a whole number from 1 to 24".into()),
@@ -169,8 +173,9 @@ fn lock(folder: &str) -> Result<(), String> {
 /// With `long`, Chapter Two is one ten-minute take used twelve times over, so it runs past ACX's 120-minute file limit
 /// (for splitting, and a package slow enough to cancel) while the take on disk stays small. With `noisy`, the room's
 /// steady noise is about -55 dB RMS (white), and five seconds of the same room are recorded and approved as room tone.
-/// With `clicks`, Chapter One has five mouth clicks (`DEMO_CLICKS`); with `plosives`, five thumps (`DEMO_PLOSIVES`).
-fn demo_book(folder: &str, long: bool, noisy: bool, clicks: bool, plosives: bool) -> Result<(), String> {
+/// With `clicks`, Chapter One has five mouth clicks (`DEMO_CLICKS`); with `plosives`, five thumps (`DEMO_PLOSIVES`);
+/// with `breaths`, five breaths in its pauses (`DEMO_BREATHS`).
+fn demo_book(folder: &str, long: bool, noisy: bool, clicks: bool, plosives: bool, breaths: bool) -> Result<(), String> {
     use narrate_core::project::model::*;
     use narrate_core::project::takes::{self, NewTake};
     use narrate_core::record::Finished;
@@ -203,12 +208,15 @@ fn demo_book(folder: &str, long: bool, noisy: bool, clicks: bool, plosives: bool
         let id = p.manifest.sections.iter().find(|s| s.spoken_heading == *heading).map(|s| s.id.clone()).ok_or_else(|| format!("the demo manuscript has no section {heading}"))?;
         p.apply(Op::SetRole { section: id.clone(), role: *role })?;
         let long_one = long && *heading == "Chapter Two";
-        let mut samples = demo_reading(RATE, if long_one { 240 } else { *phrases }, n as u32 + 1, if noisy { NOISY_ROOM } else { QUIET_ROOM }, clicks || plosives);
+        let mut samples = demo_reading(RATE, if long_one { 240 } else { *phrases }, n as u32 + 1, if noisy { NOISY_ROOM } else { QUIET_ROOM }, clicks || plosives || breaths);
         if clicks && *heading == "Chapter One" {
             add_clicks(&mut samples, RATE);
         }
         if plosives && *heading == "Chapter One" {
             add_plosives(&mut samples, RATE);
+        }
+        if breaths && *heading == "Chapter One" {
+            add_breaths(&mut samples, RATE);
         }
         let (take, path) = takes::begin(&mut p, NewTake { kind: TakeKind::Reading, section: Some(&id), device: device.clone(), sample_rate: RATE, bits: 24 })?;
         wav::write_all(&path, WavFormat::pcm(RATE, 1, 24), &samples).map_err(|e| e.to_string())?;
@@ -231,10 +239,11 @@ fn demo_book(folder: &str, long: bool, noisy: bool, clicks: bool, plosives: bool
         p.apply(Op::SetRoomTone { take, setup: RoomToneSetup { microphone: "Generated audio".into(), gain: String::new(), position: String::new(), approved: true } })?;
         p.save()?;
     }
-    let extra = match (noisy, clicks, plosives) {
+    let extra = match (noisy, clicks, plosives, breaths) {
         (true, ..) => ", a noisy room with approved room tone",
-        (_, true, _) => ", five mouth clicks in Chapter One",
-        (.., true) => ", five p and b thumps in Chapter One",
+        (_, true, ..) => ", five mouth clicks in Chapter One",
+        (_, _, true, _) => ", five p and b thumps in Chapter One",
+        (.., true) => ", five breaths in Chapter One's pauses",
         _ => "",
     };
     println!("Made the demo book in {} ({} sections, generated audio{extra}).", p.root().display(), plan.len());
@@ -274,6 +283,42 @@ fn add_plosives(x: &mut [f32], rate: u32) {
             let t = 5.0 * u;
             let fade = if u > 0.7 { 0.5 * (1.0 + (std::f64::consts::PI * (u - 0.7) / 0.3).cos()) } else { 1.0 };
             x[start + i] += peak * (t * t * (2.0 * (1.0 - t)).exp() * fade * (std::f64::consts::TAU * f * i as f64 / rate as f64).cos()) as f32;
+        }
+    }
+}
+
+/// The demo's breaths in Chapter One: (seconds, length in seconds, rms). Phrases run from 1.0, 3.6, 6.2, 8.8 and
+/// 11.4 s for two seconds each; each breath is in the pause before a phrase and ends 0.1 s before it. The one at
+/// 8.25 s is louder than the speech (whose rms is about 0.017).
+const DEMO_BREATHS: [(f64, f64, f64); 5] = [(0.55, 0.35, 0.004), (3.15, 0.35, 0.006), (5.75, 0.3, 0.003), (8.25, 0.45, 0.03), (10.9, 0.4, 0.005)];
+
+/// Adds the demo's breaths: noise through two broad resonances (900 and 2000 Hz), rising and falling smoothly.
+fn add_breaths(x: &mut [f32], rate: u32) {
+    let mut s = 4242u32;
+    let r = rate as f64;
+    for (at, len, rms) in DEMO_BREATHS {
+        let n = (len * r) as usize;
+        let w: Vec<f64> = (0..n)
+            .map(|_| {
+                s = s.wrapping_mul(1664525).wrapping_add(1013904223);
+                (s >> 8) as f64 / (1u32 << 24) as f64 * 2.0 - 1.0
+            })
+            .collect();
+        let band = |f: f64, bw: f64| {
+            let p = (-std::f64::consts::PI * bw / r).exp();
+            let (a1, a2) = (2.0 * p * (std::f64::consts::TAU * f / r).cos(), -p * p);
+            let mut y = vec![0.0; n];
+            for i in 0..n {
+                y[i] = (1.0 - p) * w[i] + a1 * if i > 0 { y[i - 1] } else { 0.0 } + a2 * if i > 1 { y[i - 2] } else { 0.0 };
+            }
+            y
+        };
+        let (b1, b2) = (band(900.0, 600.0), band(2000.0, 900.0));
+        let y: Vec<f64> = b1.iter().zip(&b2).map(|(a, b)| a + b).collect();
+        let level = (y.iter().map(|v| v * v).sum::<f64>() / n as f64).sqrt();
+        let start = (at * r) as usize;
+        for i in 0..n.min(x.len().saturating_sub(start)) {
+            x[start + i] += (rms / level * y[i] * (std::f64::consts::PI * i as f64 / n as f64).sin()) as f32;
         }
     }
 }

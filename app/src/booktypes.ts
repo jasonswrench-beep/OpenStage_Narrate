@@ -440,6 +440,21 @@ export interface PlosiveScan {
   plosives: Plosive[];
 }
 
+/** A breath found (7b.06): its span, its level and the speech's around it (dBFS), and whether it is louder. */
+export interface Breath {
+  from: number;
+  to: number;
+  levelDb: number;
+  /** null when there is no speech near it. */
+  speechDb: number | null;
+  loud: boolean;
+}
+
+export interface BreathScan {
+  revision: number;
+  breaths: Breath[];
+}
+
 export interface SegmentView {
   id: string;
   start: number;
@@ -451,6 +466,8 @@ export interface SegmentView {
   repair: boolean;
   /** A plosive softened (7b.05), rather than a span rebuilt. */
   softened: boolean;
+  /** How far a turn-down lowered it (a breath lowered, 7b.06, or a selection turned down, 7b.03), or null. */
+  loweredDb: number | null;
   gainDb: number;
   fadeIn: number;
   fadeOut: number;

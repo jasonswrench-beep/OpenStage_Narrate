@@ -2,6 +2,7 @@
 //! recorder and the export use one implementation, and all of it can be tested without a window.
 
 pub mod analysis;
+pub mod breaths;
 pub mod check;
 pub mod clip;
 pub mod declick;

@@ -402,6 +402,22 @@ one plosive back as it was, keeping every other softening and edit.
 Listen to each before and after: the list is what the program measured, not a judgement that a softening sounds
 better. If you edit the chapter after a search, the list says so: press **Find them again**.
 
+### Breaths
+
+Under **Breaths**, press **Find breaths**. The program lists each breath it finds between phrases: where it is, how
+long, and how loud it is against the speech around it. A breath louder than that speech says so, in its line and in
+the count above the list. Breaths are lowered, never cut: cutting them would change the timing of your read.
+
+Set **Lower by (dB)**: 6 dB unless you change it, anywhere from 1 to 40. For each breath, **Before** and **After**
+play a second either side of it, as it is and lowered by that amount (for one not yet lowered, After tries it
+without keeping it). **Select it** selects it in the waveform. **Lower it** lowers just that one, as its own edit,
+and **Lower all** lowers every one in the list not yet lowered, each still as its own edit. **Take it back** puts one
+breath back as it was, keeping every other lowering and edit. Each line says how far that breath is lowered.
+
+A breath is told from a word by having no pitch and by sounding lower than an s or a sh. A very short h or f, or a
+long rumble, is not listed. Listen to each before and after: the list is what the program measured, and how much
+breath a listener should hear is your call.
+
 ### Room tone in the edit
 
 - **Fill the selection with room tone** replaces a noise with room tone.

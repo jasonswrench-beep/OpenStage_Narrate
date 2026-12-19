@@ -481,4 +481,113 @@ Found and fixed while building it:
 - No screen reader was run. The list is an ordered list of words with labelled buttons, and the status line says
   each step.
 
-**Next unblocked task:** 7b.06, lowering breaths.
+## 7b.06 Lower breaths: implemented, verified in a test and in the window (2026-12-19)
+
+**What was built.**
+
+- **Finding** (`core/src/breaths.rs`, `scan`): the chapter's edited audio is read in 10 s stretches and measured every
+  5 ms over 30 ms:
+  - its level;
+  - whether it is voiced: the audio brought down to about 4 kHz matches itself one pitch period later, 70 to
+    400 Hz, closely (0.6);
+  - how high its sound is: the frequency of a tone with the same ratio of change to level.
+- A breath is a run of frames that are:
+  - unvoiced;
+  - at least 6 dB over the room. The room is the level the quietest 3% of the 10 s around reach, so breaths filling
+    most of the pauses are not taken for it;
+  - lower than 4.5 kHz (an s or a sh is higher);
+  - 0.12 to 1 s long. Shorter is an h or f; longer is noise for another repair.
+- The span reaches 20 ms past either end, but never into a voiced frame, so the next word is not touched.
+- A breath louder than the speech around it is flagged: its level at its loudest (the top tenth of its frames)
+  against the rms of the voiced audio within 2 s either side.
+- **Lowering**:
+  - A breath is lowered by the ordinary turn-down edit (`Edit::TurnDown`), never cut, so the read keeps its timing.
+    Each is its own edit.
+  - `undo_rebuild` now also takes back a turn-down. Where the turn-down crossed a join between pieces, all the pieces
+    it lowered that are still there together come back, as one edit, with any later gain change over them kept.
+    This matters because breaths sit in pauses, where joins usually are.
+  - `timeline::turned_down` says which pieces of an edit a turn-down lowered, and by how much, from the edit history.
+- **The window**:
+  - A **Breaths** group in the editor, after Plosives: Find breaths, a **Lower by (dB)** amount (6 unless changed,
+    1 to 40; anything else is refused in words), a summary and a list.
+  - Each entry is in words: where, how long, its level and the speech's around it, "Louder than the speech around
+    it." when it is, and "Lowered by N dB." or "Not lowered." It has Select it, Before, After, and Lower it or Take it
+    back. **Lower all N** lowers the rest, each as its own edit.
+  - Commands `edit_find_breaths` and `edit_lower_breaths`. The editor's pieces carry `loweredDb`.
+- `narrate-project demo-book FOLDER --breaths` puts five generated breaths in Chapter One's pauses, 0.3 to 0.45 s
+  long, the one at 8.25 s louder than the speech.
+
+**Verified in a test** (`cargo test -p narrate-core breaths`, 48 and 44.1 kHz):
+
+- **Generated reading**:
+  - Phrases of words: a stop or an s, a vowel at 100 to 210 Hz, sometimes an s at the end, with a pause between
+    phrases and room noise under all of it (room −62 dBFS, speech −21 dBFS).
+  - With no breaths, nothing is found at either rate. No s, t or word end is taken for a breath.
+  - With five breaths (noise through 900 and 2000 Hz resonances, 0.2 to 0.6 s, from 0.1 to 1.4 times the speech's
+    rms), all five are found at both rates. Each span covers its breath but for its faint ends and reaches no
+    consonant.
+  - Only the loud one is flagged.
+- **A breath in every pause**, filling most of it, is still found every time. This failed on the demo book before
+  the room was measured from the quietest 3%, not the quietest tenth.
+- **Faint, short and long**:
+  - A breath 10 dB over the room (−52 dBFS) is found; at 8 dB over it, none is.
+  - An 80 ms burst is not a breath, and neither is a 1.4 s stretch of the same noise.
+- **Through a project**, with the audio in two takes joined in the middle of the second breath:
+  - Each breath was lowered 9 dB as its own edit, and the chapter kept its length.
+  - Every word and consonant is sample for sample as it was, nothing away from the breaths changed, and each breath
+    is exactly 9 dB down inside its span.
+  - The second, lowered in two pieces either side of the join, was taken back after a later gain edit as one edit,
+    "Take back the turn-down of 400 ms at …". Both pieces came back exactly as they were, the other four stayed
+    lowered, and `turned_down` said so before and after.
+  - A piece nothing turned down is refused.
+- **Speed**: the 16 s demo chapter is searched in about 54 ms, about 12 s per hour.
+
+**Verified in the window.** `tools/dev/drive-breaths.mjs` (new) drove a development build on `narrate-project
+demo-book FOLDER --breaths`:
+
+- It used a fresh WebView2 folder; the booth was never opened. The window was on screen two and the output silenced.
+- The recent-projects list was put back, checked against a copy.
+- All 29 steps passed:
+  - The five were found at the places put, in words, only the fourth flagged as louder than the speech, with the
+    summary also on the status line. Finding changed nothing.
+  - Before and After played, After with the lowering tried and not kept.
+  - An amount of 0 dB was refused in words, with the focus put on the amount.
+  - The second was lowered by 9 dB as its own edit, named "Turn down 0:03.1 to 0:03.5 by 9.0 dB". Then Lower all 4
+    lowered the rest by 6; the length was unchanged throughout.
+  - The third was taken back as one more edit, named, and the others stayed. A lowered one was heard before and
+    after, and one was selected in the waveform.
+  - Undo made the list out of date, in words.
+  - Searching again found the five, all lowered and none louder than the speech now. The Mouth clicks and Plosives
+    searches then found none.
+  - Chapter Two found none.
+- `drive-plosives.mjs` (27 steps), `drive-clicks.mjs` (27) and `drive-repair.mjs` (23) were run again, since the
+  take-back and the editor's pieces changed: all passed.
+- Screenshots: `breaths-1-found.png`, `breaths-2-lowered.png`, `breaths-3-again.png` (not committed).
+
+Found and fixed while building it:
+
+- **The quietest demo breath was missed.** In the demo, breaths fill most of each pause, so the quietest tenth of
+  the chapter was breaths, not room, and the room read 30 dB too high. The room is now the quietest 3%, and a test
+  puts a breath in every pause.
+- **Taking back a turn-down that crossed a join brought back only one of its pieces.** It now brings back every piece
+  that turn-down lowered, as one edit.
+- **The search took about a minute per hour of audio.** The room's level was sorted afresh for every frame; it is now
+  worked out every 0.1 s, and the voicing check runs at 4 kHz. Results were unchanged.
+
+**Not done.**
+
+- Nothing was listened to. These are working values, measured on generated speech and breaths, for 7b.11 on the
+  owner's recordings, heard:
+  - the 6 dB over the room;
+  - the 4.5 kHz limit;
+  - the 0.6 voicing match;
+  - the 0.12 to 1 s lengths;
+  - the 6 dB default;
+  - what counts as louder than the speech.
+- Real breaths are untested: a breath that runs into a word, a voiced or whistling breath, mouth noise with it, a
+  noisy room, and a breathy delivery where breaths and words blur. A sigh or a breathy laugh that is part of the
+  performance may be listed; the list asks for listening, and nothing is lowered unless pressed.
+- No screen reader was run. The list is an ordered list of words with labelled buttons, and the status line says
+  each step.
+
+**Next unblocked task:** 7b.07, removing hum.
