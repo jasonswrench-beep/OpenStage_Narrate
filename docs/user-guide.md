@@ -418,6 +418,27 @@ A breath is told from a word by having no pitch and by sounding lower than an s 
 long rumble, is not listed. Listen to each before and after: the list is what the program measured, and how much
 breath a listener should hear is your call.
 
+### Pickups and sessions
+
+A pickup recorded on another day rarely sounds quite like the reading around it: you sit a little differently, your
+voice is warmer or tired, the room is noisier. Under **Pickups and sessions**, press **Compare sessions and pickups**.
+
+The program groups the chapter's takes into **recording sessions** (takes on the same input, each started within two
+hours of the one before) and compares each session's room tone with the session most of the chapter comes from. A
+session whose room tone is 3 dB louder or quieter, or which sounds different (5 dB more or less in one part of the
+range), says so, with **Check:**; listen at its joins, and if it bothers you, fill the pauses with room tone from the
+main session. A session with too little pause in the chapter to measure says it could not be compared.
+
+Each placed pickup is listed with how its speech differs from the speech around it (up to 8 seconds either side):
+how much louder or quieter, and how much more or less low end, warmth, middle, presence and air. The program suggests
+a **match**: a level change and up to five bands of equalisation over the pickup, which would leave its tone within a
+fraction of a dB of the audio around it. **Before** and **After** play the pickup with a second either side, as
+recorded and matched (After tries the match without keeping it). **Match it** keeps it as one edit, over the take,
+which is not changed; the pickup is still placed and can still be verified. **Take the match back** returns it to how
+it was recorded, as one more edit, and undo works as for any edit. A pickup with too little speech, or too little
+speech around it, is not matched, and says why. The suggestion is measured, not heard: listen before keeping it, and
+after.
+
 ### Room tone in the edit
 
 - **Fill the selection with room tone** replaces a noise with room tone.
@@ -516,8 +537,10 @@ one choice away.
 
 **Presets**: without one, a master is the performance as edited. **Add a delivery preset** adds a high-pass filter at
 80 Hz and a limiter at −4 dBFS (which leaves room under ACX's −3 dBFS for the MP3 encoding). **Change** a preset to set
-whether it removes mains hum, its high-pass (20 to 300 Hz), noise reduction, expander, compressor, de-esser, gain and
-limiter ceiling; they run in that order. **Remove mains hum** looks in the approved room tone for the hum of the mains
+whether it removes mains hum, its high-pass (20 to 300 Hz), noise reduction, expander, equalisation, compressor,
+de-esser, gain and limiter ceiling; they run in that order. **Equalisation** has up to five bands, each Off, a low
+shelf (everything below its frequency raised or lowered), a peak (a band around its frequency; a higher width number
+is narrower) or a high shelf (everything above), by −15 to +15 dB. **Remove mains hum** looks in the approved room tone for the hum of the mains
 supply (50 or 60 Hz, and its harmonics: the buzz of a ground loop or a nearby power supply). Where it finds some, it
 removes only those frequencies, each with a narrow notch, and the section names them, both in the suggested level and
 once mastered; where it finds none, it changes nothing at all, and says so. Hum heard only in the takes and not in the

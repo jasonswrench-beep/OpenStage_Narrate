@@ -180,6 +180,8 @@ export interface Preset {
   high_pass_hz?: number | null;
   /** Removes mains hum found in the approved room tone (7b.07); left out when off. */
   remove_hum?: boolean;
+  /** A few bands of equalisation (7b.08), after the expander; left out when none. */
+  eq?: EqBand[];
   noise_reduction?: { reduction_db: number } | null;
   expander?: { above_room_tone_db: number; ratio: number; range_db: number; release_ms: number } | null;
   compressor?: { threshold_db: number; ratio: number; attack_ms: number; release_ms: number; makeup_db: number } | null;
@@ -188,7 +190,7 @@ export interface Preset {
   limiter?: { ceiling_db: number; release_ms: number; lookahead_ms: number } | null;
 }
 export type PresetChoice = { use: "book" } | { use: "unprocessed" } | { use: "named"; preset: string };
-export type Stage = "hum" | "high_pass" | "noise_reduction" | "expander" | "compressor" | "de_esser" | "gain" | "limiter";
+export type Stage = "hum" | "high_pass" | "noise_reduction" | "expander" | "eq" | "compressor" | "de_esser" | "gain" | "limiter";
 export interface Measured {
   rms_db: number;
   sample_peak_db: number;
@@ -414,7 +416,62 @@ export type Edit =
   | { edit: "insert_room_tone"; at: number; len: number; take: string | null; gain_db: number }
   | { edit: "turn_down"; from: number; to: number; by_db: number }
   | { edit: "rebuild"; from: number; to: number; take: string; start: number }
-  | { edit: "undo_rebuild"; segment: string };
+  | { edit: "undo_rebuild"; segment: string }
+  | { edit: "match"; from: number; to: number; tone: ToneMatch | null };
+
+/** One band of equalisation (7b.08). */
+export type EqShape = "low_shelf" | "peak" | "high_shelf";
+export interface EqBand {
+  shape: EqShape;
+  hz: number;
+  gain_db: number;
+  q: number;
+}
+/** A pickup's piece matched to the audio around it (7b.08). */
+export interface ToneMatch {
+  pickup: string;
+  gain_db: number;
+  eq?: EqBand[];
+}
+export interface MatchSuggestion {
+  gainDb: number;
+  eq: EqBand[];
+  levelBeforeDb: number;
+  /** Per band (low, low-mid, mid, presence, air): how much more of it the audio around has than the pickup. */
+  toneBeforeDb: number[];
+  toneAfterDb: number[];
+  pickupSpeechSeconds: number;
+  aroundSpeechSeconds: number;
+}
+export interface PickupMatch {
+  pickup: string;
+  from: number;
+  to: number;
+  matched: ToneMatch | null;
+  suggestion: MatchSuggestion | null;
+  refusal: string | null;
+}
+/** One recording session's room tone in a chapter (7b.08). */
+export interface SessionRoom {
+  session: number;
+  started: string;
+  device: string;
+  seconds: number;
+  main: boolean;
+  roomDb: number | null;
+  roomSeconds: number;
+  bandsDb: number[];
+  levelDiffDb: number | null;
+  characterHz: number | null;
+  characterDiffDb: number | null;
+  warning: string | null;
+  unsure: string | null;
+}
+export interface MatchScan {
+  revision: number;
+  pickups: PickupMatch[];
+  sessions: SessionRoom[];
+}
 
 /** A mouth click found (7b.04): the span to rebuild, how far it stands out, and whether a rebuild is clearly
  * cleaner than leaving it. */

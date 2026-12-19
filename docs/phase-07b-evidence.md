@@ -688,3 +688,89 @@ Found and fixed while building it:
 release builds were made.
 
 **Next unblocked task:** 7b.08, matching pickups to their session.
+
+## 7b.08 Match pickups to their session: implemented, verified in a test and in the window (2026-12-19)
+
+**What it does.**
+
+- **Equalisation in the preset.** A preset may have up to five bands (`core/src/eq.rs`). Each band is a low shelf, a
+  peak or a high shelf (RBJ cookbook biquads), set by frequency, a gain from −15 to +15 dB and, for a peak, a width.
+  It runs after the expander and before the compressor, can be bypassed while listening, and a band at 0 dB runs no
+  filter at all.
+- **Sessions.** `core/src/sessions.rs` groups a chapter's takes into recording sessions: the same input, each take
+  started within two hours of the previous one's end; repairs are left out. It compares each session's room tone with
+  the main session, the one with the most of the chapter:
+  - room frames are those within 4 dB of the session's 5th percentile;
+  - a session needs 15 dB between speech and room, and at least 0.5 s of room, to be measured;
+  - it is warned about at 3 dB of level, or 5 dB in one octave with the mean difference set aside;
+  - a session too short to measure says so and asks for listening.
+- **Matching a pickup.** `core/src/tonematch.rs` compares the pickup's speech with up to 8 s of speech either side,
+  using long-term spectra of speech frames only, in five bands (low, low-mid, mid, presence, air):
+  - It suggests a level and only the bands that differ by at least 1 dB from the median difference, at most 8 dB each,
+    fitted against the bands left alone so the answer is unique.
+  - The match is kept as one `match` edit: a `tone_match` on the pickup's pieces, applied by the one renderer. The take
+    is not changed, so the pickup is still placed and can be verified.
+  - Taking the match back is one more edit, and undo works as for any edit.
+- Schema 9: a preset's `eq` and a segment's `tone_match`.
+
+**Evidence.**
+
+- `core/tests/matching.rs`, a pickup from another day: the reading was made one evening over a quiet room. The pickup
+  was recorded the next day 4 dB quieter, with a low shelf at 180 Hz +5 dB and a peak at 2800 Hz −4 dB, over a warmer,
+  louder room, and placed over 8.6 to 11 s.
+  - Session 2 was warned about: its room tone 4.9 dB louder, and 17.1 dB more around 63 Hz.
+  - The suggestion was level +4.5 dB, low shelf 150 Hz −6.8 dB, peak 350 Hz −1.0 dB, peak 2800 Hz +3.7 dB. The tone
+    went from up to 5.7 dB off in a band to within 0.16 dB.
+  - Speech level around the pickup was −30.72 dB. The pickup measured −31.76 dB before the match and −30.58 dB after.
+  - The pickup is still found as its fix, and the take's hash is unchanged.
+  - A matched chapter rendered in chunks is identical to one rendered whole.
+  - Reopening the project, undo and redo all keep the match. Taking it back restores the audio exactly. A 30 dB match
+    is refused.
+- `core/tests/matching.rs`, one session: no warning, and the suggestion is small (level +0.0 dB, high shelf 6000 Hz
+  +1.7 dB; bounded below 2 dB).
+- `mastering.rs`: the equalisation stage shapes the tone as set, and with every band at 0 dB the audio passes through
+  untouched. The unit tests in `eq.rs`, `tonematch.rs` and `sessions.rs` pass.
+- `narrate-project demo-book FOLDER --pickup` places a pickup of Chapter One's third phrase recorded the next day.
+  `tools/dev/drive-match.mjs` drove it in a development build, with the output silenced: 36 steps, all passed.
+  - Two sessions. Session 2's room tone is 13.9 dB louder and 9.1 dB less around 8000 Hz; it is marked Check.
+  - The pickup: 1.7 dB quieter than the speech around it, and 5.2 dB less presence. Suggested: level +3.9 dB, low
+    shelf 150 Hz −6.5 dB, peak 2800 Hz +4.1 dB, leaving the tone within 0.1 dB in every band.
+  - Heard before and after, matched, compared again (Matched, Needs listening), heard again, taken back, and undone.
+  - The preset's equalisation: a 20 dB band refused in words, two bands saved and said in the preset's words, and
+    listening with the equalisation bypassed.
+- `drive-hum.mjs` (28 steps), `drive-noise.mjs` (23), `drive-breaths.mjs` (29) and `drive-deliver.mjs` (28) were run
+  again, since the renderer, the editor and the presets changed: all passed.
+- Screenshots: `match-1-compared.png`, `match-2-matched.png`, `match-3-eq-editor.png`, `match-4-preset.png` (not
+  committed).
+
+Found and fixed while building it:
+
+- **The first fit was not unique.** Band shares do not change when every band moves together, so the fit could lower
+  one band and raise the rest. Bands are now taken from the median difference and fitted against the ones left alone.
+- **The demo's warm room was unmeasurable.** Its noise changed too slowly to be steady over 10 ms frames, so the
+  session came out "could not be compared". It now uses a room whose noise is steady over 10 ms, as a real room's
+  is.
+- **"More air" that a match could not fix.** The first demo voice stopped near 3 kHz, so its air band held only the
+  room. The voice now has harmonics up to about 10 kHz.
+
+**Not done.**
+
+- Nothing was listened to. These are working values, measured on generated audio, for 7b.11 on the owner's
+  recordings, heard:
+  - the two-hour session gap;
+  - 3 dB of room-tone level and 5 dB of character for a warning;
+  - the five bands and their crossovers;
+  - 1 dB before a band is used;
+  - 8 dB per band and 12 dB of level at most;
+  - 8 s of context and 0.5 s of speech.
+- Real recordings are untested: a different microphone position, a tired voice, a pickup recorded on another
+  interface (a different session by its device name), and a pickup in a passage read with a different intent, where
+  a match would be wrong.
+- No screen reader was run. The group's results are sentences, and every button names its pickup.
+- Clippy warns about the same 11 places in older code as at 7b.07, and the window about one older function with nine
+  arguments (`deliver.rs`). None is from 7b.08.
+
+**Checks.** 213 workspace tests, 11 window tests and 51 page tests pass, and `tsc` is clean. The development and
+release builds were made.
+
+**Next unblocked task:** 7b.09, suggesting issues for listening.

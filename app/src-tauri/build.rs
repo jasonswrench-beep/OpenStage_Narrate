@@ -64,6 +64,8 @@ fn main() {
         "edit_soften_plosives",
         "edit_find_breaths",
         "edit_lower_breaths",
+        "edit_pickup_matches",
+        "edit_match_pickup",
         "edit_play",
         "edit_preview",
         "edit_pauses",

@@ -8,6 +8,7 @@
 //! the level room tone needs to match a chapter's own floor (5.06), and whether the headphone cue reached the
 //! microphone during a punch-in's pre-roll (5.04).
 
+use crate::eq::Eq;
 use crate::project::model::*;
 use crate::project::timeline::starts;
 use crate::wav::{self, WavFormat, WavReader};
@@ -31,6 +32,11 @@ fn weight(law: Law, p: f64) -> f64 {
 }
 
 
+/// How far before a matched piece's audio its equalisation starts running, so its filters have settled by the first
+/// frame heard (checklist 7b.08). Every render of the piece starts them from the same frame, so a frame sounds the
+/// same whether it is rendered on its own or as part of a longer stretch.
+pub const EQ_SETTLE_SECONDS: f64 = 0.1;
+
 pub struct Renderer<'a> {
     root: PathBuf,
     files: HashMap<String, String>,
@@ -39,6 +45,8 @@ pub struct Renderer<'a> {
     laws: Vec<Law>,
     sources: HashMap<String, WavReader>,
     scratch: Vec<f32>,
+    /// A matched piece's equalisation, by segment, with the take frame it will run on next.
+    eqs: HashMap<usize, (u64, Eq)>,
 }
 
 impl<'a> Renderer<'a> {
@@ -55,7 +63,7 @@ impl<'a> Renderer<'a> {
                 }
             })
             .collect();
-        Self { root: root.to_path_buf(), files, tl, starts: starts(&tl.segments), laws, sources: HashMap::new(), scratch: Vec::new() }
+        Self { root: root.to_path_buf(), files, tl, starts: starts(&tl.segments), laws, sources: HashMap::new(), scratch: Vec::new(), eqs: HashMap::new() }
     }
 
     pub fn length(&self) -> u64 {
@@ -89,6 +97,37 @@ impl<'a> Renderer<'a> {
         Ok(())
     }
 
+    /// Runs segment `i`'s matched equalisation over `scratch` (the take's frames from `src_from`). Its filters run on
+    /// the take from `EQ_SETTLE_SECONDS` before the piece's audio (`span_src`, with its handle), carried on from the
+    /// last render when it continues it, and caught up through the take otherwise.
+    fn equalise(&mut self, i: usize, take: &str, span_src: u64, src_from: u64, bands: &[EqBand]) -> Result<(), String> {
+        let rate = self.tl.sample_rate;
+        if !matches!(self.eqs.get(&i), Some((next, _)) if *next <= src_from) {
+            let Some(e) = Eq::new(bands, rate) else { return Ok(()) };
+            let anchor = span_src.saturating_sub((EQ_SETTLE_SECONDS * rate as f64) as u64);
+            self.eqs.insert(i, (anchor, e));
+        }
+        let next = self.eqs[&i].0;
+        if next < src_from {
+            let wanted = std::mem::take(&mut self.scratch);
+            let mut at = next;
+            while at < src_from {
+                let n = ((src_from - at) as usize).min(1 << 16);
+                self.read(take, at, n)?;
+                let e = &mut self.eqs.get_mut(&i).expect("set above").1;
+                self.scratch.iter().for_each(|x| {
+                    e.run(*x as f64);
+                });
+                at += n as u64;
+            }
+            self.scratch = wanted;
+        }
+        let (next, e) = self.eqs.get_mut(&i).expect("set above");
+        self.scratch.iter_mut().for_each(|x| *x = e.run(*x as f64) as f32);
+        *next = src_from + self.scratch.len() as u64;
+        Ok(())
+    }
+
     /// Fills `out` with the frames from `from` on (silence past the end).
     pub fn render(&mut self, from: u64, out: &mut [f32]) -> Result<(), String> {
         out.fill(0.0);
@@ -114,9 +153,14 @@ impl<'a> Renderer<'a> {
             let Source::Take { take, start } = &seg.source else { continue };
             let src_from = start + a - s; // `start >= h_in` is kept by the timeline, so this never goes below 0
             let take = take.clone();
-            let (gain, len, fade_in, fade_out, law_in) = (10f64.powf(seg.gain_db / 20.0), seg.len, seg.fade_in, seg.fade_out, self.laws[i]);
+            let tone = seg.tone_match.as_ref();
+            let gain_db = seg.gain_db + tone.map_or(0.0, |t| t.gain_db);
+            let (gain, len, fade_in, fade_out, law_in) = (10f64.powf(gain_db / 20.0), seg.len, seg.fade_in, seg.fade_out, self.laws[i]);
             let law_out = if i + 1 < count { self.laws[i + 1] } else { Law::EqualPower };
             self.read(&take, src_from, (b - a) as usize)?;
+            if let Some(t) = tone.filter(|t| !t.eq.is_empty()) {
+                self.equalise(i, &take, start - h_in, src_from, &t.eq)?;
+            }
             for (k, x) in self.scratch.iter().enumerate() {
                 let t = a + k as u64;
                 let mut g = gain;

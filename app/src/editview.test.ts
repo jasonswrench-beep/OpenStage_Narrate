@@ -196,3 +196,29 @@ test("breaths: in words, the loud ones flagged, which are lowered, which lower-a
   assert.equal(breathLowerAmount(" 12.5 "), 12.5);
   for (const bad of ["", "0", "-3", "41", "six"]) assert.equal(breathLowerAmount(bad), "Lower breaths by 1 to 40 dB.");
 });
+
+test("pickups and sessions (7b.08): how a pickup differs, what is suggested or kept, and each session's room tone", async () => {
+  const { matchListenRange, matchSummary, matchWords, sessionWords, toneWords } = await import("./editview.ts");
+  const suggestion = { gainDb: 4.5, eq: [{ shape: "low_shelf" as const, hz: 150, gain_db: -6.8, q: 1 }, { shape: "peak" as const, hz: 2800, gain_db: 3.7, q: 1 }], levelBeforeDb: 1.31, toneBeforeDb: [-1, 2, 3.6, 5.7, 3.6], toneAfterDb: [-0.02, -0.01, 0.13, 0.03, -0.16], pickupSpeechSeconds: 1.5, aroundSpeechSeconds: 9 };
+  const pm = { pickup: "k-3", from: 412800, to: 528000, matched: null, suggestion, refusal: null };
+  assert.equal(toneWords([0.2, -0.5, 0.9, 0, 0]), "its tone is within 1 dB of it in every band");
+  assert.equal(toneWords([-1.2, 0, 0, 5.7, 0]), "it has 5.7 dB less presence (1.6 to 4.5 kHz), 1.2 dB more low (below 200 Hz)");
+  assert.equal(
+    matchWords(pm, 48000),
+    "Pickup k-3 at 0:08.60 to 0:11.00: its speech is 1.3 dB quieter than the audio around it; it has 5.7 dB less presence (1.6 to 4.5 kHz), 3.6 dB less mid (600 Hz to 1.6 kHz), 3.6 dB less air (above 4.5 kHz), 2.0 dB less low-mid (200 to 600 Hz), 1.0 dB more low (below 200 Hz). Suggested: level +4.5 dB, low shelf 150 Hz −6.8 dB, peak 2800 Hz +3.7 dB, which leaves the tone within 0.2 dB in every band. Listen before keeping it.",
+  );
+  const kept = { ...pm, matched: { pickup: "k-3", gain_db: 4.5, eq: suggestion.eq } };
+  assert.match(matchWords(kept, 48000), /^Pickup k-3 at 0:08\.60 to 0:11\.00, as it was recorded: .* Matched: level \+4\.5 dB, low shelf 150 Hz −6\.8 dB, peak 2800 Hz \+3\.7 dB\. Needs listening\.$/);
+  assert.match(matchWords({ ...pm, suggestion: { ...suggestion, gainDb: 0, eq: [], levelBeforeDb: 0.1, toneBeforeDb: [0, 0, 0, 0, 0] } }, 48000), /as loud as the audio around it; its tone is within 1 dB of it in every band\. It already matches; nothing to change\.$/);
+  assert.equal(matchWords({ ...pm, suggestion: null, refusal: "the pickup has too little speech to measure" }, 48000), "Pickup k-3 at 0:08.60 to 0:11.00: cannot be matched: the pickup has too little speech to measure.");
+  assert.deepEqual(matchListenRange(pm, 48000, 500000), [364800, 500000]);
+
+  const room = { session: 1, started: "2026-12-18T18:00:00Z", device: "Test signal", seconds: 18.4, main: true, roomDb: -70.2, roomSeconds: 5, bandsDb: [], levelDiffDb: null, characterHz: null, characterDiffDb: null, warning: null, unsure: null };
+  assert.equal(sessionWords(room), "Session 1, started 2026-12-18 18:00 UTC on Test signal: 18.4 s of this chapter, room tone −70.2 dB. Most of the chapter; the others are compared with it.");
+  const other = { ...room, session: 2, started: "2026-12-19T20:00:00Z", main: false, seconds: 2.4, roomDb: -65.3, levelDiffDb: 4.9, warning: "its room tone is 4.9 dB louder than session 1's; listen at the joins between them" };
+  assert.equal(sessionWords(other), "Session 2, started 2026-12-19 20:00 UTC on Test signal: 2.4 s of this chapter, room tone −65.3 dB. Check: its room tone is 4.9 dB louder than session 1's; listen at the joins between them.");
+  assert.match(sessionWords({ ...other, warning: null, levelDiffDb: -0.4 }), /Its room tone matches the main session's \(0\.4 dB apart in level\)\.$/);
+  assert.match(sessionWords({ ...other, roomDb: null, unsure: "its audio in this chapter has no clear pauses to measure the room tone in" }), /could not be compared: its audio .*\. Listen at its joins\.$/);
+  assert.equal(matchSummary({ revision: 3, pickups: [pm, kept], sessions: [room, other] }), "The chapter comes from 2 recording sessions; 1 differs in room tone. 2 placed pickups, 1 matched.");
+  assert.equal(matchSummary({ revision: 3, pickups: [], sessions: [room] }), "The chapter comes from one recording session. No pickups are placed in it.");
+});

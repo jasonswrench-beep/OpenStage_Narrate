@@ -84,7 +84,7 @@ fn preset(reduction: Option<f64>) -> Preset {
         name: "Home".into(),
         narrator: "Test narrator".into(),
         setup: "Test signal".into(),
-        high_pass_hz: Some(80.0), remove_hum: false,
+        high_pass_hz: Some(80.0), remove_hum: false, eq: Vec::new(),
         noise_reduction: reduction.map(|reduction_db| NoiseReduction { reduction_db }),
         expander: reduction.map(|_| Expander { above_room_tone_db: 6.0, ratio: 2.0, range_db: 6.0, release_ms: 150.0 }),
         compressor: None,

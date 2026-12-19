@@ -94,3 +94,19 @@ test("hum removal (7b.07): the stage, the frequencies in words, none found, and 
   assert.ok(planWords({ ...plan, hum_removed_hz: [] }, 0).includes("No mains hum was found in the room tone, so the hum removal changes nothing."));
   assert.ok(!planWords({ ...plan, hum_looked_for: false, hum_removed_hz: [] }, 0).some((w) => w.includes("hum")));
 });
+
+test("equalisation (7b.08): in the preset's words and stages, and read from the editor's fields", async () => {
+  const { eqFromFields, eqWords } = await import("./deliverview.ts");
+  const p = { ...deliveryPreset("Home", ""), eq: [{ shape: "low_shelf" as const, hz: 150, gain_db: -2, q: 1 }, { shape: "peak" as const, hz: 2800, gain_db: 1.5, q: 2 }] };
+  assert.deepEqual(presetStages(p), ["high_pass", "eq", "gain", "limiter"]);
+  assert.equal(presetWords(p), "high-pass 80 Hz, equalisation low shelf 150 Hz −2.0 dB, peak 2800 Hz +1.5 dB (width 2), gain 0.0 dB, limiter at −4.0 dBFS");
+  assert.equal(eqWords([{ shape: "high_shelf", hz: 6000, gain_db: 3, q: 1 }]), "high shelf 6000 Hz +3.0 dB");
+  const off = { shape: "off", hz: "", gain: "", q: "" };
+  assert.deepEqual(eqFromFields([{ shape: "low_shelf", hz: "150", gain: "-2", q: "" }, off, { shape: "peak", hz: "2800", gain: "1.5", q: "2" }, off, off]), p.eq);
+  assert.deepEqual(eqFromFields([off, off, off, off, off]), []);
+  assert.equal(eqFromFields([{ shape: "peak", hz: "10", gain: "3", q: "1" }]), "Band 1: its frequency is 20 to 20000 Hz.");
+  assert.equal(eqFromFields([off, { shape: "peak", hz: "1000", gain: "20", q: "1" }]), "Band 2: its gain is −15 to +15 dB.");
+  assert.equal(eqFromFields([{ shape: "peak", hz: "1000", gain: "3", q: "0.1" }]), "Band 1: its width (Q) is 0.3 to 10.");
+  assert.deepEqual(eqFromFields([{ shape: "high_shelf", hz: "6000", gain: "2", q: "0.1" }]), [{ shape: "high_shelf", hz: 6000, gain_db: 2, q: 1 }], "a shelf's width is not used");
+  assert.deepEqual(presetStages({ ...p, eq: [] }), ["high_pass", "gain", "limiter"]);
+});

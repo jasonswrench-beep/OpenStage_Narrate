@@ -1,7 +1,8 @@
 // Words, positions and keys for editing a section's audio, kept apart from the page so they can be tested without a
 // window. Every place is said as a time and, where there is one, the passage being read there.
 
-import type { Bleed, Breath, BreathScan, Click, ClickScan, EditView, MarkLink, PassageLink, Plosive, PlosiveScan, SegmentView } from "./booktypes.ts";
+import type { Bleed, Breath, BreathScan, Click, ClickScan, EditView, MarkLink, MatchScan, PassageLink, PickupMatch, Plosive, PlosiveScan, SegmentView, SessionRoom } from "./booktypes.ts";
+import { db, eqWords } from "./deliverview.ts";
 import { frameClock } from "./boothview.ts";
 import type { Keys } from "./keys.ts";
 
@@ -452,4 +453,63 @@ export function breathLowerAmount(text: string): number | string {
   const v = Number(text.trim());
   if (text.trim() === "" || !Number.isFinite(v) || v < 1 || v > BREATH_LOWER_MAX_DB) return `Lower breaths by 1 to ${BREATH_LOWER_MAX_DB} dB.`;
   return v;
+}
+
+// ---- Pickups matched to their session (7b.08) ------------------------------------------------------------------
+
+/** The five bands a match measures and works on, in words. */
+export const MATCH_BAND_WORDS = ["low (below 200 Hz)", "low-mid (200 to 600 Hz)", "mid (600 Hz to 1.6 kHz)", "presence (1.6 to 4.5 kHz)", "air (above 4.5 kHz)"];
+/** Tone differences under this, in a band, are not mentioned (as the engine leaves them alone). */
+export const MATCH_BAND_DB = 1;
+
+/** How a pickup's tone differs from the audio around it, band by band: "5.7 dB less presence (1.6 to 4.5 kHz)". */
+export function toneWords(aroundMinusPickup: number[]): string {
+  const parts = aroundMinusPickup
+    .map((d, i) => ({ d, i }))
+    .filter(({ d }) => Math.abs(d) >= MATCH_BAND_DB)
+    .sort((a, b) => Math.abs(b.d) - Math.abs(a.d))
+    .map(({ d, i }) => `${Math.abs(d).toFixed(1)} dB ${d > 0 ? "less" : "more"} ${MATCH_BAND_WORDS[i]}`);
+  return parts.length ? `it has ${parts.join(", ")}` : "its tone is within 1 dB of it in every band";
+}
+
+/** A placed pickup and its match, in words: how it differs, what is suggested or kept, and that it needs listening. */
+export function matchWords(pm: PickupMatch, rate: number): string {
+  const where = `Pickup ${pm.pickup} at ${fineClock(pm.from, rate)} to ${fineClock(pm.to, rate)}`;
+  const s = pm.suggestion;
+  if (!s) return `${where}: cannot be matched: ${pm.refusal ?? "nothing was measured"}.`;
+  const level = Math.abs(s.levelBeforeDb) < 0.25 ? "its speech is as loud as the audio around it" : `its speech is ${Math.abs(s.levelBeforeDb).toFixed(1)} dB ${s.levelBeforeDb > 0 ? "quieter" : "louder"} than the audio around it`;
+  const differs = `${where}: ${level}; ${toneWords(s.toneBeforeDb)}.`;
+  const kept = pm.matched ? ` Matched: level ${db(pm.matched.gain_db)}${pm.matched.eq?.length ? `, ${eqWords(pm.matched.eq)}` : ""}. Needs listening.` : "";
+  if (pm.matched) return `${where}, as it was recorded: ${level}; ${toneWords(s.toneBeforeDb)}.${kept}`;
+  if (s.gainDb === 0 && s.eq.length === 0) return `${differs} It already matches; nothing to change.`;
+  const left = Math.max(...s.toneAfterDb.map((d) => Math.abs(d)));
+  return `${differs} Suggested: level ${db(s.gainDb)}${s.eq.length ? `, ${eqWords(s.eq)}` : ""}, which leaves the tone within ${left < 0.1 ? "0.1" : left.toFixed(1)} dB in every band. Listen before keeping it.`;
+}
+
+/** A recording session's room tone in the chapter, in words. */
+export function sessionWords(s: SessionRoom): string {
+  const when = s.started.replace("T", " ").replace(/:\d\d(\.\d+)?Z$/, " UTC");
+  const head = `Session ${s.session}, started ${when} on ${s.device}: ${s.seconds.toFixed(1)} s of this chapter`;
+  if (s.unsure) return `${head}. Its room tone could not be compared: ${s.unsure}. Listen at its joins.`;
+  const room = s.roomDb === null ? "" : `, room tone ${db(s.roomDb)}`;
+  if (s.main) return `${head}${room}. Most of the chapter; the others are compared with it.`;
+  if (s.warning) return `${head}${room}. Check: ${s.warning}.`;
+  return `${head}${room}. Its room tone matches the main session's (${Math.abs(s.levelDiffDb ?? 0).toFixed(1)} dB apart in level).`;
+}
+
+/** What a comparison found, in one line. */
+export function matchSummary(scan: MatchScan): string {
+  const n = scan.sessions.length;
+  const warned = scan.sessions.filter((s) => s.warning).length;
+  const unsure = scan.sessions.filter((s) => s.unsure).length;
+  const sessions = n <= 1 ? "The chapter comes from one recording session." : `The chapter comes from ${n} recording sessions${warned ? `; ${warned} ${warned === 1 ? "differs" : "differ"} in room tone` : "; their room tone matches"}${unsure ? `; ${unsure} could not be compared` : ""}.`;
+  const p = scan.pickups.length;
+  const matched = scan.pickups.filter((x) => x.matched).length;
+  const pickups = p === 0 ? "No pickups are placed in it." : `${p} placed ${p === 1 ? "pickup" : "pickups"}, ${matched} matched.`;
+  return `${sessions} ${pickups}`;
+}
+
+/** The second either side of a pickup's piece, for hearing it with its joins. */
+export function matchListenRange(pm: PickupMatch, rate: number, length: number): [number, number] {
+  return [Math.max(0, pm.from - rate), Math.min(length, pm.to + rate)];
 }

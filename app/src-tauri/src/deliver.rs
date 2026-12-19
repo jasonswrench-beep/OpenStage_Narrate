@@ -254,6 +254,7 @@ pub fn deliver_suggest_split(section: String, book: State<BookState>) -> Result<
 fn stage(name: &str) -> Option<Stage> {
     Some(match name {
         "hum" => Stage::Hum,
+        "eq" => Stage::Eq,
         "high_pass" => Stage::HighPass,
         "noise_reduction" => Stage::NoiseReduction,
         "expander" => Stage::Expander,

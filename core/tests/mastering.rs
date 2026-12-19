@@ -134,7 +134,7 @@ fn a_preset_masters_under_its_ceiling_and_changing_the_choice_makes_it_stale() {
         name: "Booth".into(),
         narrator: "Test narrator".into(),
         setup: "Test signal".into(),
-        high_pass_hz: Some(80.0), remove_hum: false,
+        high_pass_hz: Some(80.0), remove_hum: false, eq: Vec::new(),
         noise_reduction: None,
         expander: None,
         compressor: None,
@@ -204,7 +204,7 @@ fn the_suggested_trim_brings_a_quiet_chapter_to_the_targets() {
     let profile = narrate_core::profile::Profile::acx();
     let t = Targets::from_profile(&profile).unwrap();
     p.apply(Op::SavePreset {
-        preset: Preset { name: "Delivery".into(), narrator: String::new(), setup: String::new(), high_pass_hz: Some(80.0), remove_hum: false, noise_reduction: None, expander: None, compressor: None, de_esser: None, gain_db: 0.0, limiter: Some(Limiter { ceiling_db: t.ceiling_db, release_ms: 100.0, lookahead_ms: 5.0 }) },
+        preset: Preset { name: "Delivery".into(), narrator: String::new(), setup: String::new(), high_pass_hz: Some(80.0), remove_hum: false, eq: Vec::new(), noise_reduction: None, expander: None, compressor: None, de_esser: None, gain_db: 0.0, limiter: Some(Limiter { ceiling_db: t.ceiling_db, release_ms: 100.0, lookahead_ms: 5.0 }) },
     })
     .unwrap();
     p.apply(Op::ChoosePreset { section: None, choice: PresetChoice::Named("Delivery".into()) }).unwrap();

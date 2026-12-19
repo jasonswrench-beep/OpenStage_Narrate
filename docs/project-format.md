@@ -20,10 +20,10 @@ My Book/
 
 ## The manifest
 
-`project.json`, written as JSON. `format` is `"openstage-narrate-project"` and `schema` is `8` (1 was phase 03; 2 adds
+`project.json`, written as JSON. `format` is `"openstage-narrate-project"` and `schema` is `9` (1 was phase 03; 2 adds
 `takes`; 3 adds `timelines` and resolved marks; 4 adds `pickups`, `signoffs` and `review`; 5 adds `masters`; 6 adds
 `copyright`; 7 adds a preset's `noise_reduction` and `expander` and a master's `room_tone` and `voice_change_db`; 8 adds
-a preset's `remove_hum` and a master's `hum_removed_hz`; an older
+a preset's `remove_hum` and a master's `hum_removed_hz`; 9 adds a preset's `eq` and a segment's `tone_match`; an older
 project is upgraded
 when it is opened); a program refuses a
 schema newer than it knows rather than misreading it. The engine's types are in `core/src/project/model.rs`.
@@ -103,7 +103,7 @@ the lengths before it). The takes are never changed, so the earlier reading is a
 |---|---|
 | `section`, `sample_rate` | The section, and the rate of every take in it (the takes' own; mastering converts) |
 | `ripple` | On: removing audio closes the gap and a longer replacement moves what follows. Off: nothing after an edit moves; shorter audio leaves silence, longer is refused |
-| `segments` | Each with an `id` (`g-…`), its `source` (`take` with the take id and its first frame, or `silence`), `len` in frames, and if set `gain_db`, `fade_in`, `fade_out` (frames, to and from silence) and `crossfade` (frames, at the join before it) |
+| `segments` | Each with an `id` (`g-…`), its `source` (`take` with the take id and its first frame, or `silence`), `len` in frames, and if set `gain_db`, `fade_in`, `fade_out` (frames, to and from silence), `crossfade` (frames, at the join before it) and `tone_match` (below) |
 | `revision` | Goes up by one with every edit, undo and redo: the edit revision notes and pickups refer to |
 | `undo`, `redo` | Each edit as the segments it replaced and the ones it put there (`at`, `before`, `after`) with a label, so undo and redo are exact and survive reopening. Up to 500 per section |
 
@@ -113,7 +113,7 @@ the same take (a gain change), which use straight lines. A new join gets 5 ms un
 
 Every edit is an operation in the journal (`create_timeline`, `edit` with one of `split`, `delete`, `trim`, `move`,
 `gain`, `fades`, `crossfade`, `insert`, `replace`, `punch_in`, `room_tone`, `insert_room_tone`, `turn_down`,
-`undo_rebuild`; `undo`, `redo`, `set_ripple`, `resolve_mark`; and `rebuild` and `soften`, each of which enters a repair
+`match`, `undo_rebuild`; `undo`, `redo`, `set_ripple`, `resolve_mark`; and `rebuild` and `soften`, each of which enters a repair
 take with its edit), applied from the manifest alone, so replaying gives the same segments and ids. `undo_rebuild`
 (7b.04) takes back one rebuild or softening, named by its repair segment, wherever it sits in the history: the pieces
 it replaced come back at the same place, with any gain change made over it since, and every later edit stays.
@@ -121,6 +121,13 @@ it replaced come back at the same place, with any gain change made over it since
 `undo_rebuild` also takes back a turn-down (7b.06, lowering a breath), which needs no file of its own: the pieces the
 turn-down lowered (where it crossed a join between pieces, every one of them still there together) come back as they
 were, as one edit. The editor tells which pieces a turn-down lowered, and by how much, from the edit history.
+
+A `match` edit (7b.08) sets, or with `tone` null takes back, a pickup's match over `from` to `to`: each piece there
+gets a `tone_match` (the `pickup` id, a `gain_db` of at most ±15 dB added to the piece's own gain, and `eq`, up to five
+bands as a preset's), and the range's edges become joins with a crossfade. The pieces keep their take, so the pickup is
+still found in the chapter. The renderer runs the bands from a fixed point 0.1 s before each piece's audio, so a frame
+sounds the same however the chapter is played or rendered. What a match is set to is suggested by the editor from the
+speech in up to 8 s either side of the pickup; the manifest keeps only what was kept.
 
 A softened plosive (7b.05) is a repair take too, written into `repairs/` with `-soft-` in its name and entered with
 the device name "A plosive softened": the audio heard around the plosive, with only the low band (below 150 Hz) of
@@ -175,7 +182,9 @@ be corrected and mastered again; an older master's file is never changed.
 
 `presets` holds mastering presets by name, each with the narrator and setup it was made for and its stages, which
 run in this order: `remove_hum` (true or left out; checklist 7b.07), `high_pass_hz`, `noise_reduction` (`reduction_db`, the most any frequency is turned down; checklist
-7b.01), `expander` (`above_room_tone_db`, `ratio`, `range_db`, `release_ms`), `compressor` (threshold, ratio, attack, release, make-up), `de_esser` (frequency,
+7b.01), `expander` (`above_room_tone_db`, `ratio`, `range_db`, `release_ms`), `eq` (up to five bands, each a `shape`,
+`low_shelf`, `peak` or `high_shelf`, with `hz`, `gain_db` from −15 to +15 and, for a peak, its width `q` from 0.3 to
+10; checklist 7b.08; a band at 0 dB is not run, and none is left out), `compressor` (threshold, ratio, attack, release, make-up), `de_esser` (frequency,
 threshold, largest reduction; wideband), `gain_db`, and `limiter` (ceiling, release, lookahead; no sample passes the
 ceiling). A stage left out is not used. `mastering` holds the book's preset (none: unprocessed) and each section's
 override (`book`, `unprocessed`, or `named` with a preset's name). A master records the preset's settings as they were

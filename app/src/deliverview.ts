@@ -1,7 +1,7 @@
 // The words of the Deliver panel (checklist phase 07): what a master's state, a preset, the suggested level, the
 // package's readiness, progress and an issue are, in plain words. No page here, so it is tested under Node.
 
-import type { AssetList, DeliveryIssue, MasterRow, Plan, Preset, Stage } from "./booktypes.ts";
+import type { AssetList, DeliveryIssue, EqBand, EqShape, MasterRow, Plan, Preset, Stage } from "./booktypes.ts";
 
 /** A level in dB, with a real minus sign and one decimal. */
 export function db(x: number, unit = "dB"): string {
@@ -79,6 +79,7 @@ export const STAGE_WORDS: Record<Stage, string> = {
   high_pass: "High-pass",
   noise_reduction: "Noise reduction",
   expander: "Expander",
+  eq: "Equalisation",
   compressor: "Compressor",
   de_esser: "De-esser",
   gain: "Gain and trim",
@@ -92,6 +93,7 @@ export function presetStages(p: Preset): Stage[] {
   if (p.high_pass_hz) out.push("high_pass");
   if (p.noise_reduction) out.push("noise_reduction");
   if (p.expander) out.push("expander");
+  if (p.eq?.some((b) => b.gain_db !== 0)) out.push("eq");
   if (p.compressor) out.push("compressor");
   if (p.de_esser) out.push("de_esser");
   out.push("gain");
@@ -105,11 +107,37 @@ export function presetWords(p: Preset): string {
   if (p.high_pass_hz) parts.push(`high-pass ${p.high_pass_hz} Hz`);
   if (p.noise_reduction) parts.push(`noise reduction up to ${db(-p.noise_reduction.reduction_db)}`);
   if (p.expander) parts.push(`expander ${p.expander.ratio}:1 from ${p.expander.above_room_tone_db} dB above the room tone, up to ${db(-p.expander.range_db)}`);
+  if (p.eq?.length) parts.push(`equalisation ${eqWords(p.eq)}`);
   if (p.compressor) parts.push(`compressor ${p.compressor.ratio}:1 above ${db(p.compressor.threshold_db)}`);
   if (p.de_esser) parts.push(`de-esser from ${p.de_esser.frequency_hz} Hz, up to ${db(-p.de_esser.max_reduction_db)}`);
   parts.push(`gain ${db(p.gain_db)}`);
   if (p.limiter) parts.push(`limiter at ${db(p.limiter.ceiling_db, "dBFS")}`);
   return parts.join(", ");
+}
+
+export const EQ_SHAPE_WORDS: Record<EqShape, string> = { low_shelf: "low shelf", peak: "peak", high_shelf: "high shelf" };
+/** The most bands of equalisation, as the engine allows. */
+export const EQ_BANDS = 5;
+
+/** Bands of equalisation in words: "low shelf 150 Hz −2.0 dB, peak 2800 Hz +1.5 dB". */
+export function eqWords(bands: EqBand[]): string {
+  return bands.map((b) => `${EQ_SHAPE_WORDS[b.shape]} ${Math.round(b.hz)} Hz ${db(b.gain_db)}${b.shape === "peak" && b.q !== 1 ? ` (width ${b.q})` : ""}`).join(", ");
+}
+
+/** The equalisation typed in the preset's editor, band by band ("off" leaves a band out), or what is wrong with it. */
+export function eqFromFields(rows: { shape: string; hz: string; gain: string; q: string }[]): EqBand[] | string {
+  const out: EqBand[] = [];
+  for (const [i, r] of rows.entries()) {
+    if (r.shape === "off") continue;
+    const n = i + 1;
+    if (!(r.shape in EQ_SHAPE_WORDS)) return `Band ${n}: choose its shape, or off.`;
+    const hz = Number(r.hz.trim()), gain = Number(r.gain.trim()), q = r.q.trim() === "" ? 1 : Number(r.q.trim());
+    if (r.hz.trim() === "" || !Number.isFinite(hz) || hz < 20 || hz > 20000) return `Band ${n}: its frequency is 20 to 20000 Hz.`;
+    if (r.gain.trim() === "" || !Number.isFinite(gain) || Math.abs(gain) > 15) return `Band ${n}: its gain is −15 to +15 dB.`;
+    if (r.shape === "peak" && (!Number.isFinite(q) || q < 0.3 || q > 10)) return `Band ${n}: its width (Q) is 0.3 to 10.`;
+    out.push({ shape: r.shape as EqShape, hz, gain_db: gain, q: r.shape === "peak" ? q : 1 });
+  }
+  return out;
 }
 
 /** A starting preset for delivery to ACX: rumble removed, the level set by each chapter's trim, peaks held 1 dB

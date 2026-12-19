@@ -71,6 +71,8 @@
     "allow-edit-soften-plosives",
     "allow-edit-find-breaths",
     "allow-edit-lower-breaths",
+    "allow-edit-pickup-matches",
+    "allow-edit-match-pickup",
     "allow-edit-play",
     "allow-edit-preview",
     "allow-edit-pauses",

@@ -30,6 +30,10 @@ narrate-project: OpenStage Narrate book projects
   narrate-project demo-book FOLDER --hum    The same with a 60 Hz mains buzz (harmonics 1 to 5 and 7, from about
                                             -50 dB) under every take, and five seconds of the same room approved as
                                             room tone, for removing hum (7b.07)
+  narrate-project demo-book FOLDER --pickup The same with Chapter One in a fuller voice, and a pickup of its third
+                                            phrase recorded the next day (warmer, duller and quieter, over a louder
+                                            room), logged and placed, for matching it to the audio around it and
+                                            comparing the sessions' room tone (7b.08)
   narrate-project demo-book FOLDER --hours N
                                             A long book (checklist 8.02): credits, 2N chapters of 30 minutes, each
                                             its own take on disk, and a manuscript of about 300 pages. Generated
@@ -46,13 +50,14 @@ fn main() {
         Some("import") if args.len() == 3 => import_into(&args[1], &args[2]),
         Some("show") if args.len() == 2 => show(&args[1]),
         Some("lock") if args.len() == 2 => lock(&args[1]),
-        Some("demo-book") if args.len() == 2 => demo_book(&args[1], false, false, false, false, false, false),
-        Some("demo-book") if args.len() == 3 && args[2] == "--long" => demo_book(&args[1], true, false, false, false, false, false),
-        Some("demo-book") if args.len() == 3 && args[2] == "--noisy" => demo_book(&args[1], false, true, false, false, false, false),
-        Some("demo-book") if args.len() == 3 && args[2] == "--clicks" => demo_book(&args[1], false, false, true, false, false, false),
-        Some("demo-book") if args.len() == 3 && args[2] == "--plosives" => demo_book(&args[1], false, false, false, true, false, false),
-        Some("demo-book") if args.len() == 3 && args[2] == "--breaths" => demo_book(&args[1], false, false, false, false, true, false),
-        Some("demo-book") if args.len() == 3 && args[2] == "--hum" => demo_book(&args[1], false, false, false, false, false, true),
+        Some("demo-book") if args.len() == 2 => demo_book(&args[1], false, false, false, false, false, false, false),
+        Some("demo-book") if args.len() == 3 && args[2] == "--long" => demo_book(&args[1], true, false, false, false, false, false, false),
+        Some("demo-book") if args.len() == 3 && args[2] == "--noisy" => demo_book(&args[1], false, true, false, false, false, false, false),
+        Some("demo-book") if args.len() == 3 && args[2] == "--clicks" => demo_book(&args[1], false, false, true, false, false, false, false),
+        Some("demo-book") if args.len() == 3 && args[2] == "--plosives" => demo_book(&args[1], false, false, false, true, false, false, false),
+        Some("demo-book") if args.len() == 3 && args[2] == "--breaths" => demo_book(&args[1], false, false, false, false, true, false, false),
+        Some("demo-book") if args.len() == 3 && args[2] == "--hum" => demo_book(&args[1], false, false, false, false, false, true, false),
+        Some("demo-book") if args.len() == 3 && args[2] == "--pickup" => demo_book(&args[1], false, false, false, false, false, false, true),
         Some("demo-book") if args.len() == 4 && args[2] == "--hours" => match args[3].parse::<u32>() {
             Ok(h) if (1..=24).contains(&h) => long_book(&args[1], h),
             _ => Err("--hours takes a whole number from 1 to 24".into()),
@@ -179,8 +184,11 @@ fn lock(folder: &str) -> Result<(), String> {
 /// steady noise is about -55 dB RMS (white), and five seconds of the same room are recorded and approved as room tone.
 /// With `clicks`, Chapter One has five mouth clicks (`DEMO_CLICKS`); with `plosives`, five thumps (`DEMO_PLOSIVES`);
 /// with `breaths`, five breaths in its pauses (`DEMO_BREATHS`). With `hum`, a 60 Hz mains buzz (`DEMO_HUM`) is under
-/// every take, and five seconds of the quiet room with the same buzz are recorded and approved as room tone.
-fn demo_book(folder: &str, long: bool, noisy: bool, clicks: bool, plosives: bool, breaths: bool, hum: bool) -> Result<(), String> {
+/// every take, and five seconds of the quiet room with the same buzz are recorded and approved as room tone. With
+/// `pickup`, Chapter One is read in a fuller voice (`rich_reading`) and its third phrase has a pickup recorded the
+/// next day (`DEMO_PICKUP_DAY`: warmer, duller and quieter, over a louder, warmer room), logged and placed.
+#[allow(clippy::too_many_arguments)]
+fn demo_book(folder: &str, long: bool, noisy: bool, clicks: bool, plosives: bool, breaths: bool, hum: bool, pickup: bool) -> Result<(), String> {
     use narrate_core::project::model::*;
     use narrate_core::project::takes::{self, NewTake};
     use narrate_core::record::Finished;
@@ -213,7 +221,11 @@ fn demo_book(folder: &str, long: bool, noisy: bool, clicks: bool, plosives: bool
         let id = p.manifest.sections.iter().find(|s| s.spoken_heading == *heading).map(|s| s.id.clone()).ok_or_else(|| format!("the demo manuscript has no section {heading}"))?;
         p.apply(Op::SetRole { section: id.clone(), role: *role })?;
         let long_one = long && *heading == "Chapter Two";
-        let mut samples = demo_reading(RATE, if long_one { 240 } else { *phrases }, n as u32 + 1, if noisy { NOISY_ROOM } else { QUIET_ROOM }, clicks || plosives || breaths);
+        let mut samples = if pickup && *heading == "Chapter One" {
+            rich_reading(RATE, *phrases, 1, None)
+        } else {
+            demo_reading(RATE, if long_one { 240 } else { *phrases }, n as u32 + 1, if noisy { NOISY_ROOM } else { QUIET_ROOM }, clicks || plosives || breaths)
+        };
         if clicks && *heading == "Chapter One" {
             add_clicks(&mut samples, RATE);
         }
@@ -251,12 +263,16 @@ fn demo_book(folder: &str, long: bool, noisy: bool, clicks: bool, plosives: bool
         p.apply(Op::SetRoomTone { take, setup: RoomToneSetup { microphone: "Generated audio".into(), gain: String::new(), position: String::new(), approved: true } })?;
         p.save()?;
     }
+    if pickup {
+        demo_pickup(&mut p, &device)?;
+    }
     let extra = match (noisy, clicks, plosives, breaths, hum) {
         (true, ..) => ", a noisy room with approved room tone",
         (_, true, ..) => ", five mouth clicks in Chapter One",
         (_, _, true, ..) => ", five p and b thumps in Chapter One",
         (_, _, _, true, _) => ", five breaths in Chapter One's pauses",
         (.., true) => ", a 60 Hz mains hum with approved room tone",
+        _ if pickup => ", a pickup in Chapter One recorded the next day",
         _ => "",
     };
     println!("Made the demo book in {} ({} sections, generated audio{extra}).", p.root().display(), plan.len());
@@ -334,6 +350,103 @@ fn add_breaths(x: &mut [f32], rate: u32) {
             x[start + i] += (rms / level * y[i] * (std::f64::consts::PI * i as f64 / n as f64).sin()) as f32;
         }
     }
+}
+
+/// How the demo's pickup differs, recorded the next day: (warmth below about 180 Hz, presence at 2.8 kHz, level), dB.
+const DEMO_PICKUP_DAY: (f64, f64, f64) = (5.0, -4.0, -4.0);
+
+/// A reading laid out as `demo_reading`'s (a second of room, phrases of two seconds with 0.6 s pauses, three seconds
+/// of room at the end) in a fuller voice: a pitch gliding about 150 Hz with harmonics up to about 10 kHz, in syllables, over a
+/// quiet room; or, with `day` (a seed), over a louder room with most of its noise low, as another room would be.
+fn rich_reading(rate: u32, phrases: usize, seed: u64, warm_room: Option<u32>) -> Vec<f32> {
+    let r = rate as usize;
+    let n = r + phrases * 2 * r + phrases.saturating_sub(1) * 6 * r / 10 + 3 * r;
+    let mut s = seed.wrapping_mul(2862933555777941757).wrapping_add(3037000493) | 1;
+    let mut white = move || {
+        s ^= s << 13;
+        s ^= s >> 7;
+        s ^= s << 17;
+        (s >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0
+    };
+    let mut low = 0.0;
+    let mut phase = 0.0;
+    (0..n)
+        .map(|i| {
+            let t = i as f64 / rate as f64;
+            let from_first = i.checked_sub(r);
+            let speaking = from_first.is_some_and(|k| k % (26 * r / 10) < 2 * r && k / (26 * r / 10) < phrases);
+            let f = 150.0 * (1.0 + 0.12 * (std::f64::consts::TAU * (0.6 + seed as f64 * 0.17) * t).sin());
+            phase += std::f64::consts::TAU * f / rate as f64;
+            let voice = if speaking {
+                let u = (from_first.unwrap() % (26 * r / 10)) as f64 / rate as f64;
+                let swell = (std::f64::consts::PI * (u % 0.25) / 0.25).sin().powi(2) * (u / 0.02).min((2.0 - u) / 0.02).min(1.0);
+                0.04 * swell * (1..=60).map(|h| (h as f64 * phase).sin() / h as f64).sum::<f64>()
+            } else {
+                0.0
+            };
+            let w = white();
+            let room = match warm_room {
+                Some(_) => {
+                    // Most of its noise below about 1 kHz, steady over 10 ms as a room's is.
+                    low += 0.12 * (w - low);
+                    0.0006 * (0.3 * w + 2.5 * low)
+                }
+                None => QUIET_ROOM as f64 * w,
+            };
+            (voice + room) as f32
+        })
+        .collect()
+}
+
+/// The demo's pickup for Chapter One's third phrase (1 + 2 × 2.6 = 6.2 s to 8.2 s): logged by a listener, recorded the
+/// next day in a voice warmer, duller and quieter than the evening's (`DEMO_PICKUP_DAY`) over a louder room, and placed
+/// over 5.65 s to 8.75 s with 0.55 s of its own room either side.
+fn demo_pickup(p: &mut Project, device: &narrate_core::project::model::DeviceInfo) -> Result<(), String> {
+    use narrate_core::eq::Eq;
+    use narrate_core::project::model::*;
+    use narrate_core::project::proof::PickupText;
+    use narrate_core::project::takes::{self, NewTake};
+    use narrate_core::project::timeline::Edit;
+    use narrate_core::record::Finished;
+    use narrate_core::wav::{self, WavFormat};
+    const RATE: u32 = 48000;
+    let section = p.manifest.sections.iter().find(|s| s.spoken_heading == "Chapter One").map(|s| s.id.clone()).ok_or("the demo has no Chapter One")?;
+    let block = p.manifest.sections.iter().find(|s| s.id == section).and_then(|s| s.blocks.first().cloned());
+    let evening = p.manifest.takes.iter().find(|t| t.section.as_deref() == Some(section.as_str())).map(|t| t.started.clone()).ok_or("Chapter One has no take")?;
+    let next_day = narrate_core::report::utc_at(narrate_core::sessions::parse_utc(&evening).unwrap_or(0.0) as i64 + 86_400);
+    let secs = |s: f64| (s * RATE as f64) as u64;
+    p.apply(Op::AddPickup {
+        section: section.clone(),
+        position: secs(6.2),
+        span: secs(2.0),
+        block,
+        text: PickupText { kind: PickupKind::Misread, replacement: "lit one by one".into(), context_before: "The lamps along the harbour were".into(), context_after: "and the ledger lay open".into(), note: "read as \"lit one after another\"".into(), clip: false },
+        by: "Proof listener".into(),
+        at: evening.clone(),
+    })?;
+    let pickup = p.manifest.pickups.last().map(|k| k.id.clone()).ok_or("the pickup was not logged")?;
+    let (warmth, presence, level) = DEMO_PICKUP_DAY;
+    let day = [EqBand { shape: EqShape::LowShelf, hz: 180.0, gain_db: warmth, q: 1.0 }, EqBand { shape: EqShape::Peak, hz: 2800.0, gain_db: presence, q: 1.0 }];
+    let mut eq = Eq::new(&day, RATE).ok_or("the pickup's day has no change")?;
+    let gain = 10f64.powf(level / 20.0);
+    // The voice is changed by the day; the room it is recorded in is added after, as it is not the voice.
+    let voice: Vec<f64> = rich_reading(RATE, 1, 2, None).iter().map(|&v| eq.run(v as f64) * gain).collect();
+    let room = rich_reading(RATE, 0, 3, Some(2));
+    let samples: Vec<f32> = voice.iter().enumerate().map(|(i, v)| (v + room.get(i % room.len()).copied().unwrap_or(0.0) as f64) as f32).collect();
+    let (take, path) = takes::begin(p, NewTake { kind: TakeKind::Reading, section: Some(&section), device: device.clone(), sample_rate: RATE, bits: 24 })?;
+    wav::write_all(&path, WavFormat::pcm(RATE, 1, 24), &samples).map_err(|e| e.to_string())?;
+    takes::finish(p, &take, &Finished { frames: samples.len() as u64, interrupted: None, overruns_at: vec![], overrun_frames: 0 })?;
+    let (t2, day2) = (take.clone(), next_day.clone());
+    p.commit_direct(move |m| {
+        if let Some(t) = m.takes.iter_mut().find(|t| t.id == t2) {
+            t.started = day2;
+        }
+        Ok(())
+    })?;
+    p.apply(Op::PickupRecorded { pickup: pickup.clone(), take: take.clone(), by: "N. Reader".into(), at: next_day.clone() })?;
+    // The pickup's phrase starts 1 s into its take; 0.55 s before it to 0.55 s after its end replaces 5.65 s to 8.75 s.
+    p.apply(Op::PlacePickup { pickup, edit: Edit::Replace { from: secs(5.65), to: secs(8.75), take, start: secs(0.45), len: secs(3.1), crossfade: 480 }, by: "N. Reader".into(), at: next_day })?;
+    p.save()
 }
 
 /// The demo's mains hum: a 60 Hz ground-loop buzz, (harmonic, rms), the fundamental and odd harmonics strongest.

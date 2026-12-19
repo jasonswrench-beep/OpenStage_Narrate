@@ -8,7 +8,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { AssetCheck, BookView, DeliverFinished, DeliverView, MasterRow, Op, Plan, Preset, PresetChoice, ProjectView, SplitSuggestion, Stage } from "./booktypes.ts";
 import { button, el, inputValue, say, type Child } from "./dom.ts";
-import { clock, db, deliveryPreset, parseClock, issueWords, measuredWords, planWords, presetStages, presetWords, progressWords, readyWords, STAGE_WORDS, stateWords } from "./deliverview.ts";
+import { clock, db, deliveryPreset, EQ_BANDS, EQ_SHAPE_WORDS, eqFromFields, parseClock, issueWords, measuredWords, planWords, presetStages, presetWords, progressWords, readyWords, STAGE_WORDS, stateWords } from "./deliverview.ts";
 
 export interface DeliverHooks {
   setView(v: BookView): void;
@@ -161,6 +161,7 @@ function presetEditor(p: Preset): HTMLElement {
     f("pre-nr", "Noise reduction, at most (dB)", p.noise_reduction?.reduction_db, "0 to 30; learned from the approved room tone; empty: off"),
     f("pre-exp", "Expander opens above the room tone (dB)", p.expander?.above_room_tone_db, "0 to 30; lowers the gaps between phrases; empty: off"),
     f("pre-exr", "Expander lowers the gaps by at most (dB)", p.expander?.range_db ?? 6, "0 to 20"),
+    eqFields(p),
     f("pre-cthr", "Compressor threshold (dB)", p.compressor?.threshold_db, "−60 to 0; empty: no compressor"),
     f("pre-crat", "Compressor ratio", p.compressor?.ratio ?? 2, "1 to 20"),
     f("pre-dfreq", "De-esser from (Hz)", p.de_esser?.frequency_hz, "2000 to 12000; empty: no de-esser"),
@@ -176,10 +177,14 @@ function presetEditor(p: Preset): HTMLElement {
         const hp = num("pre-hp"), cthr = num("pre-cthr"), crat = num("pre-crat"), dfreq = num("pre-dfreq"), dthr = num("pre-dthr"), gain = num("pre-gain"), lim = num("pre-lim");
         if ([hp, cthr, crat, dfreq, dthr, gain, lim].some((x) => Number.isNaN(x))) return say("Each setting is a number, or empty for off.");
         const removeHum = (document.getElementById("pre-hum") as HTMLInputElement | null)?.checked ?? false;
+        const value = (id: string) => (document.getElementById(id) as HTMLInputElement | HTMLSelectElement | null)?.value ?? "";
+        const eq = eqFromFields(Array.from({ length: EQ_BANDS }, (_, i) => ({ shape: value(`pre-eq${i + 1}-shape`), hz: value(`pre-eq${i + 1}-hz`), gain: value(`pre-eq${i + 1}-gain`), q: value(`pre-eq${i + 1}-q`) })));
+        if (typeof eq === "string") return say(eq);
         const next: Preset = {
           ...p,
           high_pass_hz: hp,
           remove_hum: removeHum,
+          eq,
           noise_reduction: nr === null ? null : { reduction_db: nr },
           expander: exp === null ? null : { above_room_tone_db: exp, ratio: p.expander?.ratio ?? 2, range_db: exr ?? 6, release_ms: p.expander?.release_ms ?? 150 },
           compressor: cthr === null ? null : { threshold_db: cthr, ratio: crat ?? 2, attack_ms: 10, release_ms: 150, makeup_db: 0 },
@@ -195,6 +200,36 @@ function presetEditor(p: Preset): HTMLElement {
         hooks.render();
       }),
     ),
+  );
+}
+
+/** The preset's bands of equalisation (7b.08): each a shape (or off), a frequency, a gain, and a width for a peak. */
+function eqFields(p: Preset): HTMLElement {
+  const bands = p.eq ?? [];
+  const rows = Array.from({ length: EQ_BANDS }, (_, i) => {
+    const b = bands[i];
+    const id = `pre-eq${i + 1}`;
+    const shape = el(
+      "select",
+      { id: `${id}-shape` },
+      ...(["off", "low_shelf", "peak", "high_shelf"] as const).map((s) => el("option", { value: s, selected: (b?.shape ?? "off") === s }, s === "off" ? "Off" : EQ_SHAPE_WORDS[s].charAt(0).toUpperCase() + EQ_SHAPE_WORDS[s].slice(1))),
+    );
+    const input = (part: string, label: string, value: number | undefined) => el("label", { class: "inline-label", for: `${id}-${part}` }, `${label} `, el("input", { type: "text", inputmode: "decimal", id: `${id}-${part}`, class: "number-input", value: value === undefined ? "" : String(value) }));
+    return el(
+      "div",
+      { class: "actions", role: "group", "aria-label": `Band ${i + 1}` },
+      el("label", { class: "inline-label", for: `${id}-shape` }, `Band ${i + 1} `, shape),
+      input("hz", "Frequency (Hz)", b?.hz),
+      input("gain", "Gain (dB)", b?.gain_db),
+      input("q", "Width, for a peak (Q)", b?.q),
+    );
+  });
+  return el(
+    "fieldset",
+    { class: "field", "aria-describedby": "pre-eq-hint" },
+    el("legend", {}, "Equalisation"),
+    el("p", { id: "pre-eq-hint", class: "muted" }, `Up to ${EQ_BANDS} bands, after the expander: a low shelf raises or lowers everything below its frequency, a high shelf everything above, a peak a band around it (a higher width number is narrower). Gain −15 to +15 dB; a band left off is not used.`),
+    ...rows,
   );
 }
 
@@ -256,7 +291,7 @@ function listeningOptions(): HTMLElement {
     i.addEventListener("change", () => onChange(i.checked));
     return el("label", { class: "inline-label", for: id }, i, ` ${label}`);
   };
-  const stages: Stage[] = ["hum", "high_pass", "noise_reduction", "expander", "compressor", "de_esser", "gain", "limiter"];
+  const stages: Stage[] = ["hum", "high_pass", "noise_reduction", "expander", "eq", "compressor", "de_esser", "gain", "limiter"];
   return el(
     "fieldset",
     {},

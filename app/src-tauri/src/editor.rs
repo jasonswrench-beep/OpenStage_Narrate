@@ -14,6 +14,7 @@ use narrate_core::project::{Op, Project};
 use narrate_core::render::{self, Bleed, Renderer};
 use narrate_core::declick::{self, Click};
 use narrate_core::breaths::{self, Breath};
+use narrate_core::{sessions, tonematch};
 use narrate_core::deplosive::{self, Plosive};
 use narrate_core::repair::{self, Prepared};
 use serde::Serialize;
@@ -425,6 +426,43 @@ pub async fn edit_lower_breaths(section: String, spans: Vec<(u64, u64)>, by_db: 
     b.view()
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MatchScan {
+    /// The edit revision measured.
+    revision: u64,
+    pickups: Vec<tonematch::PickupMatch>,
+    sessions: Vec<sessions::SessionRoom>,
+}
+
+/// The chapter's recording sessions with their room tone compared, and each placed pickup with the match suggested
+/// for it (checklist 7b.08), measured on a copy of the chapter.
+#[tauri::command]
+pub async fn edit_pickup_matches(section: String, book: State<'_, BookState>) -> Result<MatchScan, String> {
+    let (root, m, revision) = {
+        let b = book.lock().unwrap();
+        let p = project(&b)?;
+        (p.root().to_path_buf(), p.manifest.clone(), timeline_of(p, &section)?.revision)
+    };
+    let sessions = sessions::compare(&root, &m, &section)?;
+    let pickups = tonematch::scan(&root, &m, &section)?;
+    Ok(MatchScan { revision, pickups, sessions })
+}
+
+/// Matches a placed pickup to the audio around it, as one edit: worked out again from the chapter as it is now, so
+/// what is kept is what the audio says, not an older measurement.
+#[tauri::command]
+pub async fn edit_match_pickup(section: String, pickup: String, book: State<'_, BookState>, editor: State<'_, EditorState>) -> Result<crate::book::BookView, String> {
+    let mut b = book.lock().unwrap();
+    let p = b.project.as_mut().ok_or("Open a project first.")?;
+    let pm = tonematch::for_pickup(p.root(), &p.manifest, &section, &pickup)?;
+    let edit = tonematch::edit(&pm)?;
+    p.apply(Op::Edit { section, edit })?;
+    p.save()?;
+    editor.lock().unwrap().rebuild = None;
+    b.view()
+}
+
 /// The pauses in `[from, to)`, for choosing a phrase boundary.
 #[tauri::command]
 pub async fn edit_pauses(section: String, from: u64, to: u64, book: State<'_, BookState>) -> Result<Vec<(u64, u64)>, String> {
@@ -455,7 +493,7 @@ pub async fn edit_pickup_bounds(take: String, book: State<'_, BookState>) -> Res
         section: String::new(),
         sample_rate: t.sample_rate,
         ripple: true,
-        segments: vec![Segment { id: "g-0".into(), source: Source::Take { take: take.clone(), start: 0 }, len: t.frames, gain_db: 0.0, fade_in: 0, fade_out: 0, crossfade: 0 }],
+        segments: vec![Segment { id: "g-0".into(), source: Source::Take { take: take.clone(), start: 0 }, len: t.frames, gain_db: 0.0, fade_in: 0, fade_out: 0, crossfade: 0, tone_match: None }],
         revision: 0,
         undo: vec![],
         redo: vec![],
@@ -562,7 +600,7 @@ pub fn edit_punch_finish(crossfade_ms: f64, booth: State<BoothState>, book: Stat
         section: String::new(),
         sample_rate: t.sample_rate,
         ripple: true,
-        segments: vec![Segment { id: "g-0".into(), source: Source::Take { take: t.id.clone(), start: 0 }, len: t.frames, gain_db: 0.0, fade_in: 0, fade_out: 0, crossfade: 0 }],
+        segments: vec![Segment { id: "g-0".into(), source: Source::Take { take: t.id.clone(), start: 0 }, len: t.frames, gain_db: 0.0, fade_in: 0, fade_out: 0, crossfade: 0, tone_match: None }],
         revision: 0,
         undo: vec![],
         redo: vec![],

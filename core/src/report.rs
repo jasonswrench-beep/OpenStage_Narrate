@@ -254,7 +254,11 @@ pub fn finding_sentence(x: &Finding) -> String {
 
 /// The current time in UTC as ISO 8601 ("2026-11-27T10:00:00Z"), without a date library.
 pub fn utc_now() -> String {
-    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) as i64;
+    utc_at(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) as i64)
+}
+
+/// A time in seconds since 1970 in UTC as ISO 8601, as `utc_now` writes it.
+pub fn utc_at(secs: i64) -> String {
     let (days, rem) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
     // Civil date from days since 1970-01-01 (Howard Hinnant's algorithm).
     let z = days + 719_468;

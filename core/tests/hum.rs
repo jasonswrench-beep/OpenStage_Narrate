@@ -100,6 +100,7 @@ fn preset(remove_hum: bool) -> Preset {
         setup: "Test signal".into(),
         high_pass_hz: Some(80.0),
         remove_hum,
+        eq: Vec::new(),
         noise_reduction: None,
         expander: None,
         compressor: None,

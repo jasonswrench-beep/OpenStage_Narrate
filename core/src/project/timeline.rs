@@ -86,6 +86,10 @@ pub enum Edit {
     /// turned down (checklist 7b.05). Outside the burst the repair take is the audio as it was, so its joins have no
     /// crossfade either. Taken back on its own with `UndoRebuild`.
     Soften { from: u64, to: u64, take: String, start: u64 },
+    /// Matches a pickup's range to the audio around it (checklist 7b.08): every piece of it is heard with this level
+    /// change and equalisation, on top of its own gain. None takes a match back. The takes are untouched, and the
+    /// pieces keep their take, so the pickup's fix is still found in the chapter.
+    Match { from: u64, to: u64, tone: Option<ToneMatch> },
 }
 
 /// What a take is, as an edit needs to know it.
@@ -156,7 +160,7 @@ pub fn length(segments: &[Segment]) -> u64 {
 }
 
 fn silence(id: String, len: u64) -> Segment {
-    Segment { id, source: Source::Silence, len, gain_db: 0.0, fade_in: 0, fade_out: 0, crossfade: 0 }
+    Segment { id, source: Source::Silence, len, gain_db: 0.0, fade_in: 0, fade_out: 0, crossfade: 0, tone_match: None }
 }
 
 /// The audio past each side of a segment's edges: (before its start, after its end).
@@ -304,7 +308,7 @@ impl Ctx<'_> {
         if len == 0 || start + len > t.frames {
             return Err("that stretch is not inside the take".into());
         }
-        Ok(Segment { id: self.ids.next(), source: Source::Take { take: take.into(), start }, len, gain_db: 0.0, fade_in: 0, fade_out: 0, crossfade: 0 })
+        Ok(Segment { id: self.ids.next(), source: Source::Take { take: take.into(), start }, len, gain_db: 0.0, fade_in: 0, fade_out: 0, crossfade: 0, tone_match: None })
     }
 
     /// Room tone `len` long, as pieces from different places in the clip joined by crossfades, so a long fill does
@@ -340,7 +344,7 @@ impl Ctx<'_> {
             let piece = left.min(usable - xf);
             let room = usable - piece;
             let start = margin + (seed * room as f64) as u64;
-            let mut s = Segment { id: self.ids.next(), source: Source::Take { take: id.clone(), start }, len: piece, gain_db, fade_in: 0, fade_out: 0, crossfade: 0 };
+            let mut s = Segment { id: self.ids.next(), source: Source::Take { take: id.clone(), start }, len: piece, gain_db, fade_in: 0, fade_out: 0, crossfade: 0, tone_match: None };
             if !pieces.is_empty() {
                 s.crossfade = xf;
             }
@@ -437,6 +441,21 @@ fn compute(m: &Manifest, tl: &Timeline, edit: &Edit, cx: &mut Ctx) -> Result<Edi
             }
             let s = set_gain(segs, *from, *to, |_| *gain_db, cx)?;
             Edited { segments: s, label: format!("Gain {gain_db:+.1} dB, {} to {}", c(*from), c(*to)), joins: vec![*from, *to] }
+        }
+        Edit::Match { from, to, tone } => {
+            check_range(segs, *from, *to)?;
+            if let Some(t) = tone {
+                if !t.gain_db.is_finite() || t.gain_db.abs() > MAX_GAIN_DB {
+                    return Err(format!("a match changes the level by up to {MAX_GAIN_DB} dB either way"));
+                }
+                crate::eq::check(&t.eq)?;
+            }
+            let s = set_pieces(segs, *from, *to, |seg| seg.tone_match = tone.clone(), cx)?;
+            let label = match tone {
+                Some(_) => format!("Match {} to {} to the audio around it", c(*from), c(*to)),
+                None => format!("Take back the match, {} to {}", c(*from), c(*to)),
+            };
+            Edited { segments: s, label, joins: vec![*from, *to] }
         }
         Edit::TurnDown { from, to, by_db } => {
             check_range(segs, *from, *to)?;
@@ -637,12 +656,17 @@ fn compute(m: &Manifest, tl: &Timeline, edit: &Edit, cx: &mut Ctx) -> Result<Edi
 /// Gives each piece of `[from, to)` a new gain worked out from the one it has. A join between pieces now at
 /// different gains gets a short crossfade (the renderer makes it a straight ramp, since both sides are the same audio).
 fn set_gain(segs: &[Segment], from: u64, to: u64, gain: impl Fn(f64) -> f64, cx: &mut Ctx) -> Result<Vec<Segment>, String> {
+    set_pieces(segs, from, to, |seg| seg.gain_db = gain(seg.gain_db), cx)
+}
+
+/// Changes every piece of a range (cut at its ends), with a crossfade at each end so the change is not abrupt.
+fn set_pieces(segs: &[Segment], from: u64, to: u64, change: impl Fn(&mut Segment), cx: &mut Ctx) -> Result<Vec<Segment>, String> {
     let join = cx.join();
     let mut s = segs.to_vec();
     let i = cut(&mut s, from, &mut cx.ids)?;
     let j = cut(&mut s, to, &mut cx.ids)?;
     for seg in &mut s[i..j] {
-        seg.gain_db = gain(seg.gain_db);
+        change(seg);
     }
     if let Some(seg) = s.get_mut(i) {
         if i > 0 && seg.crossfade == 0 {

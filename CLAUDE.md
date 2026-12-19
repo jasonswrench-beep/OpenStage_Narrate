@@ -60,7 +60,13 @@ on `ROADMAP.md` is agreed with the owner first. The product proposal is `docs/so
   harmonics, lines standing out of a fine spectrum of the approved room tone) and removes it with a narrow notch at
   each line found, none when none is found: the first mastering stage, a preset's `remove_hum`, the master's
   `hum_removed_hz`; `demo-book FOLDER --hum` puts a 60 Hz buzz under every take and its room tone, and
-  `drive-hum.mjs` drives it in the delivery panel.
+  `drive-hum.mjs` drives it in the delivery panel. `core/src/eq.rs` is the equaliser (7b.08: up to five shelf and
+  peak bands), a mastering stage after the expander and, per piece, a pickup's match: `core/src/sessions.rs` groups
+  takes into recording sessions and compares each session's room tone in a chapter; `core/src/tonematch.rs` suggests
+  a level and bands that make a placed pickup's speech sound like the speech around it, kept as `Edit::Match` (the
+  pieces keep their take; the renderer applies `tone_match`). `core/tests/matching.rs` tests both; `demo-book
+  FOLDER --pickup` places a pickup recorded the next day in Chapter One, and `drive-match.mjs` drives the editor's
+  Pickups and sessions group and the preset's equalisation.
   `core/tests/editing.rs` is the gate's engine half. The editor window:
   `app/src/editor.ts` (with `editview.ts` for its words, places and keys, tested under Node) and
   `app/src-tauri/src/editor.rs` (the edit in words and numbers, peaks, listening to the edit as it is or tried,

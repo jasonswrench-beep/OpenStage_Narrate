@@ -4,13 +4,14 @@
 //!
 //! Stages, in order: hum removal (checklist 7b.07, `hum.rs`: notches at the mains hum found in the room tone, none
 //! when none was found), high-pass (a second-order Butterworth), noise reduction learned from the room tone and a gentle
-//! downward expander (checklist 7b.01, `denoise.rs`), compression (feed-forward, on the signal's power),
+//! downward expander (checklist 7b.01, `denoise.rs`), a few bands of equalisation (checklist 7b.08, `eq.rs`), compression (feed-forward, on the signal's power),
 //! de-essing (wideband: turns the voice down briefly while the band above its frequency is loud; with nothing to
 //! reduce it passes the signal through exactly), gain, and a lookahead limiter that lets no sample past its ceiling. Every stage can be
 //! bypassed for listening. The noise reduction and the limiter delay the audio, and the chain removes those delays,
 //! so a processed master lines up sample for sample with the edit.
 
 use crate::denoise::{self, Denoiser, Expander, NoiseProfile};
+use crate::eq::{self, Eq};
 use crate::hum::{self, Hum, Notches};
 use crate::project::model::{Compressor, DeEsser, Limiter, Preset};
 use std::collections::VecDeque;
@@ -22,6 +23,7 @@ pub enum Stage {
     HighPass,
     NoiseReduction,
     Expander,
+    Eq,
     Compressor,
     DeEsser,
     Gain,
@@ -53,6 +55,7 @@ pub fn check(p: &Preset) -> Result<(), String> {
         in_range("the expander's largest reduction (dB)", e.range_db, 0.0, 20.0)?;
         in_range("the expander's release (ms)", e.release_ms, 20.0, 2000.0)?;
     }
+    eq::check(&p.eq)?;
     if let Some(c) = &p.compressor {
         in_range("the compressor's threshold (dB)", c.threshold_db, -60.0, 0.0)?;
         in_range("the compressor's ratio", c.ratio, 1.0, 20.0)?;
@@ -275,6 +278,7 @@ pub struct Chain {
     denoise_in: u64,
     denoise_out: u64,
     expander: Option<Expander>,
+    eq: Option<Eq>,
     comp: Option<Comp>,
     de_ess: Option<DeEss>,
     gain: f64,
@@ -305,6 +309,7 @@ impl Chain {
                 .filter(|_| on(Stage::Expander))
                 .zip(room)
                 .map(|(e, r)| Expander::new(r.at_expander_db + e.above_room_tone_db, e.ratio, e.range_db, e.release_ms, rate)),
+            eq: p.filter(|_| on(Stage::Eq)).and_then(|p| Eq::new(&p.eq, rate)),
             comp: p.and_then(|p| p.compressor.as_ref()).filter(|_| on(Stage::Compressor)).map(|c| Comp::new(c, rate)),
             de_ess: p.and_then(|p| p.de_esser.as_ref()).filter(|_| on(Stage::DeEsser)).map(|d| DeEss::new(d, rate)),
             gain: if on(Stage::Gain) { db(gain_db) } else { 1.0 },
@@ -350,6 +355,9 @@ impl Chain {
             }
         }
         if let Some(e) = &mut self.expander {
+            y = e.run(y);
+        }
+        if let Some(e) = &mut self.eq {
             y = e.run(y);
         }
         if let Some(c) = &mut self.comp {
@@ -419,7 +427,7 @@ mod tests {
     const RATE: u32 = 44100;
 
     fn preset() -> Preset {
-        Preset { name: "Test".into(), narrator: String::new(), setup: String::new(), high_pass_hz: None, remove_hum: false, noise_reduction: None, expander: None, compressor: None, de_esser: None, gain_db: 0.0, limiter: None }
+        Preset { name: "Test".into(), narrator: String::new(), setup: String::new(), high_pass_hz: None, remove_hum: false, noise_reduction: None, expander: None, eq: Vec::new(), compressor: None, de_esser: None, gain_db: 0.0, limiter: None }
     }
 
     fn tone(hz: f64, amp: f64, secs: f64) -> Vec<f32> {
@@ -428,6 +436,25 @@ mod tests {
 
     fn peak(x: &[f32]) -> f64 {
         x.iter().fold(0f64, |m, &v| m.max(v.abs() as f64))
+    }
+
+    #[test]
+    fn the_equalisation_stage_shapes_the_tone_and_bypasses() {
+        use crate::project::model::{EqBand, EqShape};
+        let mut p = preset();
+        p.eq = vec![EqBand { shape: EqShape::Peak, hz: 3000.0, gain_db: 6.0, q: 1.0 }, EqBand { shape: EqShape::LowShelf, hz: 150.0, gain_db: -4.0, q: 1.0 }];
+        assert!(check(&p).is_ok());
+        let level = |hz: f64, bypass: &[Stage]| {
+            let y = apply(&p, RATE, bypass, &tone(hz, 0.1, 1.0));
+            rms_db(&y[y.len() / 2..]) - rms_db(&tone(hz, 0.1, 1.0)[y.len() / 2..])
+        };
+        assert!((level(3000.0, &[]) - 6.0).abs() < 0.1, "{}", level(3000.0, &[]));
+        assert!((level(50.0, &[]) + 4.0).abs() < 0.3, "{}", level(50.0, &[]));
+        assert!(level(1000.0, &[]).abs() < 1.5);
+        let x = tone(3000.0, 0.1, 0.5);
+        assert_eq!(apply(&p, RATE, &[Stage::Eq], &x), x, "bypassed, it is not there");
+        p.eq[0].gain_db = 20.0;
+        assert!(check(&p).unwrap_err().contains("band 1's gain"));
     }
 
     #[test]

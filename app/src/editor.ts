@@ -9,11 +9,11 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { BookView, Breath, BreathScan, Click, ClickScan, Edit, Plosive, PlosiveScan, EditView, MarkLink, Op, ProjectView, PunchDone, Section, Tried } from "./booktypes.ts";
+import type { BookView, Breath, BreathScan, Click, ClickScan, Edit, MatchScan, PickupMatch, Plosive, PlosiveScan, EditView, MarkLink, Op, ProjectView, PunchDone, Section, Tried } from "./booktypes.ts";
 import { frameClock } from "./boothview.ts";
 import { button, el, say, type Child } from "./dom.ts";
 import { commandHeld, KEYS } from "./keys.ts";
-import { BREATH_LOWER_DB, BREATH_LOWER_MAX_DB, breathLowerAmount, breathLowered, breathsToLower, breathSummary, breathWords, bandAt, bleedWords, clickListenRange, clickRepair, clicksToRepair, clickSummary, clickWords, CLICKS_SHOWN, plosiveSoftened, plosiveSummary, plosivesToSoften, plosiveWords, follow, freqTicks, issueWords, joinNear, lengthChangeWords, linkSummary, moveFor, nearestPause, opening, parseSpectrogram, placeWords, REPAIR_KINDS, repairListenRange, repairRefusal, repairStillFits, rippleWords, seconds, segmentAt, shade, snapSelection, spectroWords, waveKeys, zoom, type Place, type RepairKind, type Spectro, type Window } from "./editview.ts";
+import { BREATH_LOWER_DB, BREATH_LOWER_MAX_DB, breathLowerAmount, breathLowered, breathsToLower, breathSummary, breathWords, bandAt, bleedWords, clickListenRange, clickRepair, clicksToRepair, clickSummary, clickWords, CLICKS_SHOWN, matchListenRange, matchSummary, matchWords, sessionWords, plosiveSoftened, plosiveSummary, plosivesToSoften, plosiveWords, follow, freqTicks, issueWords, joinNear, lengthChangeWords, linkSummary, moveFor, nearestPause, opening, parseSpectrogram, placeWords, REPAIR_KINDS, repairListenRange, repairRefusal, repairStillFits, rippleWords, seconds, segmentAt, shade, snapSelection, spectroWords, waveKeys, zoom, type Place, type RepairKind, type Spectro, type Window } from "./editview.ts";
 
 export interface EditorHooks {
   setView(v: BookView): void;
@@ -948,6 +948,120 @@ function breathSelect(b: Breath, index: number): void {
   say(`Breath ${index + 1} selected.`);
 }
 
+// ---- Pickups matched to their session (7b.08) ------------------------------------------------------------------
+
+/** The last comparison of sessions and pickups, for the revision it measured. */
+let matchScan: { section: string; revision: number; scan: MatchScan } | null = null;
+let matchSearching = false;
+
+function matchNow(): typeof matchScan {
+  return matchScan && ev && matchScan.section === ev.section && matchScan.revision === ev.revision ? matchScan : null;
+}
+
+async function matchFind(focus = true, then?: string): Promise<void> {
+  if (!ev || matchSearching) return;
+  const section = ev.section;
+  matchSearching = true;
+  say("Comparing the chapter's recording sessions and its pickups…");
+  hooks.render();
+  try {
+    const scan = await call<MatchScan>("edit_pickup_matches", { section });
+    if (!scan || !ev || ev.section !== section) return;
+    matchScan = { section, revision: scan.revision, scan };
+    say(then ?? matchSummary(scan));
+  } finally {
+    matchSearching = false;
+    hooks.render();
+    if (focus) document.getElementById("match-find")?.focus();
+  }
+}
+
+/** Keeps a pickup's match (worked out again from the chapter as it is), as one edit; then compares again. */
+async function matchKeep(pm: PickupMatch): Promise<void> {
+  const c = matchNow();
+  if (!c || !ev || busy) return;
+  busy = true;
+  try {
+    const v = await call<BookView>("edit_match_pickup", { section: c.section, pickup: pm.pickup });
+    if (!v) return;
+    stale = true;
+    hooks.setView(v);
+  } finally {
+    busy = false;
+  }
+  await matchFind(false, `Pickup ${pm.pickup} matched to the audio around it, as one edit. Listen at its joins; take it back from the list, or undo.`);
+}
+
+/** Takes a pickup's match back, whenever it was made. */
+async function matchTakeBack(pm: PickupMatch): Promise<void> {
+  const c = matchNow();
+  if (!c || !ev || busy) return;
+  busy = true;
+  try {
+    const v = await call<BookView>("book_apply", { op: { op: "edit", section: c.section, edit: { edit: "match", from: pm.from, to: pm.to, tone: null } } });
+    if (!v) return;
+    stale = true;
+    hooks.setView(v);
+  } finally {
+    busy = false;
+  }
+  await matchFind(false, `Pickup ${pm.pickup} is back as it was recorded; the match is taken back.`);
+}
+
+/** Plays a pickup with a second either side: as recorded (before) or matched (after: kept, or tried and not kept). */
+async function matchHear(pm: PickupMatch, after: boolean): Promise<void> {
+  if (!ev) return;
+  const [from, to] = matchListenRange(pm, ev.rate, ev.length);
+  const what = `pickup ${pm.pickup}, a second either side`;
+  if (pm.matched) {
+    if (after) return play(from, to, null, `Listening after: ${what}, matched.`);
+    return play(from, to, { edit: "match", from: pm.from, to: pm.to, tone: null }, `Listening before: ${what}, as recorded.`);
+  }
+  if (!after) return play(from, to, null, `Listening before: ${what}, as recorded.`);
+  const s = pm.suggestion;
+  if (!s || (s.gainDb === 0 && s.eq.length === 0)) return say("There is no match to try for this pickup.");
+  await play(from, to, { edit: "match", from: pm.from, to: pm.to, tone: { pickup: pm.pickup, gain_db: s.gainDb, eq: s.eq } }, `Listening after: ${what}, matched (tried, not kept).`);
+}
+
+/** Pickups and sessions (7b.08): each session's room tone compared, each placed pickup's match heard and kept or
+ * taken back. */
+function matchGroup(v: EditView, disabled: boolean): HTMLElement {
+  const c = matchNow();
+  const outdated = !!matchScan && matchScan.section === v.section && !c;
+  const small = "button button--small";
+  return el(
+    "fieldset",
+    { class: "editor-group", disabled },
+    el("legend", {}, "Pickups and sessions"),
+    el("p", { class: "muted" }, "Compares the room tone of each recording session in the chapter, and the tone and level of each placed pickup with the audio around it. A match is a level change and a few bands of equalisation over the pickup, as one edit; the take is not changed. Listen to each before and after."),
+    el("div", { class: "actions" }, button(matchSearching ? "Comparing…" : c ? "Compare again" : "Compare sessions and pickups", () => void matchFind(), { class: small, id: "match-find", "data-key": "match-find", disabled: matchSearching })),
+    outdated && el("p", { id: "match-summary" }, "The chapter has changed since the comparison; compare again."),
+    c && el("p", { id: "match-summary" }, matchSummary(c.scan)),
+    c && c.scan.sessions.length > 1 && el("ul", { id: "sessions-list" }, ...c.scan.sessions.map((s) => el("li", { class: s.warning || s.unsure ? "needs-review" : undefined, "data-key": `session-${s.session}` }, sessionWords(s)))),
+    c &&
+      c.scan.pickups.length > 0 &&
+      el(
+        "ol",
+        { class: "clicks-list", id: "matches-list" },
+        ...c.scan.pickups.map((pm) => {
+          const id = pm.pickup;
+          const can = !!pm.suggestion && !(pm.suggestion.gainDb === 0 && pm.suggestion.eq.length === 0);
+          return el(
+            "li",
+            { "data-key": `match-${id}` },
+            el("span", {}, matchWords(pm, v.rate)),
+            " ",
+            button("Before", () => void matchHear(pm, false), { class: small, "aria-label": `Listen before, pickup ${id}`, "data-key": `match-${id}-before` }),
+            (pm.matched || can) && button("After", () => void matchHear(pm, true), { class: small, "aria-label": `Listen after, pickup ${id}`, "data-key": `match-${id}-after` }),
+            pm.matched
+              ? button("Take the match back", () => void matchTakeBack(pm), { class: small, "aria-label": `Take back the match of pickup ${id}`, "data-key": `match-${id}-back` })
+              : can && button("Match it", () => void matchKeep(pm), { class: small, "aria-label": `Match pickup ${id}`, "data-key": `match-${id}-keep` }),
+          );
+        }),
+      ),
+  );
+}
+
 // ---- Punch and roll (5.04) -------------------------------------------------------------------------------------
 
 async function punchStart(): Promise<void> {
@@ -1416,6 +1530,7 @@ export function editorPanel(p: ProjectView, s: Section): HTMLElement | null {
     clicksGroup(v, punching || recordingPickup),
     plosivesGroup(v, punching || recordingPickup),
     breathsGroup(v, punching || recordingPickup),
+    matchGroup(v, punching || recordingPickup),
     el(
       "fieldset",
       { class: "editor-group", disabled: punching || recordingPickup },

@@ -18,7 +18,7 @@ pub const FORMAT: &str = "openstage-narrate-project";
 /// place. 5: phase 07 adds chapter masters. 6: the book's copyright line, which a schema-5 program would drop.
 /// 7: noise reduction and the expander in presets, and the room tone a master learned from (7b.01), which a schema-6
 /// program would drop.
-pub const SCHEMA: u32 = 8;
+pub const SCHEMA: u32 = 9;
 pub const MANIFEST: &str = "project.json";
 pub const JOURNAL: &str = "project.journal";
 pub const LOCK: &str = ".lock";
@@ -553,6 +553,47 @@ pub struct Segment {
     /// side's edge (the handles), so the chapter's length and every position stay as they are.
     #[serde(default, skip_serializing_if = "is_zero_u64")]
     pub crossfade: u64,
+    /// A pickup's tone and level matched to the audio around its joins (checklist 7b.08), heard on top of `gain_db`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tone_match: Option<ToneMatch>,
+}
+
+/// A pickup's piece matched to the audio around it (checklist 7b.08): a level change and a few bands of
+/// equalisation, worked out by `tonematch::suggest`. The take is untouched; taking the match back removes this.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ToneMatch {
+    /// The pickup it was matched for.
+    pub pickup: String,
+    pub gain_db: f64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub eq: Vec<EqBand>,
+}
+
+/// The shape of one band of equalisation.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum EqShape {
+    /// Raises or lowers everything below `hz`.
+    LowShelf,
+    /// Raises or lowers a band around `hz`, as wide as `q` says (higher is narrower).
+    Peak,
+    /// Raises or lowers everything above `hz`.
+    HighShelf,
+}
+
+/// One band of equalisation (checklist 7b.08): a mastering preset's, or a pickup's match.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct EqBand {
+    pub shape: EqShape,
+    pub hz: f64,
+    pub gain_db: f64,
+    /// Width, for a peak; a shelf's slope is fixed (Q 0.707).
+    #[serde(default = "default_q")]
+    pub q: f64,
+}
+
+fn default_q() -> f64 {
+    1.0
 }
 
 fn is_false(x: &bool) -> bool {
@@ -765,7 +806,8 @@ pub struct Measured {
 }
 
 /// A mastering preset (checklist 7.02). Its stages run in this order: hum removal (7b.07), high-pass, noise
-/// reduction and expander (7b.01; these three learned from the chapter's approved room tone), compression, de-essing, gain, limiter. A stage left out (None) is not used. Nothing here changes a take or an edit: a master is always rendered
+/// reduction and expander (7b.01; these three learned from the chapter's approved room tone), equalisation (7b.08),
+/// compression, de-essing, gain, limiter. A stage left out (None) is not used. Nothing here changes a take or an edit: a master is always rendered
 /// from the untouched edit, so the unprocessed performance is one choice away.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Preset {
@@ -785,6 +827,9 @@ pub struct Preset {
     pub noise_reduction: Option<NoiseReduction>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expander: Option<Expander>,
+    /// A few bands of equalisation (checklist 7b.08), after the expander and before the compressor; none: off.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub eq: Vec<EqBand>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub compressor: Option<Compressor>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
