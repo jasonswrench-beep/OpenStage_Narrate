@@ -61,6 +61,7 @@
     "core:event:allow-unlisten",
     "allow-edit-view",
     "allow-edit-peaks",
+    "allow-edit-spectrogram",
     "allow-edit-play",
     "allow-edit-preview",
     "allow-edit-pauses",

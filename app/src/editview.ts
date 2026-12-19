@@ -206,3 +206,93 @@ export const waveKeys = (k: Keys): [string, string][] => [
   ["Escape", "clear the selection"],
   [`${k.mod}+Z, ${k.redo}`, "undo and redo"],
 ];
+
+// ---- The spectrogram (checklist 7b.02) -------------------------------------------------------------------------
+
+/** A spectrogram as `edit_spectrogram` sends it: per column, each band's level, lowest band first. */
+export interface Spectro {
+  bands: number;
+  /** The bands' edges in Hz (one more than the bands), spaced evenly on the mel scale. */
+  edges: number[];
+  floorDb: number;
+  stepDb: number;
+  columns: number;
+  data: Uint8Array;
+}
+
+export function parseSpectrogram(buf: ArrayBuffer): Spectro {
+  const d = new DataView(buf);
+  const bands = d.getUint32(0, true);
+  const edges: number[] = [];
+  for (let i = 0; i <= bands; i++) edges.push(d.getFloat32(4 + i * 4, true));
+  const at = 4 + (bands + 1) * 4;
+  const floorDb = d.getFloat32(at, true);
+  const stepDb = d.getFloat32(at + 4, true);
+  const data = new Uint8Array(buf, at + 8);
+  return { bands, edges, floorDb, stepDb, columns: bands ? Math.floor(data.length / bands) : 0, data };
+}
+
+/** The levels drawn white and darkest (dB per frequency bin): working values, chosen by looking. Room tone in a
+ * quiet booth is near the light end; speech near the dark end. */
+export const SPECTRO_QUIET_DB = -100;
+export const SPECTRO_LOUD_DB = -30;
+
+/** From white through mid blue to the playhead's navy (#0d1b30), so the cursor (#b44248) and its white edges stand
+ * out on every shade. */
+const STOPS: [number, number, number][] = [
+  [255, 255, 255],
+  [143, 169, 207],
+  [13, 27, 48],
+];
+
+/** The colour a stored level is drawn in. */
+export function shade(v: number, s: Pick<Spectro, "floorDb" | "stepDb">): [number, number, number] {
+  const db = v === 0 ? -Infinity : s.floorDb + v * s.stepDb;
+  const t = Math.max(0, Math.min(1, (db - SPECTRO_QUIET_DB) / (SPECTRO_LOUD_DB - SPECTRO_QUIET_DB)));
+  const x = t * (STOPS.length - 1);
+  const i = Math.min(STOPS.length - 2, Math.floor(x));
+  const f = x - i;
+  const a = STOPS[i]!;
+  const b = STOPS[i + 1]!;
+  return [Math.round(a[0] + (b[0] - a[0]) * f), Math.round(a[1] + (b[1] - a[1]) * f), Math.round(a[2] + (b[2] - a[2]) * f)];
+}
+
+/** The band drawn at row `y` (0 at the top) of a spectrogram `height` rows tall: the bands share the height evenly,
+ * lowest at the bottom. */
+export function bandAt(bands: number, y: number, height: number): number {
+  return Math.max(0, Math.min(bands - 1, Math.floor(((height - 1 - y) / height) * bands)));
+}
+
+/** Where a frequency is drawn (rows from the top), or null if it is above the highest band. */
+export function freqY(edges: number[], hz: number, height: number): number | null {
+  const bands = edges.length - 1;
+  for (let b = 0; b < bands; b++) {
+    const lo = edges[b]!;
+    const hi = edges[b + 1]!;
+    if (hz >= lo && hz < hi) return height * (1 - (b + (hz - lo) / (hi - lo)) / bands);
+  }
+  return null;
+}
+
+export function hzWords(hz: number): string {
+  return hz >= 1000 ? `${hz / 1000} kHz` : `${hz} Hz`;
+}
+
+/** The frequencies marked on the spectrogram's left edge: each label `gap` rows tall, so a mark too near the edges
+ * or the one below it (at a high rate the low ones crowd together) is left out. */
+export function freqTicks(edges: number[], height: number, gap = 14): { y: number; label: string }[] {
+  const out: { y: number; label: string }[] = [];
+  for (const hz of [100, 300, 1000, 3000, 10000]) {
+    const y = freqY(edges, hz, height);
+    if (y === null || y > height - gap / 2 || y < gap / 2) continue;
+    if (out.length && out[out.length - 1]!.y - y < gap) continue;
+    out.push({ y, label: hzWords(hz) });
+  }
+  return out;
+}
+
+export function spectroWords(on: boolean): string {
+  return on
+    ? "The spectrogram is shown below the waveform: the same stretch of time, by pitch, low at the bottom, louder darker. Selecting in either selects in both; the keys and words are the same."
+    : "The spectrogram is hidden.";
+}

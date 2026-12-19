@@ -15,7 +15,7 @@ after a crash, a full disk or a missing file. Where it says something was tested
 | `manuscript/` | Each imported manuscript, byte for byte, and its passages | The text you read and recorded against. **Essential** |
 | `takes/`, `roomtone/` | Every recording, never changed once made | The recordings themselves. **Essential, and the largest part** |
 | `references/` | Pronunciation clips and other reference audio you added | Those clips |
-| `edits/` | `edits/peaks/` is the waveform drawing cache | Nothing: it is made again when needed |
+| `edits/` | `edits/peaks/` and `edits/spectro/` are the waveform and spectrogram drawing caches | Nothing: it is made again when needed |
 | `masters/` | Each chapter master (WAV) | Nothing that cannot be made again from the takes and edits, but mastering takes time |
 | `exports/` | `exports/delivery/` holds every package you made, each in its own numbered folder | The files you uploaded. Keep at least the delivery you uploaded |
 | `reports/` | Pickup packets and other reports | Those reports |
@@ -37,7 +37,7 @@ every file. An eight-hour book with its masters and one delivery measured about 
 4. **Check a backup now and then** by opening the copy (Open a project..., then choose the copied folder). It should
    open showing your latest work, with nothing reported missing.
 
-If space is short, `edits/peaks/` can be left out of a backup, and so can `masters/` (master again after restoring).
+If space is short, `edits/peaks/` and `edits/spectro/` can be left out of a backup, and so can `masters/` (master again after restoring).
 Never leave out `takes/`, `roomtone/`, `manuscript/`, `project.json` or `project.journal`.
 
 Do not let a cloud storage program sync the folder **while the book is open and you are recording**: it reads files

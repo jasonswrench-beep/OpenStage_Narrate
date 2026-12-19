@@ -13,7 +13,7 @@ import type { BookView, Edit, EditView, MarkLink, Op, ProjectView, PunchDone, Se
 import { frameClock } from "./boothview.ts";
 import { button, el, say, type Child } from "./dom.ts";
 import { commandHeld, KEYS } from "./keys.ts";
-import { bleedWords, follow, issueWords, joinNear, lengthChangeWords, linkSummary, moveFor, nearestPause, opening, placeWords, rippleWords, seconds, segmentAt, snapSelection, waveKeys, zoom, type Place, type Window } from "./editview.ts";
+import { bandAt, bleedWords, follow, freqTicks, issueWords, joinNear, lengthChangeWords, linkSummary, moveFor, nearestPause, opening, parseSpectrogram, placeWords, rippleWords, seconds, segmentAt, shade, snapSelection, spectroWords, waveKeys, zoom, type Place, type Spectro, type Window } from "./editview.ts";
 
 export interface EditorHooks {
   setView(v: BookView): void;
@@ -43,6 +43,9 @@ let moving: [number, number] | null = null;
 /** A pickup: the stretch it replaces, and the take once recorded, with the part of it to use. */
 let pickup: { section: string; from: number; to: number; recording: boolean; take: string | null; start: number; len: number } | null = null;
 let peaks: { key: string; data: [number, number][] } | null = null;
+/** The spectrogram for the view (checklist 7b.02), and whether it is shown. */
+let spectro: { key: string; s: Spectro; img?: ImageData } | null = null;
+let showSpectro = localStorage.getItem("narrate-spectrogram") !== "off";
 /** The takes there were when a pickup started, to tell its take from the others. */
 let pickupKnown = new Set<string>();
 /** The proof pickup being fixed (phase 06): its recording and placing are recorded against it. */
@@ -74,6 +77,9 @@ const JOIN = "#5a6980"; // 5.57:1, 4.49:1
 const PASSAGE = "#1d7454"; // 5.71:1, 4.60:1
 const ISSUE = "#8b5918"; // 5.93:1, 4.78:1
 const PLAYHEAD = "#0d1b30"; // 17.26:1, 13.92:1
+// On the spectrogram every line has white edges (the contrast above is against them), then black ones; the
+// selection's edges and bars:
+const SELECTION_EDGE = "#1f5fbf"; // 6.09:1 on white
 
 async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T | undefined> {
   try {
@@ -238,6 +244,113 @@ async function drawWave(): Promise<void> {
     peaks = { key, data };
   }
   paint(canvas, peaks.data);
+  await drawSpectro(columns);
+}
+
+const SPECTRO_HEIGHT = 120;
+
+async function drawSpectro(columns: number): Promise<void> {
+  const canvas = document.getElementById("spectro-canvas") as HTMLCanvasElement | null;
+  if (!canvas || !ev) return;
+  const ratio = window.devicePixelRatio || 1;
+  const height = Math.floor(SPECTRO_HEIGHT * ratio);
+  if (canvas.width !== columns) canvas.width = columns;
+  if (canvas.height !== height) canvas.height = height;
+  const key = peaksKey(columns);
+  if (spectro?.key !== key) {
+    const buf = await call<ArrayBuffer>("edit_spectrogram", { section: ev.section, from: win.from, to: win.to, columns });
+    if (!buf) return;
+    spectro = { key, s: parseSpectrogram(buf) };
+  }
+  paintSpectro(canvas, spectro.s);
+}
+
+function shadeImage(g: CanvasRenderingContext2D, s: Spectro, w: number, h: number): ImageData {
+  const img = g.createImageData(w, h);
+  const rowBand = Array.from({ length: h }, (_, y) => bandAt(s.bands, y, h));
+  const cols = Math.min(w, s.columns);
+  const colours = new Map<number, [number, number, number]>();
+  const colour = (v: number) => {
+    let c = colours.get(v);
+    if (!c) colours.set(v, (c = shade(v, s)));
+    return c;
+  };
+  for (let x = 0; x < w; x++) {
+    const c = Math.min(cols - 1, Math.floor((x * cols) / w));
+    for (let y = 0; y < h; y++) {
+      const [r, gg, b] = c < 0 ? [255, 255, 255] : colour(s.data[c * s.bands + rowBand[y]!]!);
+      const i = (y * w + x) * 4;
+      img.data[i] = r;
+      img.data[i + 1] = gg;
+      img.data[i + 2] = b;
+      img.data[i + 3] = 255;
+    }
+  }
+  return img;
+}
+
+/** The spectrogram, with the same selection, joins, cursor and playhead as the waveform. The selection is shown by
+ * its edges and a bar along the top and bottom (a fill would hide the shades under it). Every line has a white edge
+ * and a black edge outside that, so on any shade one of them shows: on white the black (21:1), on the middle blue
+ * (#8fa9cf) the black (8.74:1), on navy the white (17.26:1). */
+function paintSpectro(canvas: HTMLCanvasElement, s: Spectro): void {
+  if (!ev) return;
+  const g = canvas.getContext("2d");
+  if (!g) return;
+  const w = canvas.width;
+  const h = canvas.height;
+  // The shades are worked out once per spectrogram and size; the lines over them every time.
+  if (spectro?.s === s && spectro.img?.width === w && spectro.img.height === h) {
+    g.putImageData(spectro.img, 0, 0);
+  } else {
+    const img = shadeImage(g, s, w, h);
+    if (spectro?.s === s) spectro.img = img;
+    g.putImageData(img, 0, 0);
+  }
+  const x = (f: number) => ((f - win.from) / Math.max(1, win.to - win.from)) * w;
+  const line = (at: number, colour: string, width: number, dash: number[] = []) => {
+    g.setLineDash(dash);
+    for (const [c, wd] of [["#000000", width + 4], ["#ffffff", width + 2], [colour, width]] as const) {
+      g.strokeStyle = c;
+      g.lineWidth = wd;
+      g.beginPath();
+      g.moveTo(at, 0);
+      g.lineTo(at, h);
+      g.stroke();
+    }
+    g.setLineDash([]);
+  };
+  for (const seg of ev.segments.slice(1)) if (seg.start >= win.from && seg.start <= win.to) line(x(seg.start) + 0.5, JOIN, 1, [4, 4]);
+  if (place.sel) {
+    const a = x(place.sel[0]);
+    const b = x(place.sel[1]);
+    g.fillStyle = "#000000";
+    g.fillRect(a, 0, Math.max(1, b - a), 7);
+    g.fillRect(a, h - 7, Math.max(1, b - a), 7);
+    g.fillStyle = "#ffffff";
+    g.fillRect(a, 0, Math.max(1, b - a), 6);
+    g.fillRect(a, h - 6, Math.max(1, b - a), 6);
+    g.fillStyle = SELECTION_EDGE;
+    g.fillRect(a, 1, Math.max(1, b - a), 4);
+    g.fillRect(a, h - 5, Math.max(1, b - a), 4);
+    line(a, SELECTION_EDGE, 2);
+    line(b, SELECTION_EDGE, 2);
+  }
+  if (ev.punch) line(x(ev.punch.at), CURSOR, 3);
+  line(x(place.at), CURSOR, 2);
+  if (playhead !== null && playhead >= win.from && playhead <= win.to) line(x(playhead), PLAYHEAD, 2);
+  // Frequencies along the left edge, on white.
+  const ratio = window.devicePixelRatio || 1;
+  g.font = `${Math.round(11 * ratio)}px system-ui, sans-serif`;
+  g.textBaseline = "middle";
+  for (const t of freqTicks(s.edges, h, 15 * ratio)) {
+    const tw = g.measureText(t.label).width;
+    g.fillStyle = "#ffffff";
+    g.fillRect(0, t.y - 7 * ratio, tw + 8 * ratio, 14 * ratio);
+    g.fillStyle = PLAYHEAD;
+    g.fillRect(0, t.y, 3 * ratio, 1);
+    g.fillText(t.label, 4 * ratio, t.y);
+  }
 }
 
 function paint(canvas: HTMLCanvasElement, data: [number, number][]): void {
@@ -608,7 +721,7 @@ export function editorPanel(p: ProjectView, s: Section): HTMLElement | null {
       class: "wave",
       tabindex: "0",
       role: "slider",
-      "aria-label": "The chapter's audio. The cursor's place",
+      "aria-label": showSpectro ? "The chapter's audio, its waveform and spectrogram. The cursor's place" : "The chapter's audio. The cursor's place",
       "aria-valuemin": "0",
       "aria-valuemax": String(v.length),
       "aria-valuenow": String(place.at),
@@ -619,6 +732,11 @@ export function editorPanel(p: ProjectView, s: Section): HTMLElement | null {
     },
     canvas,
   );
+  if (showSpectro) {
+    const sc = el("canvas", { id: "spectro-canvas", class: "spectro-canvas", "aria-hidden": "true" });
+    pointer(sc);
+    wave.append(sc);
+  }
   wave.addEventListener("keydown", onWaveKey);
 
   const panel = el(
@@ -640,7 +758,7 @@ export function editorPanel(p: ProjectView, s: Section): HTMLElement | null {
     ),
     wave,
     el("p", { id: "wave-place", class: "wave-place" }, placeWords(place, v, texts())),
-    el("p", { id: "wave-help", class: "muted small" }, `In the waveform: ${waveKeys(KEYS).map(([k, w]) => `${k}, ${w}`).join("; ")}.`),
+    el("p", { id: "wave-help", class: "muted small" }, `In the waveform: ${waveKeys(KEYS).map(([k, w]) => `${k}, ${w}`).join("; ")}.${showSpectro ? ` ${spectroWords(true)}` : ""}`),
     el(
       "div",
       { class: "actions" },
@@ -653,6 +771,12 @@ export function editorPanel(p: ProjectView, s: Section): HTMLElement | null {
         hooks.render();
         say(scrub ? "Scrubbing is on: as the cursor moves, you hear a fifth of a second from it." : "Scrubbing is off.");
       }, { class: "button button--small", "aria-pressed": String(scrub), "data-key": "scrub" }),
+      button(showSpectro ? "Spectrogram: shown" : "Spectrogram: hidden", () => {
+        showSpectro = !showSpectro;
+        localStorage.setItem("narrate-spectrogram", showSpectro ? "on" : "off");
+        hooks.render();
+        say(spectroWords(showSpectro));
+      }, { class: "button button--small", "aria-pressed": String(showSpectro), "data-key": "spectrogram" }),
       button("Whole chapter", () => {
         win = { from: 0, to: v.length };
         updatePlace();
@@ -929,5 +1053,6 @@ export function editorClosed(): void {
   pickup = null;
   moving = null;
   peaks = null;
+  spectro = null;
   stale = true;
 }

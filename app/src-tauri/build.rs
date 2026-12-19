@@ -54,6 +54,7 @@ fn main() {
         "dev_booth_unplug",
         "edit_view",
         "edit_peaks",
+        "edit_spectrogram",
         "edit_play",
         "edit_preview",
         "edit_pauses",

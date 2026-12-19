@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bleedWords, follow, issueWords, joinAfter, joinBefore, joinNear, joins, lengthChangeWords, linkSummary, moveFor, nearestPause, passageAt, placeWords, rippleWords, segmentAt, snapSelection, zoom } from "./editview.ts";
+import { bandAt, bleedWords, follow, freqTicks, freqY, issueWords, joinAfter, joinBefore, joinNear, joins, lengthChangeWords, linkSummary, moveFor, nearestPause, passageAt, placeWords, parseSpectrogram, rippleWords, segmentAt, shade, snapSelection, spectroWords, zoom } from "./editview.ts";
 import type { EditView, SegmentView } from "./booktypes.ts";
 
 const seg = (id: string, start: number, len: number, take: string | null, sourceStart: number, gainDb = 0): SegmentView => ({ id, start, len, take, sourceStart, roomTone: false, gainDb, fadeIn: 0, fadeOut: 0, crossfade: 0 });
@@ -79,4 +79,35 @@ test("pickups, punch-ins and pauses in words", () => {
   assert.deepEqual(snapSelection([1300, 4000], [[1000, 1200], [5000, 5600]]), [1100, 5300]);
   assert.equal(issueWords({ take: "t-1", index: 0, kind: "issue", note: "", resolved: false, position: 12_340 }, 1000), "Issue at 0:12.3.");
   assert.equal(issueWords({ take: "t-1", index: 0, kind: "issue", note: "flubbed", resolved: true, position: null }, 1000), "Issue (its audio was cut out): flubbed. Dealt with.");
+});
+
+test("the spectrogram as sent, its shades and its frequency marks", () => {
+  // Two bands (0–100 Hz, 100–4000 Hz), floor -127.5 dB, step 0.5 dB, two columns.
+  const buf = new ArrayBuffer(4 + 3 * 4 + 8 + 4);
+  const d = new DataView(buf);
+  d.setUint32(0, 2, true);
+  [0, 100, 4000].forEach((e, i) => d.setFloat32(4 + i * 4, e, true));
+  d.setFloat32(16, -127.5, true);
+  d.setFloat32(20, 0.5, true);
+  new Uint8Array(buf, 24).set([0, 255, 55, 195]);
+  const s = parseSpectrogram(buf);
+  assert.equal(s.bands, 2);
+  assert.deepEqual(s.edges, [0, 100, 4000]);
+  assert.equal(s.columns, 2);
+  assert.deepEqual([...s.data], [0, 255, 55, 195]);
+  // The floor and anything quieter than the quiet end are white; 0 dB and anything louder than the loud end navy.
+  assert.deepEqual(shade(0, s), [255, 255, 255]);
+  assert.deepEqual(shade(55, s), [255, 255, 255]); // -100 dB
+  assert.deepEqual(shade(195, s), [13, 27, 48]); // -30 dB
+  assert.deepEqual(shade(255, s), [13, 27, 48]);
+  assert.deepEqual(shade(125, s), [143, 169, 207]); // -65 dB, half way
+  // Lowest band at the bottom.
+  assert.equal(bandAt(2, 99, 100), 0);
+  assert.equal(bandAt(2, 0, 100), 1);
+  assert.equal(freqY(s.edges, 100, 100), 50);
+  assert.equal(freqY(s.edges, 5000, 100), null);
+  assert.deepEqual(freqTicks(s.edges, 100, 1).map((t) => t.label), ["100 Hz", "300 Hz", "1 kHz", "3 kHz"]);
+  // 100 Hz is 50 rows up, 300 Hz 49.7: too close together for two labels 14 rows tall.
+  assert.deepEqual(freqTicks(s.edges, 100).map((t) => t.label), ["100 Hz", "3 kHz"]);
+  assert.match(spectroWords(true), /Selecting in either selects in both/);
 });

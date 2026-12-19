@@ -301,7 +301,11 @@ Record room tone again whenever the setup changes: another microphone, another g
 these takes** puts the takes you ticked end to end. The takes are never changed, and every edit can be undone.
 
 The editor shows the section's waveform and says how long it is, in how many pieces, and how many passages are placed
-in the audio.
+in the audio. Below the waveform is its spectrogram: the same stretch of time by pitch, low at the bottom, louder
+sounds darker, marked at 100 Hz, 300 Hz, 1 kHz, 3 kHz and 10 kHz. Steady room noise shows as an even pale wash, hum
+as a line along the bottom, and a click as a thin dark stripe from bottom to top. **Spectrogram: shown** hides it and
+shows it again. The first time a long chapter is shown, working out its spectrogram takes a few seconds (about three
+for an hour of audio); after that it is kept with the book.
 
 **Ripple** decides what removing audio does. With **Ripple: on**, the gap closes; with **Ripple: off**, the removed
 stretch becomes silence and the rest stays where it was.
@@ -324,7 +328,8 @@ closed and opened again.
 | + and − | Zoom in and out |
 | Escape | Clear the selection |
 
-You can also click and drag on the waveform. **Scrubbing: on** plays a fifth of a second at each move. **Whole
+You can also click and drag on the waveform or the spectrogram: they are one place on the page, so a selection made
+in either is the selection in both, and the keys and the words said are the same. **Scrubbing: on** plays a fifth of a second at each move. **Whole
 chapter** shows it all. **Move the cursor to the nearest pause** and **Move the selection's ends to pauses** look up
 to 3 seconds either way.
 
@@ -548,13 +553,13 @@ within about 0.1 dB of a limit as on the limit.
 | `manuscript\` | Each imported manuscript, exactly as it was |
 | `takes\` and `roomtone\` | Every recording. The largest part, and the part you cannot make again. |
 | `references\` | Clips attached to notes |
-| `edits\peaks\` | The waveforms, which can be made again |
+| `edits\peaks\` and `edits\spectro\` | The waveforms and spectrograms, which can be made again |
 | `masters\` | The masters, which can be made again |
 | `exports\delivery\` | Every package |
 | `.lock` | Present while the book is open |
 
-**To back up a book**, close it in the program and copy the whole folder, to more than one place. `edits\peaks` and
-`masters` can be left out. Do not let a cloud service sync the folder while you record.
+**To back up a book**, close it in the program and copy the whole folder, to more than one place. `edits\peaks`,
+`edits\spectro` and `masters` can be left out. Do not let a cloud service sync the folder while you record.
 
 **To move a book**, close it and move the folder. Everything inside is found by its place in the folder, so it opens
 as it was. Open it once from its new place so the recent list follows it.

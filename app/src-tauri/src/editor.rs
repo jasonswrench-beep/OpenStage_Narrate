@@ -143,6 +143,28 @@ pub async fn edit_peaks(section: String, from: u64, to: u64, columns: usize, boo
     narrate_core::peaks::timeline(p.root(), &p.manifest, tl, from, to, columns.min(8000))
 }
 
+/// The spectrogram over `[from, to)` in `columns` columns (checklist 7b.02), as bytes: the number of bands (u32),
+/// their edges in Hz (f32, one more than the bands), the floor and the step in dB (f32), then each column's bands,
+/// lowest first, one byte each (0 is the floor or quieter; otherwise floor + value × step dB).
+#[tauri::command]
+pub async fn edit_spectrogram(section: String, from: u64, to: u64, columns: usize, book: State<'_, BookState>) -> Result<tauri::ipc::Response, String> {
+    use narrate_core::spectro;
+    let b = book.lock().unwrap();
+    let p = project(&b)?;
+    let tl = timeline_of(p, &section)?;
+    let data = spectro::timeline(p.root(), &p.manifest, tl, from, to, columns.min(8000))?;
+    let edges = spectro::band_edges(tl.sample_rate);
+    let mut out = Vec::with_capacity(12 + edges.len() * 4 + data.len());
+    out.extend_from_slice(&(spectro::BANDS as u32).to_le_bytes());
+    for e in edges {
+        out.extend_from_slice(&(e as f32).to_le_bytes());
+    }
+    out.extend_from_slice(&(spectro::FLOOR_DB as f32).to_le_bytes());
+    out.extend_from_slice(&(spectro::STEP_DB as f32).to_le_bytes());
+    out.extend_from_slice(&data);
+    Ok(tauri::ipc::Response::new(out))
+}
+
 /// The timeline an edit would give, without making it.
 fn trial(p: &Project, section: &str, edit: Option<&Edit>) -> Result<(Timeline, Vec<u64>), String> {
     match edit {

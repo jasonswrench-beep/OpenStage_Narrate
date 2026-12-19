@@ -95,4 +95,68 @@ the working values, are for 7b.11 (Recordings A, B…). One room tone serves the
 several sessions uses the newest approved room tone, not each session's own. The box is left unticked, like 7.01 to
 7.10, until a person has listened.
 
-**Next unblocked task:** 7b.02, the spectrogram.
+## 7b.02 Show a spectrogram: implemented, verified in a test and in the window (2026-12-18)
+
+**Engine.** `core/src/spectro.rs`, built like the waveform's peaks:
+
+- Each take's spectrogram is worked out once and cached in `edits/spectro/`. It has a column every 512 frames: a Hann
+  frame of about 21 ms (1024 at 44.1 and 48 kHz), its power per bin averaged into 96 bands spaced on the mel scale
+  from 0 Hz to half the rate, in 0.5 dB steps. A second level keeps the loudest of every 16 columns, for whole-chapter
+  views.
+- The view reads only the columns it needs from the cache file, a stretch at a time. A cache that is damaged, or was
+  made from another file or with other settings, is worked out again.
+- A chapter's column is the loudest of the take columns it covers, each moved by its segment's gain. Both sides of a
+  crossfade are included, and silence is at the floor, as on the waveform.
+
+**Tests.** Unit tests in `spectro.rs` (4):
+
+- Every band has a bin, at 22.05, 44.1, 48 and 96 kHz.
+- A 1 kHz tone at −6 dB is in its band at −12 to −5 dB, and 60 dB or more above every band an octave away. The coarse
+  level keeps the loudest.
+- White noise is level within 4 dB across the bands above 300 Hz.
+- The cache is written and opened again; stretches read alone match one read of the whole; the chapter's view
+  follows a delete and a −12 dB gain (within 0.6 dB); the coarse level is used zoomed out; a damaged cache is worked
+  out again.
+
+Timing (`spectro::tests::long_chapter_stays_responsive`, release, one hour at 44.1 kHz with 199 edits):
+
+- The first pass took 3.4 s and made a 31.6 MB cache.
+- After that, the whole chapter in 1,600 columns took 6.6 ms, ten seconds 1.1 ms, and ten minutes 1.8 ms.
+- The waveform's peaks on the same chapter: first pass 0.7 s, whole chapter 5.3 ms.
+
+**The window.** `edit_spectrogram` sends the bands' edges and the columns as bytes. It is granted like `edit_peaks`.
+
+- The spectrogram is drawn below the waveform, inside the same focusable element, with `aria-hidden` on its canvas.
+  A selection made in either is the selection in both, with the same keys and the same words.
+- The element's name says it holds both; the help line says what the spectrogram shows.
+- **Spectrogram: shown / hidden** is a toggle button with `aria-pressed`, and it is remembered.
+- Shades run from white through #8fa9cf to #0d1b30, between −100 and −30 dB per bin. Those two levels are working
+  values, chosen by looking.
+- Every line on it (cursor, selection edges, joins, playhead) has a white edge and a black edge outside that, so one of
+  them shows on every shade: black on white 21:1, black on #8fa9cf 8.74:1, white on navy 17.26:1. The selection edge
+  #1f5fbf is 6.09:1 on white.
+- Frequencies are marked at 100 Hz, 300 Hz, 1 kHz, 3 kHz and 10 kHz, leaving out any that would crowd another.
+
+`app/src/editview.test.ts` covers reading the bytes, the shades, the bands' rows, the frequency marks and the words.
+The full suite ran 2026-12-18 and passed: `cargo test --release --workspace`, Node 44/44, `tsc --noEmit`, window Rust
+11/11. `npx tauri build --no-bundle` built.
+
+`tools/dev/drive-spectro.mjs` (new) drove a development build on `narrate-project demo-book FOLDER --noisy`. It used a
+fresh WebView2 folder (the booth was never opened), put the window on screen two and silenced the output. All 18
+steps passed:
+
+- The spectrogram has 224 shades: 3.7% dark (the speech) and 28.2% light (the room).
+- Shift+Right selected 0:01.0 to 0:03.0, and the words said so. Both the spectrogram (82 columns) and the waveform
+  (86) drew it.
+- Dragging across the spectrogram with the mouse selected, put the focus on the element, and said the same words.
+- Escape cleared the selection in both; zooming in drew the spectrogram again; hiding and showing worked.
+- The cache was in `edits/spectro/`.
+
+The first screenshots showed the 100 Hz and 300 Hz marks overlapping; crowded marks are now left out, and the second
+run's screenshots are clean.
+
+**Not done.** No screen reader was run on it: the words are the waveform's, which phase 05 checked. Nothing was
+recorded or listened to, and none was needed for this task. The shading's two levels may want tuning on real
+recordings (7b.11).
+
+**Next unblocked task:** 7b.03, repairing a selected range.

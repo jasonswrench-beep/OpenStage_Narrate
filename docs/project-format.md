@@ -113,7 +113,8 @@ Every edit is an operation in the journal (`create_timeline`, `edit` with one of
 Passages are found in the edited audio from the takes' anchors: the newest take whose anchor is still heard wins (so a
 pickup's own anchor takes over from the reading it replaced). A passage whose linked audio was cut or replaced, or is
 heard twice, is flagged for a person, with an estimate where there is one. `edits/peaks/` caches each take's waveform
-peaks (worked out again if missing or damaged); it can be deleted.
+peaks and `edits/spectro/` each take's spectrogram (7b.02: 96 mel-spaced bands every 512 frames, and the loudest of
+every 16 of those for whole-chapter views); both are worked out again if missing or damaged, and can be deleted.
 
 ### Pickups and signoffs (phase 06)
 
