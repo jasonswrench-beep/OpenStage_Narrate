@@ -137,7 +137,8 @@ ears.
       to F, weakest to strongest, and the mastered stretches. Your answers set the finders' thresholds (they find 1
       to 43 issues a minute on your voice) and close 7b.11. What was measured is in `docs/phase-07b-evidence.md`.
 - [ ] **Hum removal rings after words (found 2026-12-20)**: in D and F the 120 Hz notch leaves a low tail for about a
-      tenth of a second after each word. Do you hear it? Section 3 of the listening sheet.
+      tenth of a second after each word. Do you hear it? Section 3 of the listening sheet, which now also has two
+      alternatives to compare (a wider notch, and hum taken out only in the pauses): which would you keep?
 - [ ] **Hum removal on a low voice (7b.11 finding)**: on generated audio, a voice held near 120 Hz lost 2.4 dB of
       one band and 0.8 dB of level with the 60 Hz hum (or near 100 Hz with 50 Hz mains). If your voice sits there,
       is the loss heard? If so, hum removal needs changing before release (to be agreed).

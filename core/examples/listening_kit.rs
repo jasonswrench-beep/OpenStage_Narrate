@@ -9,7 +9,11 @@
 //!   1. the chapter is scanned for issues (7b.09) and each suggestion repaired with its own repair; a few of each kind
 //!      are written as clips: the stretch as it was, a short silence, then the same stretch repaired;
 //!   2. the chapter is mastered four ways, as it is, with noise reduction and the expander (7b.01), with hum removal
-//!      (7b.07), and with both, and three 20-second stretches of each are written at one listening level.
+//!      (7b.07), and with both, and three 20-second stretches of each are written at one listening level. Where hum
+//!      is found, two alternatives to the program's 4 Hz notch are tried on the as-recorded master, for the owner to
+//!      compare by ear (they are not in the program): a notch 10 Hz wide, which rings for a shorter time, and hum
+//!      taken out only in the pauses, by fitting and subtracting a sine at each hum frequency, which never touches
+//!      the voice and cannot ring.
 //!
 //! OUT-FOLDER/report.md says what was found, repaired and measured. The recording, the book and the clips are the
 //! narrator's and stay out of git (fixtures/private).
@@ -38,6 +42,15 @@ const STRETCHES: usize = 3;
 const ROOM_WITHIN_DB: f64 = 3.0;
 const ROOM_RUN_S: f64 = 0.3;
 const ROOM_MOST_S: f64 = 20.0;
+/// The wider notch tried beside the program's (`hum::WIDTH_HZ`), Hz at -3 dB.
+const WIDE_NOTCH_HZ: f64 = 10.0;
+/// Hum taken out only in pauses: a 10 ms window is a pause when within this of the gathered room tone's level; the
+/// pause is kept this far from speech, at least this long, faded in and out over this, and fitted in windows this long.
+const PAUSE_WITHIN_DB: f64 = 15.0;
+const PAUSE_MARGIN_S: f64 = 0.01;
+const PAUSE_SHORTEST_S: f64 = 0.06;
+const PAUSE_FADE_S: f64 = 0.01;
+const FIT_S: f64 = 0.2;
 
 fn db(ms: f64) -> f64 {
     10.0 * ms.max(1e-20).log10()
@@ -205,6 +218,129 @@ fn read_all(path: &Path) -> Vec<f32> {
     out
 }
 
+/// A notch (the same band-stop as `hum.rs`) at each frequency, `width` Hz wide at -3 dB.
+fn notches(x: &[f32], rate: u32, at: &[f64], width: f64) -> Vec<f32> {
+    let mut y: Vec<f64> = x.iter().map(|&v| v as f64).collect();
+    for &hz in at.iter().filter(|&&hz| hz < rate as f64 / 2.0 - width) {
+        let w = std::f64::consts::TAU * hz / rate as f64;
+        let alpha = w.sin() * (width / hz) / 2.0;
+        let (a0, c) = (1.0 + alpha, -2.0 * w.cos());
+        let (b, a) = ([1.0 / a0, c / a0, 1.0 / a0], [c / a0, (1.0 - alpha) / a0]);
+        let mut s = [0.0; 2];
+        for v in y.iter_mut() {
+            let o = b[0] * *v + s[0];
+            s[0] = b[1] * *v - a[0] * o + s[1];
+            s[1] = b[2] * *v - a[1] * o;
+            *v = o;
+        }
+    }
+    y.into_iter().map(|v| v as f32).collect()
+}
+
+/// The pauses: runs of 10 ms windows within `PAUSE_WITHIN_DB` of `room_db`, kept `PAUSE_MARGIN_S` from speech and
+/// at least `PAUSE_SHORTEST_S` long, in samples.
+fn pauses(x: &[f32], rate: u32, room_db: f64) -> Vec<(usize, usize)> {
+    let w = rate as usize / 100;
+    let quiet: Vec<bool> = x.chunks(w).map(|c| level_db(c) < room_db + PAUSE_WITHIN_DB).collect();
+    let (margin, shortest) = ((PAUSE_MARGIN_S * rate as f64) as usize, (PAUSE_SHORTEST_S * rate as f64) as usize);
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < quiet.len() {
+        if !quiet[i] {
+            i += 1;
+            continue;
+        }
+        let s = i;
+        while i < quiet.len() && quiet[i] {
+            i += 1;
+        }
+        let (a, b) = (s * w + margin, (i * w).min(x.len()).saturating_sub(margin));
+        if b > a && b - a >= shortest {
+            out.push((a, b));
+        }
+    }
+    out
+}
+
+/// Hum taken out only in the pauses: in each window of `FIT_S` (overlapping by half), a sine at each hum frequency
+/// (refined within 0.4 Hz, as mains drifts) is fitted by least squares and subtracted, faded in and out at the
+/// pause's ends. Speech is left exactly as it was; a fitted sine has no filter to ring.
+fn hum_in_pauses(x: &[f32], rate: u32, at: &[f64], runs: &[(usize, usize)]) -> Vec<f32> {
+    let mut y = x.to_vec();
+    let fit = (FIT_S * rate as f64) as usize;
+    let fade = ((PAUSE_FADE_S * rate as f64) as usize).max(1);
+    for &(s, e) in runs {
+        let n = e - s;
+        let len = fit.min(n);
+        let hop = (len / 2).max(1);
+        let mut model = vec![0.0f64; n];
+        let mut weight = vec![0.0f64; n];
+        let mut starts: Vec<usize> = (0..).map(|k| k * hop).take_while(|&o| o + len <= n).collect();
+        if starts.last() != Some(&(n - len)) {
+            starts.push(n - len);
+        }
+        for o in starts {
+            let mut r: Vec<f64> = x[s + o..s + o + len].iter().map(|&v| v as f64).collect();
+            let mut m = vec![0.0f64; len];
+            for &hz in at {
+                let mut best = (0.0, hz, 0.0, 0.0);
+                for k in -4..=4 {
+                    let f = hz + k as f64 * 0.1;
+                    let w = std::f64::consts::TAU * f / rate as f64;
+                    let (mut c, mut sn) = (0.0, 0.0);
+                    for (j, v) in r.iter().enumerate() {
+                        let ph = w * j as f64;
+                        c += v * ph.cos();
+                        sn += v * ph.sin();
+                    }
+                    if c * c + sn * sn > best.0 {
+                        best = (c * c + sn * sn, f, c, sn);
+                    }
+                }
+                let (_, f, c, sn) = best;
+                let w = std::f64::consts::TAU * f / rate as f64;
+                let (a, b) = (2.0 * c / len as f64, 2.0 * sn / len as f64);
+                for (j, (v, mv)) in r.iter_mut().zip(m.iter_mut()).enumerate() {
+                    let h = a * (w * j as f64).cos() + b * (w * j as f64).sin();
+                    *v -= h;
+                    *mv += h;
+                }
+            }
+            for j in 0..len {
+                let wt = 1e-3 + 0.5 - 0.5 * (std::f64::consts::TAU * (j as f64 + 0.5) / len as f64).cos();
+                model[o + j] += m[j] * wt;
+                weight[o + j] += wt;
+            }
+        }
+        for j in 0..n {
+            let g = (j.min(n - 1 - j) as f64 / fade as f64).min(1.0);
+            y[s + j] -= (g * model[j] / weight[j]) as f32;
+        }
+    }
+    y
+}
+
+/// The ring after words: each word end (100 ms of speech, then 400 ms of pause), the level of the band around the
+/// lowest hum frequency over 0-50, 50-100, 100-300 and 300-400 ms after it, averaged in dB over the word ends.
+fn ring(x: &[f32], rate: u32, hz: f64, ends: &[usize]) -> [f64; 4] {
+    let y = biquad(&biquad(x, rate, "band", hz, 4.0), rate, "band", hz, 4.0);
+    let ms = |m: usize| m * rate as usize / 1000;
+    let spans = [(0, 50), (50, 100), (100, 300), (300, 400)];
+    let mut out = [0.0; 4];
+    for (k, &(a, b)) in spans.iter().enumerate() {
+        let v: Vec<f64> = ends.iter().filter(|&&e| e + ms(b) <= y.len()).map(|&e| level_db(&y[e + ms(a)..e + ms(b)])).collect();
+        out[k] = v.iter().sum::<f64>() / v.len().max(1) as f64;
+    }
+    out
+}
+
+/// Word ends: 10 ms windows where at least 100 ms over `room_db + 10` is followed by at least 400 ms under it.
+fn word_ends(x: &[f32], rate: u32, room_db: f64) -> Vec<usize> {
+    let w = rate as usize / 100;
+    let loud: Vec<bool> = x.chunks(w).map(|c| level_db(c) > room_db + 10.0).collect();
+    (10..loud.len().saturating_sub(40)).filter(|&i| loud[i - 10..i].iter().all(|&l| l) && loud[i..i + 40].iter().all(|&l| !l)).map(|i| i * w).collect()
+}
+
 fn preset(name: &str, nr: bool, remove_hum: bool) -> Preset {
     Preset {
         name: name.into(),
@@ -267,6 +403,7 @@ fn main() {
     }
     let room = floor.map(|f| gather_room(&x, rate, &a, f)).unwrap_or_default();
     let mut hum_found = hum::Hum::default();
+    let room_db = level_db(&room);
     if room.len() as f64 >= 0.5 * rate as f64 {
         let id = take(&mut p, TakeKind::RoomTone, None, &room, rate);
         p.apply(Op::SetRoomTone { take: id, setup: RoomToneSetup { microphone: "as recorded".into(), gain: String::new(), position: String::new(), approved: true } }).unwrap();
@@ -417,13 +554,30 @@ fn main() {
     } else {
         vec![("as-recorded", false, false)]
     };
-    let mut mastered: Vec<(&str, Vec<f32>, Master)> = Vec::new();
+    let mut mastered: Vec<(String, Vec<f32>, Option<Master>)> = Vec::new();
     for (name, nr, h) in &variants {
         p.apply(Op::SavePreset { preset: preset(name, *nr, *h) }).unwrap();
         p.apply(Op::ChoosePreset { section: Some("s-1".into()), choice: PresetChoice::Named(name.to_string()) }).unwrap();
         masters::render(&mut p, "s-1").unwrap();
         let m = p.manifest.latest_master("s-1").unwrap().clone();
-        mastered.push((name, read_all(&book.join(&m.file)), m));
+        mastered.push((name.to_string(), read_all(&book.join(&m.file)), Some(m)));
+    }
+    // The two alternatives to the program's notch, on the as-recorded master, at the frequencies the program removed.
+    let removed: Vec<f64> = mastered.iter().find(|(n, ..)| n == "hum-removal").and_then(|(_, _, m)| m.as_ref()).map(|m| m.hum_removed_hz.clone()).unwrap_or_default();
+    if !removed.is_empty() {
+        let plain = mastered[0].1.clone();
+        mastered.push(("hum-wide-notch".into(), notches(&plain, rate, &removed, WIDE_NOTCH_HZ), None));
+        let runs = pauses(&plain, rate, room_db);
+        let covered: usize = runs.iter().map(|&(a, b)| b - a).sum();
+        mastered.push(("hum-in-pauses".into(), hum_in_pauses(&plain, rate, &removed, &runs), None));
+        writeln!(
+            r,
+            "Two alternatives to the program's hum removal (a {:.0} Hz notch) are made by the kit from the as-recorded master: `hum-wide-notch`, a notch {WIDE_NOTCH_HZ:.0} Hz wide at the same frequencies, and `hum-in-pauses`, a sine fitted and subtracted at each frequency only in the pauses ({} pauses, {:.0}% of the chapter), the speech left as it was.\n",
+            hum::WIDTH_HZ,
+            runs.len(),
+            100.0 * covered as f64 / plain.len() as f64
+        )
+        .unwrap();
     }
     let plain = &mastered[0].1;
     let sp = speech(plain, rate);
@@ -438,27 +592,54 @@ fn main() {
     quiet.sort_by(|a, b| a.0.total_cmp(&b.0));
     let quiet: Vec<usize> = quiet.iter().filter(|q| q.0 > 0.0).take(quiet.len() / 10).map(|&(_, i)| i).collect();
     let pause_db = |y: &[f32]| quiet.iter().map(|&i| level_db(&y[i * w..((i + 1) * w).min(y.len())])).sum::<f64>() / quiet.len().max(1) as f64;
+    let sp_energy = |y: &[f32]| sp.iter().map(|&(a, b)| energy(&y[a..b])).sum::<f64>();
     for (name, y, m) in &mastered {
         let b = bands(y, rate, &sp);
         let worst = b.iter().zip(&plain_bands).filter(|(_, &pb)| pb > top * 1e-3).map(|(a, pb)| db(a / pb)).fold(0.0f64, |w, d| if d.abs() > w.abs() { d } else { w });
         writeln!(
             r,
-            "| {name} | {:.1} | {} | {:.1} | {} | {worst:+.2} | {} |",
-            m.measured.as_ref().map(|v| v.rms_db).unwrap_or(f64::NAN),
-            m.measured.as_ref().and_then(|v| v.noise_floor_db).map(|f| format!("{f:.1}")).unwrap_or("none clear".into()),
+            "| {name} | {} | {} | {:.1} | {} | {worst:+.2} | {} |",
+            match m {
+                Some(m) => format!("{:.1}", m.measured.as_ref().map(|v| v.rms_db).unwrap_or(f64::NAN)),
+                None => format!("{:.1} (kit)", level_db(y)),
+            },
+            match m {
+                Some(m) => m.measured.as_ref().and_then(|v| v.noise_floor_db).map(|f| format!("{f:.1}")).unwrap_or("none clear".into()),
+                None => "–".into(),
+            },
             pause_db(y),
-            m.voice_change_db.map(|v| format!("{v:.2}")).unwrap_or("–".into()),
-            if m.hum_removed_hz.is_empty() { "–".into() } else { m.hum_removed_hz.iter().map(|h| format!("{h:.0}")).collect::<Vec<_>>().join(", ") + " Hz" }
+            match m {
+                Some(m) => m.voice_change_db.map(|v| format!("{v:.2}")).unwrap_or("–".into()),
+                None => format!("{:.2} (kit)", db(sp_energy(y) / sp_energy(plain))),
+            },
+            match m {
+                Some(m) if m.hum_removed_hz.is_empty() => "–".into(),
+                Some(m) => m.hum_removed_hz.iter().map(|h| format!("{h:.0}")).collect::<Vec<_>>().join(", ") + " Hz",
+                None => "the same (kit)".into(),
+            }
         )
         .unwrap();
     }
     if hum_found.mains_hz.is_some() {
         // The finding of 7b.11's generated half: a voice held on a mains harmonic loses some of that band.
-        if let Some((_, y, _)) = mastered.iter().find(|(n, ..)| *n == "hum-removal") {
-            let b = bands(y, rate, &sp);
-            writeln!(r, "\nThe low speech bands with hum removal, against as recorded (where the notches can touch the voice):\n").unwrap();
+        let hums: Vec<&(String, Vec<f32>, Option<Master>)> = mastered.iter().filter(|(n, ..)| n.starts_with("hum-")).collect();
+        if !hums.is_empty() {
+            writeln!(r, "\nThe low speech bands with each hum removal, against as recorded (where the notches can touch the voice):\n").unwrap();
+            writeln!(r, "| Third octave | {} |", hums.iter().map(|(n, ..)| n.as_str()).collect::<Vec<_>>().join(" | ")).unwrap();
+            writeln!(r, "|---|{}", "---|".repeat(hums.len())).unwrap();
+            let hb: Vec<Vec<f64>> = hums.iter().map(|(_, y, _)| bands(y, rate, &sp)).collect();
             for (k, f) in centres().iter().enumerate().take(6) {
-                writeln!(r, "- {f:.0} Hz third octave: {:+.2} dB", db(b[k] / plain_bands[k])).unwrap();
+                writeln!(r, "| {f:.0} Hz | {} |", hb.iter().map(|b| format!("{:+.2} dB", db(b[k] / plain_bands[k]))).collect::<Vec<_>>().join(" | ")).unwrap();
+            }
+            if let Some(&low) = removed.iter().min_by(|a, b| a.total_cmp(b)) {
+                let ends = word_ends(plain, rate, room_db);
+                writeln!(r, "\nThe ring after words: the band around {low:.0} Hz after {} word ends (100 ms of speech, then 400 ms of pause), average dB:\n", ends.len()).unwrap();
+                writeln!(r, "| Master | 0-50 ms | 50-100 ms | 100-300 ms | 300-400 ms |").unwrap();
+                writeln!(r, "|---|---|---|---|---|").unwrap();
+                for (n, y, _) in std::iter::once(&mastered[0]).chain(hums.iter().copied()) {
+                    let v = ring(y, rate, low, &ends);
+                    writeln!(r, "| {n} | {:.1} | {:.1} | {:.1} | {:.1} |", v[0], v[1], v[2], v[3]).unwrap();
+                }
             }
         }
     }

@@ -1059,5 +1059,30 @@ and none in the others. Two findings:
   tail after each word, is a question in the listening sheet; what to do about it (a wider and shorter notch, hum
   removal only in the pauses, or leaving it) is the owner's decision with the 0.7 dB above.
 
+**Two alternatives added to the kit (2026-12-20, at the owner's request).** For D and F the kit now also makes, from
+the as-recorded master and at the frequencies the program removed, `hum-wide-notch` (the same notch 10 Hz wide) and
+`hum-in-pauses` (at each frequency a sine fitted by least squares in 0.2 s windows, frequency refined within 0.4 Hz,
+subtracted only in pauses: 10 ms windows within 15 dB of the gathered room tone, kept 10 ms from speech, at least
+60 ms long, faded over 10 ms; 7 to 8% of the chapter). Neither is in the program. Measured:
+
+| | Voice level | 127 Hz third octave | 120 Hz band after a word, 0–50 / 50–100 / 100–300 / 300–400 ms |
+|---|---|---|---|
+| D as recorded | | | −82.3 / −87.5 / −86.3 / −86.0 dB (10 word ends) |
+| D 4 Hz notch (the program) | not measured (level −33.0 dB RMS both) | −0.75 dB | −79.7 / −88.2 / −94.4 / −101.0 |
+| D 10 Hz notch | −0.15 | −1.82 | −83.5 / −95.4 / −100.9 / −103.2 |
+| D in pauses | 0.00 | 0.00 | −86.4 / −100.7 / −102.0 / −102.2 |
+| F as recorded | | | −73.4 / −90.5 / −112.4 / −125.4 (21 word ends) |
+| F 4 Hz notch (the program) | not measured (−21.0 to −21.1 dB RMS) | −0.71 | −68.3 / −73.6 / −82.1 / −94.3 |
+| F 10 Hz notch | −0.22 | −1.78 | −73.5 / −80.5 / −93.0 / −115.4 |
+| F in pauses | 0.00 | 0.00 | −75.2 / −93.8 / −104.0 / −108.8 |
+
+(The word-end measure here takes 100 ms of speech then 400 ms of pause, stricter than the probe above, so fewer word
+ends.) The wider notch rings for a shorter time but takes more than twice as much of the voice's low band. Taking hum
+out only in pauses leaves the voice exactly as it was and does not ring, and lowers D's pause hum about 16 dB; it
+leaves the hum under the words and in the shortest gaps. F's long pauses held almost no hum (the hum is under the
+speech), and there the subtraction left a fitted tone at about −105 dB where there was −112 to −125: inaudible, but a
+version in the program would subtract only a fit clearly above the noise. Which to keep, if any, is the owner's choice
+by ear (section 3 of the listening sheet).
+
 **Checks.** The kit maker builds without warnings; each recording took 1 to 4.5 minutes. The kit itself is the check
 for listening.
