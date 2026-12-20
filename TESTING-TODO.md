@@ -138,8 +138,8 @@ ears.
 - [ ] **Hum removal on a low voice (7b.11 finding)**: on generated audio, a voice held near 120 Hz lost 2.4 dB of
       one band and 0.8 dB of level with the 60 Hz hum (or near 100 Hz with 50 Hz mains). If your voice sits there,
       is the loss heard? If so, hum removal needs changing before release (to be agreed).
-- [ ] **The booth after the recorder fix (2026-12-20)**: with your go-ahead, run `tools/dev/drive-unplug.mjs` (the
-      test signal, no microphone) to check a take that ends by itself (an unplugged input) still says why.
+- [x] **The booth after the recorder fix (2026-12-20)**: `tools/dev/drive-unplug.mjs` (the test signal, no
+      microphone) run with your go-ahead, 24 of 24 three times (`docs/phase-07b-evidence.md`).
 - [ ] **True peak against ACX Audio Lab (7b.10)**: for a file the program warns about, does Audio Lab see a peak over
       −3 dB? Until known, the true-peak rule stays a warning.
 

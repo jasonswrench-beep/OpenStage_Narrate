@@ -970,7 +970,8 @@ and only then stored the ended take with its reason.
 - A Stop that arrives just after the take ended by itself now returns that take, not an empty one.
 - The two tests now wait for the recorder to be Idle (up to two seconds), not a fixed 80 ms.
 - The recorder's tests passed 12 times in a row after the fix (one in six failed before it).
-- Not checked in the window: `drive-unplug.mjs` opens the booth, which waits for the owner's go-ahead.
+- Checked in the window on 2026-12-20, with the owner's go-ahead (see below): `drive-unplug.mjs`, 24 of 24 on three
+  fresh books.
 
 **Checks.** 218 workspace tests pass, three full runs in a row; a fourth printed nothing (its errors were not kept, and
 the next run, kept whole, passed). The 11 window tests pass. Clippy has nothing new (the same 11 older places, and the
@@ -978,3 +979,26 @@ window's one).
 
 **Next unblocked task:** none left in phase 07b without the owner. 7b.01 and 7b.11 wait on listening to the owner's
 recordings, and phase 08's open items need people, hardware or a clean computer (`TESTING-TODO.md`).
+
+## 2026-12-20: the booth checked after the recorder fix, and accessibility after 07b
+
+With the owner's go-ahead, both scripts that open the booth were run on the development build of commit `982c5bb`
+(plus the fix below), on the second screen, each on a fresh `narrate-project demo-book`. The booth used the generated
+test signal (`dev_booth_test_signal`): no microphone was opened or recorded.
+
+- **`tools/dev/drive-unplug.mjs`: 24 of 24, three runs in a row**, each on a new book. An input unplugged with an
+  error and one that goes silent, each 1.5 s into a take: the take ends by itself, the status line says why and that
+  the audio is kept, the take is recorded as interrupted with its reason and about 1.6 s of complete audio; lost while
+  only listening, no take is added; opened again, a complete take; reopened, nothing recovered or lost. This is the
+  recorder fix above seen through the window.
+- **`tools/dev/drive-a11y.mjs --booth`** (the suite's checker `openstage-a11y` 0.1.0, a development build from
+  openstage-core): the first run was **67 of 68**. The editor at 400% was 115 pixels wider than the window. The cause
+  was 7b.03's "Repair the selection" group. Its list of repairs is as wide as its longest choice ("Rebuild it from the
+  audio either side (up to 30 ms)"), and a fieldset is at least as wide as what it holds, so neither could narrow.
+  Fixed in `app/src/app.css`: a list inside a labelled choice may shrink to the line, and the label wraps, and the
+  editor's groups may be narrower than their contents (`min-inline-size: 0`). After the fix: **68 of 68, three runs in
+  a row**. The editor's Tab round is now 74 stops (spectrogram, repairs and the 07b lists included) and the booth's
+  39. Every screen still has 0 failures from the suite's checker, with the inactive tab to review as before.
+
+Not shown: a real microphone unplugged, and the person's checks (NVDA, a keyboard-only session, Windows text size,
+high contrast). Those stay with the owner (`TESTING-TODO.md`).
