@@ -132,9 +132,12 @@ ears.
 - [ ] **Noise reduction on your own room (7b.01)**: master a chapter recorded in a noisy room with the reduction and
       the expander on, then listen as mastered against bypassed. Does the voice sound changed, and do the gaps sound
       natural? The 1 dB "voice changed" flag and the reduction's limits are working values until this is heard.
-- [ ] **Each repair on your narration (7b.11, second half)**: on Recording A, B and the rest, try the click, plosive
-      and breath repairs, the suggestions scan, hum removal and the true-peak warning. For each, write what you heard
-      apart from what the program measured. `core/tests/repairs.rs` lists the expected results on generated audio.
+- [ ] **Each repair on your narration (7b.11, second half)**: the kit is ready (2026-12-20):
+      `fixtures/private/listening-kit/README.md` is the listening sheet, with clips for every repair on Recordings A
+      to F, weakest to strongest, and the mastered stretches. Your answers set the finders' thresholds (they find 1
+      to 43 issues a minute on your voice) and close 7b.11. What was measured is in `docs/phase-07b-evidence.md`.
+- [ ] **Hum removal rings after words (found 2026-12-20)**: in D and F the 120 Hz notch leaves a low tail for about a
+      tenth of a second after each word. Do you hear it? Section 3 of the listening sheet.
 - [ ] **Hum removal on a low voice (7b.11 finding)**: on generated audio, a voice held near 120 Hz lost 2.4 dB of
       one band and 0.8 dB of level with the 60 Hz hum (or near 100 Hz with 50 Hz mains). If your voice sits there,
       is the loss heard? If so, hum removal needs changing before release (to be agreed).

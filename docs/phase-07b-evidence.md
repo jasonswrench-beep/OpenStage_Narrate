@@ -1002,3 +1002,62 @@ test signal (`dev_booth_test_signal`): no microphone was opened or recorded.
 
 Not shown: a real microphone unplugged, and the person's checks (NVDA, a keyboard-only session, Windows text size,
 high contrast). Those stay with the owner (`TESTING-TODO.md`).
+
+## 2026-12-20: every repair tried on the owner's narration (7b.11, second half, measured; not yet heard)
+
+At the owner's request, a listening kit: every finder and repair run on Recordings A to F (the owner's narration,
+`docs/phase-02b-real-narration.md`), with clips to hear each before and after. The kit maker is
+`core/examples/listening_kit.rs` (a development example, never shipped). It makes each recording one chapter of a new
+book, gathers room tone from the reading's own quietest pauses (a narrator would record it; the kit has only the
+reading) and approves it, then does what a narrator would in the program: scans the chapter (7b.09), repairs every
+suggestion with its own repair, and masters the chapter as recorded, with noise reduction and the expander (12 dB at
+most), with hum removal, and with both (high-pass at 80 Hz, no limiter). The kit, its clips and its books stay in
+`fixtures/private/` with a listening sheet. **Everything below was measured; nothing has been heard yet.** 7b.11 and
+7b.01 stay open until the owner has listened.
+
+**What the finders found** (per minute of reading; "stood out" is the scan's own measure: dB over the sound around for
+clicks and thumps, dB louder than the speech around for breaths):
+
+| | Length | Clicks | Plosives | Loud breaths | Found again after the repairs |
+|---|---|---|---|---|---|
+| A | 14.8 min | 5.8 | 13.3 | 1.3 | 52 |
+| B | 14.8 min | 15.1 | 26.2 | 2.3 | 98 |
+| C | 20.5 min | 21.8 | 21.5 | 5.3 | 137 |
+| D | 21.5 min | 33.2 | 10.8 | 2.4 | 106 |
+| E | 14.2 min | 1.1 | 43.1 | 1.6 | 103 |
+| F | 15.2 min | 30.4 | 23.7 | 2.8 | 136 |
+
+- Thousands of issues in under two hours of reading. The finders' values were set on generated speech, and on real
+  narration they fire often: a narrator would not review 40 plosives a minute. Whether these are real problems is
+  for listening. The kit's clips for each kind run from the weakest found to the strongest (clicks stood out 18 to
+  46 dB, plosives 8 to 53 dB, breaths 0.1 to 12.8 dB louder), so the owner's answers say where each threshold
+  belongs. The thresholds are not changed until then.
+- Every suggestion was repaired but six plosives ("no low burst here standing over the sound around it": the scan
+  and the softening measure a little differently). A scan after the repairs still finds 52 to 137 per chapter, mostly
+  near the threshold.
+- Plosives softened lost 5 to 18 dB of their burst below 150 Hz; the word above 250 Hz changed by 0.3 dB at most.
+  Breaths came down 5.7 to 6.0 dB (6 dB set). Rebuilt clicks lost up to 13 dB of peak. The weakest click in D came
+  out 1.6 dB *higher* in peak: there the "click" sat in speech, and the rebuilt span's peak is the speech's.
+- The timing of every chapter was kept, and every reading's take was unchanged, byte for byte.
+
+**Noise reduction (7b.01)**: tried on A, C, D, E and F. B's room is at −99 dB, too quiet and too short in its pauses
+(0.33 s gathered) to learn from. The steady room tone the master measured came down 9.9 to 17.9 dB (A −80.6 to −96.4,
+C −68.9 to −86.8, D −84.3 to −100.0, E −74.9 to −89.4, F −74.0 to −83.9); the quietest tenth of the chapter by 3 to 10
+dB. The voice's own level changed 0.00 dB, and no third-octave band of the speech moved more than 0.04 dB.
+
+**Hum removal (7b.07)** found 60 Hz mains hum in D (lines at 120, 841 and 1201 Hz) and F (120, 360, 480 and 840 Hz)
+and none in the others. Two findings:
+
+- **The voice loses about 0.7 dB around 127 Hz** (the third octave at 127 Hz: D −0.75, F −0.71; at 101 Hz −0.4),
+  the same effect as the generated test's held 119 Hz voice, here on real speech.
+- **New: the 120 Hz notch rings after each word.** With hum removal the quietest tenth of the chapter came out 5 to 7
+  dB *louder* (D −80.5 to −75.8 dB, F −73.2 to −66.3), although the steady room tone measured lower. The difference
+  between the masters, in the pauses, lies at 105 to 125 Hz. Averaged over 232 word ends in D followed by quiet, it is
+  −70 dB in the first 50 ms after the word (the pause there is −67 dB), −75 dB at 50 to 100 ms (the pause −74), and
+  −85 dB by 300 ms: a narrow notch (4 Hz) rings for about a tenth of a second after a sound in its band ends. The
+  generated tests measured the hum lines in the pauses and the speech's tone, not this. Whether it is heard, a low
+  tail after each word, is a question in the listening sheet; what to do about it (a wider and shorter notch, hum
+  removal only in the pauses, or leaving it) is the owner's decision with the 0.7 dB above.
+
+**Checks.** The kit maker builds without warnings; each recording took 1 to 4.5 minutes. The kit itself is the check
+for listening.

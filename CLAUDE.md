@@ -74,7 +74,8 @@ on `ROADMAP.md` is agreed with the owner first. The product proposal is `docs/so
   `core/tests/suggesting.rs` tests it; `demo-book FOLDER --issues` puts one of each in Chapter One, and
   `drive-issues.mjs` drives the proof window's Suggest issues to listen to. `core/tests/repairs.rs` (7b.11, the
   generated half) tries every repair on a known defect and measures the result against the clean original, with
-  the expected results as working values (`REPAIRS_MEASURE=1` prints every measure instead of stopping).
+  the expected results as working values (`REPAIRS_MEASURE=1` prints every measure instead of stopping). `core/examples/listening_kit.rs` runs every finder, repair and mastering stage on one real recording and writes
+  a listening kit (before and after clips, a report) into `fixtures/private/listening-kit/`.
   `core/tests/editing.rs` is the gate's engine half. The editor window:
   `app/src/editor.ts` (with `editview.ts` for its words, places and keys, tested under Node) and
   `app/src-tauri/src/editor.rs` (the edit in words and numbers, peaks, listening to the edit as it is or tried,
