@@ -7,12 +7,12 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { BookView, Exported, Op, PickupKind, PickupRow, PickupStatus, ProjectView, ProofView, Section } from "./booktypes.ts";
+import type { BookView, Exported, Op, PickupKind, PickupRow, PickupStatus, ProjectView, ProofView, Section, SuggestDone } from "./booktypes.ts";
 import { frameClock, isTyping } from "./boothview.ts";
 import { button, el, say, type Child } from "./dom.ts";
 import { fixPickup } from "./editor.ts";
 import { opening, passageAt } from "./editview.ts";
-import { contextFor, filterQueue, KIND_WORDS, PROOF_KEYS, queueSummary, rowWords, SPEEDS, speedWords, signoffWords, STATUS_WORDS, type StatusFilter } from "./proofview.ts";
+import { contextFor, filterQueue, KIND_WORDS, PROOF_KEYS, queueSummary, reviewRequired, rowWords, SPEEDS, speedWords, signoffWords, STATUS_WORDS, suggestWords, type StatusFilter } from "./proofview.ts";
 
 export interface ProofHooks {
   setView(v: BookView): void;
@@ -42,6 +42,9 @@ let filter: { chapter: "this" | "all"; status: StatusFilter; kind: PickupKind | 
 /** A pickup whose reason (to accept or dismiss) is being written. */
 let reasonFor: { id: string; status: "accepted" | "dismissed" } | null = null;
 let heardBlock: string | null = null;
+/** The section being scanned for issues (checklist 7b.09), and what the last scan did, in words. */
+let scanning: string | null = null;
+let scanned: { section: string; words: string } | null = null;
 
 const now = () => new Date().toISOString();
 const who = () => localStorage.getItem("narrate-name") || "";
@@ -286,6 +289,48 @@ async function setStatus(id: string, status: PickupStatus, reason = ""): Promise
   if (await apply({ op: "set_pickup_status", pickup: id, status, reason, by, at: now() }, words[status])) reasonFor = null;
 }
 
+// ---- Issues the scan suggests (7b.09) ---------------------------------------------------------------------------
+
+async function suggestIssues(section: string): Promise<void> {
+  if (scanning) return;
+  scanning = section;
+  scanned = null;
+  hooks.render();
+  say("Scanning this chapter for issues to listen to…");
+  try {
+    const d = await call<SuggestDone>("proof_suggest", { section });
+    if (!d) return;
+    scanned = { section, words: suggestWords(d) };
+    say(scanned.words);
+  } finally {
+    scanning = null;
+    stale = true;
+    await refresh(section);
+    focusWhenDrawn("suggest");
+  }
+}
+
+async function acceptSuggestion(id: string): Promise<void> {
+  await apply({ op: "accept_suggestion", pickup: id, by: who() || "Listener", at: now() }, "Accepted: it stays open, to be fixed.");
+}
+
+/** Focuses an element once the queue has been drawn again with it (after a change, the queue is fetched afresh). */
+function focusWhenDrawn(key: string, tries = 60): void {
+  const e = document.querySelector<HTMLElement>(`[data-key="${key}"]`);
+  if (e) e.focus();
+  else if (tries > 0) window.setTimeout(() => focusWhenDrawn(key, tries - 1), 50);
+}
+
+async function repairSuggestion(r: PickupRow): Promise<void> {
+  say(`Repairing pickup ${r.pickup.id}…`);
+  const v = await call<BookView>("proof_repair", { pickup: r.pickup.id, by: who() });
+  if (!v) return;
+  stale = true;
+  hooks.setView(v);
+  say(`Repaired: ${r.repair}. It is placed; listen to it, then verify it.`);
+  focusWhenDrawn(`verify-${r.pickup.id}`);
+}
+
 function fix(r: PickupRow): void {
   const pos = r.place.position;
   if (pos === null) return say("Its place cannot be found in the chapter, so there is nothing to select. Show the text and record it in the booth instead.");
@@ -296,10 +341,11 @@ function fix(r: PickupRow): void {
 
 function queueItem(r: PickupRow): HTMLElement {
   const p = r.pickup;
+  const review = reviewRequired(r);
   const reasonInput = reasonFor?.id === p.id && el("input", { type: "text", id: `reason-${p.id}`, autocomplete: "off", "aria-label": reasonFor.status === "accepted" ? "Why it is kept as read" : "Why it is not a problem" });
   return el(
     "li",
-    { class: `pickup pickup--${p.status}${r.attention ? " needs-review" : ""}`, "data-pickup": p.id },
+    { class: `pickup pickup--${p.status}${r.attention ? " needs-review" : ""}${review ? " pickup--suggested" : ""}`, "data-pickup": p.id },
     el("p", { class: "pickup-words" }, el("strong", {}, `${p.id}. `), rowWords(r)),
     (p.context_before || p.context_after) && p.replacement && el("p", { class: "muted" }, `In the script: …${p.context_before} [${p.replacement}] ${p.context_after}…`),
     r.attention && el("p", { class: "callout callout--warning" }, `Needs attention: ${r.attention}.`),
@@ -308,9 +354,11 @@ function queueItem(r: PickupRow): HTMLElement {
       { class: "actions" },
       button("Go and listen", () => void goTo(r), { class: "button button--small", "data-key": `go-${p.id}` }),
       p.block && button("Show the text", () => hooks.goToPassage(p.section, p.block!), { class: "button button--small" }),
-      (p.status === "open" || p.status === "recorded") && button("Record its fix", () => fix(r), { class: "button button--small", "data-key": `fix-${p.id}` }),
+      review && button("Accept: it needs fixing", () => void acceptSuggestion(p.id), { class: "button button--small", "data-key": `take-${p.id}` }),
+      r.repair && button(`Repair: ${r.repair}`, () => void repairSuggestion(r), { class: "button button--small button--primary", "data-key": `repair-${p.id}` }),
+      !review && (p.status === "open" || p.status === "recorded") && button("Record its fix", () => fix(r), { class: "button button--small", "data-key": `fix-${p.id}` }),
       p.status === "placed" && button("Verify: the fix sounds right", () => void setStatus(p.id, "verified"), { class: "button button--small button--primary", "data-key": `verify-${p.id}` }),
-      (p.status === "open" || p.status === "recorded") && button("Accept as read…", () => {
+      !review && (p.status === "open" || p.status === "recorded") && button("Accept as read…", () => {
         reasonFor = { id: p.id, status: "accepted" };
         hooks.render();
         window.setTimeout(() => document.getElementById(`reason-${p.id}`)?.focus(), 0);
@@ -351,7 +399,7 @@ function queue(s: Section): HTMLElement {
   const all = pv?.pickups ?? [];
   const rows = filterQueue(all, filter.chapter === "this" ? s.id : null, filter.status, filter.kind);
   const chapterSel = el("select", { id: "q-chapter" }, el("option", { value: "this", selected: filter.chapter === "this" }, "This chapter"), el("option", { value: "all", selected: filter.chapter === "all" }, "The whole book"));
-  const statusSel = el("select", { id: "q-status" }, ...([["unresolved", "To deal with"], ["all", "All"], ...Object.entries(STATUS_WORDS)] as [string, string][]).map(([v, w]) => el("option", { value: v, selected: filter.status === v }, w)));
+  const statusSel = el("select", { id: "q-status" }, ...([["unresolved", "To deal with"], ["review", "Review required (suggested)"], ["all", "All"], ...Object.entries(STATUS_WORDS)] as [string, string][]).map(([v, w]) => el("option", { value: v, selected: filter.status === v }, w)));
   const kindSel = el("select", { id: "q-kind" }, el("option", { value: "all" }, "Every kind"), ...(Object.keys(KIND_WORDS) as PickupKind[]).map((k) => el("option", { value: k, selected: filter.kind === k }, KIND_WORDS[k].split(" (")[0]!)));
   chapterSel.addEventListener("change", () => ((filter = { ...filter, chapter: chapterSel.value as "this" | "all" }), hooks.render()));
   statusSel.addEventListener("change", () => ((filter = { ...filter, status: statusSel.value as StatusFilter }), hooks.render()));
@@ -361,6 +409,13 @@ function queue(s: Section): HTMLElement {
     { class: "proof-queue", "aria-labelledby": "queue-heading" },
     el("h4", { id: "queue-heading" }, "Pickups"),
     el("p", { id: "queue-summary" }, `Whole book: ${queueSummary(all)} Shown: ${rows.length}.`),
+    el(
+      "div",
+      { class: "actions" },
+      button(scanning === s.id ? "Scanning this chapter…" : "Suggest issues to listen to", () => void suggestIssues(s.id), { disabled: scanning !== null || !pv?.length, "data-key": "suggest", "aria-describedby": "suggest-hint" }),
+      el("span", { class: "muted", id: "suggest-hint" }, "Scans this chapter for clicks, plosives, loud breaths, noises in pauses, clipping, long pauses and abrupt cuts. Each goes to the queue for a listener to accept, repair or dismiss; a dismissed one is not suggested again."),
+    ),
+    scanned?.section === s.id && el("p", { id: "suggest-result", role: "status" }, scanned.words),
     el("div", { class: "actions" }, el("label", { class: "inline-label", for: "q-chapter" }, "Show "), chapterSel, el("label", { class: "inline-label", for: "q-status" }, " Status "), statusSel, el("label", { class: "inline-label", for: "q-kind" }, " Kind "), kindSel),
     rows.length ? el("ol", { class: "pickup-list" }, ...rows.map(queueItem)) : el("p", { class: "muted" }, "No pickups to show."),
     el("div", { class: "actions" }, button(`Export the pickup packet (${rows.length} shown)…`, () => void exportPacket(rows), { disabled: rows.length === 0, "data-key": "export" }), el("span", { class: "muted" }, "A CSV for a spreadsheet, a readable list, and clips around the pickups that ask for one, in a new folder.")),

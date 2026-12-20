@@ -34,6 +34,9 @@ narrate-project: OpenStage Narrate book projects
                                             phrase recorded the next day (warmer, duller and quieter, over a louder
                                             room), logged and placed, for matching it to the audio around it and
                                             comparing the sessions' room tone (7b.08)
+  narrate-project demo-book FOLDER --issues The same with one of each issue the scan for listening suggests in
+                                            Chapter One: a click, a plosive, a loud breath, a knock in a pause,
+                                            clipping, a 4 s pause and a cut inside a sound (7b.09)
   narrate-project demo-book FOLDER --hours N
                                             A long book (checklist 8.02): credits, 2N chapters of 30 minutes, each
                                             its own take on disk, and a manuscript of about 300 pages. Generated
@@ -50,14 +53,11 @@ fn main() {
         Some("import") if args.len() == 3 => import_into(&args[1], &args[2]),
         Some("show") if args.len() == 2 => show(&args[1]),
         Some("lock") if args.len() == 2 => lock(&args[1]),
-        Some("demo-book") if args.len() == 2 => demo_book(&args[1], false, false, false, false, false, false, false),
-        Some("demo-book") if args.len() == 3 && args[2] == "--long" => demo_book(&args[1], true, false, false, false, false, false, false),
-        Some("demo-book") if args.len() == 3 && args[2] == "--noisy" => demo_book(&args[1], false, true, false, false, false, false, false),
-        Some("demo-book") if args.len() == 3 && args[2] == "--clicks" => demo_book(&args[1], false, false, true, false, false, false, false),
-        Some("demo-book") if args.len() == 3 && args[2] == "--plosives" => demo_book(&args[1], false, false, false, true, false, false, false),
-        Some("demo-book") if args.len() == 3 && args[2] == "--breaths" => demo_book(&args[1], false, false, false, false, true, false, false),
-        Some("demo-book") if args.len() == 3 && args[2] == "--hum" => demo_book(&args[1], false, false, false, false, false, true, false),
-        Some("demo-book") if args.len() == 3 && args[2] == "--pickup" => demo_book(&args[1], false, false, false, false, false, false, true),
+        Some("demo-book") if args.len() == 2 => demo_book(&args[1], &Demo::default()),
+        Some("demo-book") if args.len() == 3 && args[2] != "--hours" => match Demo::from_flag(&args[2]) {
+            Some(d) => demo_book(&args[1], &d),
+            None => Err(format!("demo-book has no option {}", args[2])),
+        },
         Some("demo-book") if args.len() == 4 && args[2] == "--hours" => match args[3].parse::<u32>() {
             Ok(h) if (1..=24).contains(&h) => long_book(&args[1], h),
             _ => Err("--hours takes a whole number from 1 to 24".into()),
@@ -186,9 +186,41 @@ fn lock(folder: &str) -> Result<(), String> {
 /// with `breaths`, five breaths in its pauses (`DEMO_BREATHS`). With `hum`, a 60 Hz mains buzz (`DEMO_HUM`) is under
 /// every take, and five seconds of the quiet room with the same buzz are recorded and approved as room tone. With
 /// `pickup`, Chapter One is read in a fuller voice (`rich_reading`) and its third phrase has a pickup recorded the
-/// next day (`DEMO_PICKUP_DAY`: warmer, duller and quieter, over a louder, warmer room), logged and placed.
-#[allow(clippy::too_many_arguments)]
-fn demo_book(folder: &str, long: bool, noisy: bool, clicks: bool, plosives: bool, breaths: bool, hum: bool, pickup: bool) -> Result<(), String> {
+/// next day (`DEMO_PICKUP_DAY`: warmer, duller and quieter, over a louder, warmer room), logged and placed. With
+/// `issues`, Chapter One has one of each issue the scan for listening suggests (`issues_reading`, `DEMO_ISSUE_CUT`).
+/// What the demo book has besides its plain reading: one flag on the command line each.
+#[derive(Default)]
+struct Demo {
+    long: bool,
+    noisy: bool,
+    clicks: bool,
+    plosives: bool,
+    breaths: bool,
+    hum: bool,
+    pickup: bool,
+    issues: bool,
+}
+
+impl Demo {
+    fn from_flag(flag: &str) -> Option<Demo> {
+        let mut d = Demo::default();
+        match flag {
+            "--long" => d.long = true,
+            "--noisy" => d.noisy = true,
+            "--clicks" => d.clicks = true,
+            "--plosives" => d.plosives = true,
+            "--breaths" => d.breaths = true,
+            "--hum" => d.hum = true,
+            "--pickup" => d.pickup = true,
+            "--issues" => d.issues = true,
+            _ => return None,
+        }
+        Some(d)
+    }
+}
+
+fn demo_book(folder: &str, d: &Demo) -> Result<(), String> {
+    let Demo { long, noisy, clicks, plosives, breaths, hum, pickup, issues } = *d;
     use narrate_core::project::model::*;
     use narrate_core::project::takes::{self, NewTake};
     use narrate_core::record::Finished;
@@ -223,8 +255,10 @@ fn demo_book(folder: &str, long: bool, noisy: bool, clicks: bool, plosives: bool
         let long_one = long && *heading == "Chapter Two";
         let mut samples = if pickup && *heading == "Chapter One" {
             rich_reading(RATE, *phrases, 1, None)
+        } else if issues && *heading == "Chapter One" {
+            issues_reading(RATE)
         } else {
-            demo_reading(RATE, if long_one { 240 } else { *phrases }, n as u32 + 1, if noisy { NOISY_ROOM } else { QUIET_ROOM }, clicks || plosives || breaths)
+            demo_reading(RATE, if long_one { 240 } else { *phrases }, n as u32 + 1, if noisy { NOISY_ROOM } else { QUIET_ROOM }, clicks || plosives || breaths || issues)
         };
         if clicks && *heading == "Chapter One" {
             add_clicks(&mut samples, RATE);
@@ -242,7 +276,12 @@ fn demo_book(folder: &str, long: bool, noisy: bool, clicks: bool, plosives: bool
         wav::write_all(&path, WavFormat::pcm(RATE, 1, 24), &samples).map_err(|e| e.to_string())?;
         takes::finish(&mut p, &take, &Finished { frames: samples.len() as u64, interrupted: None, overruns_at: vec![], overrun_frames: 0 })?;
         let uses = if long_one { 12 } else { 1 };
-        p.apply(Op::CreateTimeline { section: id, takes: vec![take; uses] })?;
+        p.apply(Op::CreateTimeline { section: id.clone(), takes: vec![take; uses] })?;
+        if issues && *heading == "Chapter One" {
+            // The abrupt cut: part of the last phrase deleted from inside a sound.
+            let (from, to) = DEMO_ISSUE_CUT;
+            p.apply(Op::Edit { section: id, edit: narrate_core::project::timeline::Edit::Delete { from: (from * RATE as f64) as u64, to: (to * RATE as f64) as u64 } })?;
+        }
         p.save()?;
     }
     if noisy || hum {
@@ -273,10 +312,69 @@ fn demo_book(folder: &str, long: bool, noisy: bool, clicks: bool, plosives: bool
         (_, _, _, true, _) => ", five breaths in Chapter One's pauses",
         (.., true) => ", a 60 Hz mains hum with approved room tone",
         _ if pickup => ", a pickup in Chapter One recorded the next day",
+        _ if issues => ", one of each issue the scan suggests in Chapter One",
         _ => "",
     };
     println!("Made the demo book in {} ({} sections, generated audio{extra}).", p.root().display(), plan.len());
     Ok(())
+}
+
+/// Where the issues are in Chapter One with `--issues` (seconds of its reading: phrases of two seconds from 1.0, 3.6,
+/// 6.2, 8.8 and 11.4 s, then a pause of 4 s, then the last from 17.4 s): a click (3.3 s, in a pause), a plosive (6.2 s,
+/// as a phrase starts), a loud breath (8.25 s), a knock on the desk in a pause (11.0 s, 60 ms), 6 ms of clipping
+/// (12.15 s, at the swell of a syllable), the long pause (13.4 to 17.4 s), and a cut from inside the last phrase (`DEMO_ISSUE_CUT`).
+const DEMO_ISSUE_CUT: (f64, f64) = (18.0, 18.3);
+
+/// Chapter One with one of each issue the scan for listening suggests (checklist 7b.09).
+fn issues_reading(rate: u32) -> Vec<f32> {
+    let r = rate as f64;
+    let mut x = demo_reading(rate, 6, 2, QUIET_ROOM, true);
+    // A click, a plosive and a loud breath, as the other demos make them.
+    let (cat, cf, cms, cpeak) = DEMO_CLICKS[1];
+    let n = (cms / 1000.0 * r) as usize;
+    for i in 0..n {
+        let t = i as f64;
+        x[(cat * r) as usize + i] += cpeak * ((-t / (n as f64 / 3.0)).exp() * (std::f64::consts::TAU * cf * t / r).sin()) as f32;
+    }
+    let mut plosive = vec![0f32; x.len()];
+    add_plosives(&mut plosive, rate);
+    let (pat, _, pms, _) = DEMO_PLOSIVES[0];
+    let p0 = (6.2 * r) as usize;
+    for i in 0..(pms / 1000.0 * r) as usize {
+        x[p0 + i] += plosive[(pat * r) as usize + i];
+    }
+    let mut breath = vec![0f32; x.len()];
+    add_breaths(&mut breath, rate);
+    let (bat, blen, _) = DEMO_BREATHS[3];
+    for i in (bat * r) as usize..((bat + blen) * r) as usize {
+        x[i] += breath[i];
+    }
+    // A knock on the desk: a thud at 900 Hz with some rattle, gone in 60 ms.
+    let mut s = 31u32;
+    let k0 = (11.0 * r) as usize;
+    for i in 0..(0.06 * r) as usize {
+        s = s.wrapping_mul(1664525).wrapping_add(1013904223);
+        let rattle = (s >> 8) as f64 / (1u32 << 24) as f64 * 2.0 - 1.0;
+        let t = i as f64 / r;
+        let rise = (i as f64 / (0.001 * r)).min(1.0);
+        x[k0 + i] += (0.1 * rise * (-t / 0.015).exp() * ((std::f64::consts::TAU * 900.0 * t).sin() + 0.5 * rattle)) as f32;
+    }
+    // Clipping: 6 ms of the voice turned up into full scale.
+    let c0 = (12.15 * r) as usize;
+    for v in &mut x[c0..c0 + (0.006 * r) as usize] {
+        *v = (*v * 60.0).clamp(-1.0, 1.0);
+    }
+    // The long pause: 3.4 s more of the room after the fifth phrase (which ends at 13.4 s).
+    let at = (13.4 * r) as usize;
+    let mut s = 77u32;
+    let room: Vec<f32> = (0..(3.4 * r) as usize)
+        .map(|_| {
+            s = s.wrapping_mul(1664525).wrapping_add(1013904223);
+            ((s >> 8) as f32 / (1u32 << 24) as f32 * 2.0 - 1.0) * QUIET_ROOM
+        })
+        .collect();
+    x.splice(at..at, room);
+    x
 }
 
 /// The demo's mouth clicks in Chapter One: (seconds, ring in Hz, milliseconds, peak). Chapter One is a second of

@@ -17,8 +17,10 @@ pub const FORMAT: &str = "openstage-narrate-project";
 /// 3: phase 05 adds chapter timelines (edits) and resolved marks. 4: phase 06 adds pickups, signoffs and the review
 /// place. 5: phase 07 adds chapter masters. 6: the book's copyright line, which a schema-5 program would drop.
 /// 7: noise reduction and the expander in presets, and the room tone a master learned from (7b.01), which a schema-6
-/// program would drop.
-pub const SCHEMA: u32 = 9;
+/// program would drop. 8: hum removal in presets and masters (7b.07). 9: equalisation in presets and a pickup's tone
+/// match on its pieces (7b.08). 10: pickups the scan suggested (7b.09), which a schema-9 program would take for
+/// pickups a person logged.
+pub const SCHEMA: u32 = 10;
 pub const MANIFEST: &str = "project.json";
 pub const JOURNAL: &str = "project.journal";
 pub const LOCK: &str = ".lock";
@@ -733,6 +735,50 @@ pub struct Pickup {
     /// Whether the pickup packet includes a short playable clip around it.
     pub clip: bool,
     pub history: Vec<PickupEvent>,
+    /// Set when the scan suggested it (checklist 7b.09) rather than a person logging it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suggested: Option<Suggested>,
+}
+
+/// What the scan for issues finds (checklist 7b.09).
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Issue {
+    /// A mouth click (`declick`).
+    Click,
+    /// A p or b thump (`deplosive`).
+    Plosive,
+    /// A breath louder than the speech around it (`breaths`).
+    LoudBreath,
+    /// A short sound in a pause, well over the room: a knock, a bump, a chair.
+    NoiseSpike,
+    /// Peaks held at full scale, or flattened.
+    Clipping,
+    /// A pause much longer than a reading's pauses.
+    LongPause,
+    /// A join placed inside a sound, so a word is cut off or starts part-way.
+    AbruptCut,
+}
+
+/// A pickup the scan suggested. Until someone reviews it (accepts, repairs or dismisses it), it is review required.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Suggested {
+    pub issue: Issue,
+    pub reviewed: bool,
+    /// Once repaired, the pieces of the edit the repair put there: while any is in the chapter, so is the repair.
+    /// (A turn-down or a shortened pause leaves the same recording heard, so the take frame alone cannot tell.)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pieces: Vec<String>,
+}
+
+/// One issue the scan found, in frames of the section's edited audio at the edit revision scanned, with what was
+/// measured in words.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Suggestion {
+    pub issue: Issue,
+    pub from: u64,
+    pub to: u64,
+    pub words: String,
 }
 
 /// A signoff (checklist 6.06): a chapter, or the whole book, reviewed by someone at given edit revisions.

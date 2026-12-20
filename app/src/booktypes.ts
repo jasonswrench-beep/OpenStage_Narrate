@@ -163,6 +163,7 @@ export type Op =
   | { op: "set_pickup_status"; pickup: string; status: PickupStatus; reason: string; by: string; at: string }
   | { op: "pickup_recorded"; pickup: string; take: string; by: string; at: string }
   | { op: "place_pickup"; pickup: string; edit: Edit; by: string; at: string }
+  | { op: "accept_suggestion"; pickup: string; by: string; at: string }
   | { op: "sign_off"; section: string | null; by: string; role: string; approved: boolean; notes: string; at: string }
   | { op: "set_review_place"; section: string; position: number; speed: number }
   | { op: "save_preset"; preset: Preset }
@@ -353,6 +354,21 @@ export interface Pickup extends PickupText {
   placed: TakeFrame | null;
   verified: TakeFrame | null;
   history: PickupEvent[];
+  /** Set when the scan suggested it (checklist 7b.09). */
+  suggested?: Suggested;
+}
+export type Issue = "click" | "plosive" | "loud_breath" | "noise_spike" | "clipping" | "long_pause" | "abrupt_cut";
+export interface Suggested {
+  issue: Issue;
+  reviewed: boolean;
+  pieces?: string[];
+}
+/** What a scan sent to the queue (checklist 7b.09). */
+export interface SuggestDone {
+  found: number;
+  added: number;
+  already: number;
+  dismissed: number;
 }
 export interface PickupPlace {
   position: number | null;
@@ -364,6 +380,8 @@ export interface PickupRow {
   attention: string | null;
   chapter: string;
   rate: number;
+  /** What repairing a suggestion does, when it can be repaired here (an open suggestion). */
+  repair: string | null;
 }
 export interface Signoff {
   section: string | null;

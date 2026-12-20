@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { contextFor, filterQueue, queueSummary, rowWords, signoffWords, speedWords } from "./proofview.ts";
+import { contextFor, filterQueue, queueSummary, reviewRequired, rowWords, signoffWords, speedWords, suggestWords } from "./proofview.ts";
 import type { Pickup, PickupRow, PickupStatus, SignoffState } from "./booktypes.ts";
 
 const pickup = (id: string, section: string, status: PickupStatus, extra: Partial<Pickup> = {}): Pickup => ({
@@ -25,7 +25,7 @@ const pickup = (id: string, section: string, status: PickupStatus, extra: Partia
   history: [],
   ...extra,
 });
-const row = (p: Pickup, position: number | null = 62_340, found: "fix" | "heard" | "passage" | "nowhere" = "heard"): PickupRow => ({ pickup: p, place: { position, found }, attention: null, chapter: p.section === "s-1" ? "Chapter One" : "Chapter Two", rate: 1000 });
+const row = (p: Pickup, position: number | null = 62_340, found: "fix" | "heard" | "passage" | "nowhere" = "heard"): PickupRow => ({ pickup: p, place: { position, found }, attention: null, chapter: p.section === "s-1" ? "Chapter One" : "Chapter Two", rate: 1000, repair: null });
 
 test("the script's words either side of the words to read", () => {
   const text = "There was only a name, written in a careful slanting hand: Marisol Achterberg.";
@@ -55,4 +55,20 @@ test("signoffs and speeds in words", () => {
   assert.equal(signoffWords({ latest: null, stale: null }, "The book"), "The book has not been signed off.");
   assert.equal(speedWords(1), "normal speed");
   assert.equal(speedWords(1.5), "1.5 times as fast, the voice at its own pitch");
+});
+
+test("7b.09: suggestions from the scan are review required until a listener deals with them, in words", () => {
+  const knock = pickup("k-6", "s-1", "open", { kind: "noise", replacement: "", note: "A sound of 60 ms in a pause, 45 dB over the room", suggested: { issue: "noise_spike", reviewed: false } });
+  const cut = pickup("k-7", "s-1", "open", { kind: "edit", replacement: "", note: "The audio after the join starts part-way through a sound", suggested: { issue: "abrupt_cut", reviewed: true } });
+  const dismissed = pickup("k-8", "s-1", "dismissed", { kind: "noise", replacement: "", resolution: "part of the word", suggested: { issue: "click", reviewed: true } });
+  const rows = [row(knock), row(cut), row(dismissed), row(pickup("k-1", "s-1", "open"))];
+  assert.deepEqual(rows.map(reviewRequired), [true, false, false, false]);
+  assert.equal(rowWords(rows[0]!), "Chapter One, at 1:02.3. Noise. Suggested by the scan: a noise in a pause. A sound of 60 ms in a pause, 45 dB over the room. Review required: listen, then accept, repair or dismiss it.");
+  assert.equal(rowWords(rows[1]!), "Chapter One, at 1:02.3. An edit can be heard. Suggested by the scan: an abrupt cut. The audio after the join starts part-way through a sound. Open.");
+  assert.deepEqual(filterQueue(rows, null, "review", "all").map((r) => r.pickup.id), ["k-6"]);
+  assert.deepEqual(filterQueue(rows, null, "unresolved", "all").map((r) => r.pickup.id), ["k-6", "k-7", "k-1"], "a suggestion is to be dealt with; a dismissed one is not");
+  assert.equal(queueSummary(rows), "4 pickup(s), 3 to deal with (1 suggested by the scan, review required).");
+  assert.equal(suggestWords({ found: 7, added: 7, already: 0, dismissed: 0 }), "The scan found 7 possible issue(s): 7 sent to the queue, each marked review required.");
+  assert.equal(suggestWords({ found: 7, added: 0, already: 7, dismissed: 1 }), "The scan found 7 possible issue(s): none sent to the queue; 7 already suggested (1 of them dismissed, which stay dismissed).");
+  assert.equal(suggestWords({ found: 0, added: 0, already: 0, dismissed: 0 }), "The scan found nothing to suggest in this chapter. It still needs listening.");
 });

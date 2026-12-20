@@ -677,7 +677,7 @@ pub fn run() {
         booth_devices, booth_choose, booth_arm, booth_disarm, booth_levels, booth_record, booth_pause, booth_resume, booth_stop, booth_anchor,
         booth_mark, booth_monitor, booth_play_take, booth_take_info, booth_check_take, dev_booth_test_signal, dev_booth_unplug,
         editor::edit_view, editor::edit_peaks, editor::edit_spectrogram, editor::edit_play, editor::edit_preview, editor::edit_pauses, editor::edit_room_tone_gain, editor::edit_rebuild_try, editor::edit_rebuild_keep, editor::edit_find_clicks, editor::edit_repair_clicks, editor::edit_find_plosives, editor::edit_soften_try, editor::edit_soften_plosives, editor::edit_find_breaths, editor::edit_lower_breaths, editor::edit_pickup_matches, editor::edit_match_pickup, editor::edit_pickup_bounds, editor::edit_punch_start, editor::edit_punch_finish, editor::edit_punch_cancel, editor::dev_silent_output,
-        proof::proof_view, proof::proof_play, proof::proof_export, proof::dev_proof_export_path,
+        proof::proof_view, proof::proof_play, proof::proof_export, proof::proof_suggest, proof::proof_repair, proof::dev_proof_export_path,
         deliver::deliver_view, deliver::deliver_master, deliver::deliver_suggest, deliver::deliver_suggest_split, deliver::deliver_listen, deliver::deliver_cover, deliver::deliver_run, deliver::deliver_cancel, deliver::deliver_open_folder, deliver::dev_deliver_cover_path
     ]);
     #[cfg(not(debug_assertions))]
@@ -689,7 +689,7 @@ pub fn run() {
         booth_devices, booth_choose, booth_arm, booth_disarm, booth_levels, booth_record, booth_pause, booth_resume, booth_stop, booth_anchor,
         booth_mark, booth_monitor, booth_play_take, booth_take_info, booth_check_take,
         editor::edit_view, editor::edit_peaks, editor::edit_spectrogram, editor::edit_play, editor::edit_preview, editor::edit_pauses, editor::edit_room_tone_gain, editor::edit_rebuild_try, editor::edit_rebuild_keep, editor::edit_find_clicks, editor::edit_repair_clicks, editor::edit_find_plosives, editor::edit_soften_try, editor::edit_soften_plosives, editor::edit_find_breaths, editor::edit_lower_breaths, editor::edit_pickup_matches, editor::edit_match_pickup, editor::edit_pickup_bounds, editor::edit_punch_start, editor::edit_punch_finish, editor::edit_punch_cancel,
-        proof::proof_view, proof::proof_play, proof::proof_export,
+        proof::proof_view, proof::proof_play, proof::proof_export, proof::proof_suggest, proof::proof_repair,
         deliver::deliver_view, deliver::deliver_master, deliver::deliver_suggest, deliver::deliver_suggest_split, deliver::deliver_listen, deliver::deliver_cover, deliver::deliver_run, deliver::deliver_cancel, deliver::deliver_open_folder
     ]);
     let app = builder.build(tauri::generate_context!()).expect("OpenStage Narrate could not start");

@@ -118,6 +118,14 @@ pub enum Op {
     /// Softens a plosive (checklist 7b.05): as `Rebuild`, with a repair take in which only the burst's low
     /// frequencies are turned down (`deplosive::prepare`), and the `Soften` edit.
     Soften { section: String, from: u64, to: u64, file: String, sample_rate: u32, frames: u64, start: u64, edit_revision: u64, at: String },
+    /// Sends what a scan of a section found (checklist 7b.09) to the pickup queue, each marked review required; any
+    /// already suggested there, dismissed ones included, is left out. Refused if the chapter changed since the scan.
+    Suggest { section: String, edit_revision: u64, found: Vec<Suggestion>, by: String, at: String },
+    /// A listener agrees a suggested issue is a problem: it stays open, to be fixed.
+    AcceptSuggestion { pickup: String, by: String, at: String },
+    /// Repairs a suggested issue with one repair (a turn-down, a rebuild, a softening, or a long pause shortened),
+    /// in the same journal line as the pickup being marked placed, so the two can never disagree.
+    RepairSuggestion { pickup: String, repair: Box<Op>, by: String, at: String },
 }
 
 fn err<T>(words: impl Into<String>) -> Result<T, String> {
@@ -513,6 +521,22 @@ fn apply_inner(m: &mut Manifest, op: &Op) -> Result<(), String> {
             };
             let (from, to, start) = (*from, *to, *start);
             timeline::apply_edit(m, section, &if soften { Edit::Soften { from, to, take: id, start } } else { Edit::Rebuild { from, to, take: id, start } })?;
+        }
+        Op::Suggest { section, edit_revision, found, by, at } => proof::suggest(m, section, *edit_revision, found, by, at)?,
+        Op::AcceptSuggestion { pickup, by, at } => proof::accept(m, pickup, by, at)?,
+        Op::RepairSuggestion { pickup, repair, by, at } => {
+            let p = m.pickup(pickup).ok_or_else(|| format!("there is no pickup {pickup}"))?;
+            if p.suggested.is_none() || p.status != PickupStatus::Open {
+                return err("only an open suggestion is repaired this way; a pickup's fix is recorded and placed");
+            }
+            let section = p.section.clone();
+            let from = match repair.as_ref() {
+                Op::Edit { section: s, edit: Edit::TurnDown { from, .. } | Edit::Delete { from, .. } } if *s == section => *from,
+                Op::Rebuild { section: s, from, .. } | Op::Soften { section: s, from, .. } if *s == section => *from,
+                _ => return err("a suggestion's repair is a turn-down, a rebuild, a softening or a shortened pause in its own chapter"),
+            };
+            apply_inner(m, repair)?;
+            proof::repaired(m, pickup, from, by, at)?;
         }
     }
     Ok(())

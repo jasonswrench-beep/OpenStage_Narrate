@@ -111,6 +111,7 @@ pub fn add(m: &mut Manifest, section: &str, position: u64, span: u64, block: Opt
         verified: None,
         clip: text.clip,
         history: Vec::new(),
+        suggested: None,
     };
     let e = event(m, &p, at, by, format!("logged ({})", kind_words(text.kind)));
     p.history.push(e);
@@ -151,6 +152,9 @@ pub fn set_status(m: &mut Manifest, id: &str, status: PickupStatus, reason: &str
     };
     let e = event(m, &p, at, by, what);
     let q = pickup_mut(m, id)?;
+    if let Some(s) = q.suggested.as_mut().filter(|_| status != PickupStatus::Open) {
+        s.reviewed = true;
+    }
     q.status = status;
     q.resolution = if matches!(status, PickupStatus::Accepted | PickupStatus::Dismissed) { reason.trim().into() } else { String::new() };
     q.verified = verified;
@@ -202,6 +206,132 @@ pub fn place(m: &mut Manifest, id: &str, e: &Edit, by: &str, at: &str) -> Result
     Ok(())
 }
 
+// ---- Issues the scan suggested (checklist 7b.09) -----------------------------------------------------------------
+
+pub fn issue_words(i: Issue) -> &'static str {
+    match i {
+        Issue::Click => "a mouth click",
+        Issue::Plosive => "a plosive",
+        Issue::LoudBreath => "a loud breath",
+        Issue::NoiseSpike => "a noise in a pause",
+        Issue::Clipping => "clipping",
+        Issue::LongPause => "a long pause",
+        Issue::AbruptCut => "an abrupt cut",
+    }
+}
+
+/// The kind of problem a suggested issue is logged as.
+pub fn issue_kind(i: Issue) -> PickupKind {
+    match i {
+        Issue::Click | Issue::Plosive | Issue::LoudBreath | Issue::NoiseSpike | Issue::Clipping => PickupKind::Noise,
+        Issue::LongPause => PickupKind::Pacing,
+        Issue::AbruptCut => PickupKind::Edit,
+    }
+}
+
+/// How close two findings of the same issue may be and still be the same one: a scan of audio worked out again
+/// places a finding a few milliseconds differently.
+pub const SAME_PLACE_SECONDS: f64 = 0.05;
+
+fn overlaps(a: (u64, u64), b: (u64, u64), slack: u64) -> bool {
+    a.0 < b.1 + slack && b.0 < a.1 + slack
+}
+
+/// The pickup already suggested for this finding, if there is one, whatever became of it (dismissed included): the
+/// same issue in the same recording (the take and frames heard), or heard at the same place in the chapter now.
+pub fn already_suggested<'m>(m: &'m Manifest, section: &str, s: &Suggestion) -> Option<&'m Pickup> {
+    let tl = m.timeline(section)?;
+    let slack = (SAME_PLACE_SECONDS * tl.sample_rate as f64) as u64;
+    let span = s.to.saturating_sub(s.from);
+    let source = timeline::source_at(tl, s.from);
+    m.pickups.iter().filter(|p| p.section == section && p.suggested.as_ref().is_some_and(|x| x.issue == s.issue)).find(|p| {
+        let same_audio = match (&p.heard, source) {
+            (Some(h), Some((take, frame))) => h.take == take && overlaps((h.frame, h.frame + p.span), (frame, frame + span), slack),
+            _ => false,
+        };
+        let place = place_of(m, p);
+        let same_place = matches!(place.found, Found::Fix | Found::Heard) && place.position.is_some_and(|at| overlaps((at, at + p.span), (s.from, s.to), slack));
+        same_audio || same_place
+    })
+}
+
+/// Sends what a scan found to the queue, each as a pickup marked review required, leaving out any already
+/// suggested (so a dismissed one does not come back). Refused if the chapter was edited after the scan.
+pub fn suggest(m: &mut Manifest, section: &str, edit_revision: u64, found: &[Suggestion], by: &str, at: &str) -> Result<(), String> {
+    let tl = m.timeline(section).ok_or("this section has no edit yet")?;
+    if tl.revision != edit_revision {
+        return Err("the chapter was edited after it was scanned; scan it again".into());
+    }
+    let total = timeline::length(&tl.segments);
+    for s in found {
+        if s.from > s.to || s.to > total {
+            return Err("a finding is outside the chapter".into());
+        }
+        if already_suggested(m, section, s).is_some() {
+            continue;
+        }
+        let text = PickupText { kind: issue_kind(s.issue), replacement: String::new(), context_before: String::new(), context_after: String::new(), note: s.words.clone(), clip: true };
+        add(m, section, s.from, s.to - s.from, None, &text, by, at)?;
+        let p = m.pickups.last_mut().expect("just added");
+        p.suggested = Some(Suggested { issue: s.issue, reviewed: false, pieces: Vec::new() });
+        p.history[0].what = format!("suggested by the scan ({}): review required", issue_words(s.issue));
+    }
+    Ok(())
+}
+
+/// Whether a pickup is a suggestion nobody has reviewed yet.
+pub fn review_required(p: &Pickup) -> bool {
+    p.suggested.as_ref().is_some_and(|s| !s.reviewed)
+}
+
+/// A listener agrees a suggested issue is a problem: it stays open, as a pickup that needs its fix.
+pub fn accept(m: &mut Manifest, id: &str, by: &str, at: &str) -> Result<(), String> {
+    let p = m.pickup(id).ok_or_else(|| format!("there is no pickup {id}"))?.clone();
+    if !review_required(&p) {
+        return Err("only a suggestion still to be reviewed can be accepted".into());
+    }
+    let e = event(m, &p, at, by, "accepted: it needs fixing".into());
+    let q = pickup_mut(m, id)?;
+    if let Some(s) = q.suggested.as_mut() {
+        s.reviewed = true;
+    }
+    q.history.push(e);
+    Ok(())
+}
+
+/// After the repair (an edit, already applied) of a suggested issue at `from`: the pickup is placed, its fix being
+/// what is heard at `from` now, to be verified by listening like any other.
+pub fn repaired(m: &mut Manifest, id: &str, from: u64, by: &str, at: &str) -> Result<(), String> {
+    let p = m.pickup(id).ok_or_else(|| format!("there is no pickup {id}"))?.clone();
+    let tl = m.timeline(&p.section).ok_or("this section has no edit")?;
+    let change = tl.undo.last().ok_or("the repair made no edit")?;
+    let label = change.label.clone();
+    // The pieces whose sound the repair changed (a lowered piece, a repair take's), not the pieces either side it
+    // only trimmed; for a cut, which changes no piece's sound, the trimmed pieces at its join.
+    let new: Vec<&Segment> = change.after.iter().filter(|a| !change.before.iter().any(|b| b.id == a.id)).collect();
+    let as_before = |a: &Segment| {
+        change.before.iter().any(|b| match (&a.source, &b.source) {
+            (Source::Take { take: ta, start: sa }, Source::Take { take: tb, start: sb }) => ta == tb && sa >= sb && sa + a.len <= sb + b.len && a.gain_db == b.gain_db && a.tone_match == b.tone_match,
+            (Source::Silence, Source::Silence) => true,
+            _ => false,
+        })
+    };
+    let changed: Vec<String> = new.iter().filter(|a| !as_before(a)).map(|a| a.id.clone()).collect();
+    let pieces = if changed.is_empty() { new.iter().map(|a| a.id.clone()).collect() } else { changed };
+    let placed = timeline::source_at(tl, from).map(|(take, frame)| TakeFrame { take: take.into(), frame });
+    let e = event(m, &p, at, by, format!("repaired: {label}"));
+    let q = pickup_mut(m, id)?;
+    if let Some(s) = q.suggested.as_mut() {
+        s.reviewed = true;
+        s.pieces = pieces;
+    }
+    q.placed = placed;
+    q.status = PickupStatus::Placed;
+    q.verified = None;
+    q.history.push(e);
+    Ok(())
+}
+
 /// What is heard at a pickup's place now (for verification).
 fn heard_now(m: &Manifest, p: &Pickup) -> Option<TakeFrame> {
     let tl = m.timeline(&p.section)?;
@@ -233,7 +363,11 @@ pub struct Place {
 /// passage (checklist 6.03: the queue shows the current place, whatever was edited since).
 pub fn place_of(m: &Manifest, p: &Pickup) -> Place {
     let Some(tl) = m.timeline(&p.section) else { return Place { position: None, found: Found::Nowhere } };
-    if let Some(f) = &p.placed {
+    let repair_in = match &p.suggested {
+        Some(s) if !s.pieces.is_empty() => s.pieces.iter().any(|id| tl.segments.iter().any(|x| &x.id == id)),
+        _ => true,
+    };
+    if let Some(f) = p.placed.as_ref().filter(|_| repair_in) {
         if let Some(&at) = timeline::positions_of(tl, &f.take, f.frame).first() {
             return Place { position: Some(at), found: Found::Fix };
         }
@@ -258,6 +392,7 @@ pub fn place_of(m: &Manifest, p: &Pickup) -> Place {
 pub fn attention(m: &Manifest, p: &Pickup) -> Option<String> {
     let place = place_of(m, p);
     match p.status {
+        PickupStatus::Placed | PickupStatus::Verified if place.found != Found::Fix && p.suggested.is_some() => Some("its repair is no longer in the chapter (an edit was undone or replaced it): reopen it to repair it again".into()),
         PickupStatus::Placed | PickupStatus::Verified if place.found != Found::Fix => Some("its fix is no longer in the chapter (an edit was undone or replaced it): place it again".into()),
         PickupStatus::Verified if heard_now(m, p) != p.verified => Some("the audio here changed after it was verified: listen again".into()),
         _ => None,

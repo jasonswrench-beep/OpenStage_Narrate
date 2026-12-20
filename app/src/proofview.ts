@@ -1,7 +1,7 @@
 // Words, filters and the script's context for proof-listening, kept apart from the page so they can be tested without a
 // window. Every status is said in words.
 
-import type { PickupKind, PickupRow, PickupStatus, SignoffState } from "./booktypes.ts";
+import type { Issue, PickupKind, PickupRow, PickupStatus, SignoffState, SuggestDone } from "./booktypes.ts";
 import { frameClock } from "./boothview.ts";
 
 export const KIND_WORDS: Record<PickupKind, string> = {
@@ -26,6 +26,30 @@ export const STATUS_WORDS: Record<PickupStatus, string> = {
   dismissed: "Dismissed",
 };
 
+/** What the scan for issues finds (checklist 7b.09), in words. */
+export const ISSUE_WORDS: Record<Issue, string> = {
+  click: "a mouth click",
+  plosive: "a plosive (a p or b thump)",
+  loud_breath: "a loud breath",
+  noise_spike: "a noise in a pause",
+  clipping: "clipping",
+  long_pause: "a long pause",
+  abrupt_cut: "an abrupt cut",
+};
+
+/** A suggestion nobody has reviewed yet (accepted, repaired or dismissed). */
+export function reviewRequired(r: PickupRow): boolean {
+  return !!r.pickup.suggested && !r.pickup.suggested.reviewed;
+}
+
+/** What a scan did, in words. Finding nothing is not a pass: the chapter still needs listening. */
+export function suggestWords(d: SuggestDone): string {
+  if (d.found === 0) return "The scan found nothing to suggest in this chapter. It still needs listening.";
+  const sent = d.added ? `${d.added} sent to the queue, each marked review required` : "none sent to the queue";
+  const already = d.already ? `; ${d.already} already suggested${d.dismissed ? ` (${d.dismissed} of them dismissed, which stay dismissed)` : ""}` : "";
+  return `The scan found ${d.found} possible issue(s): ${sent}${already}.`;
+}
+
 /** The speeds offered; 1 is always one action away. */
 export const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5];
 
@@ -49,7 +73,7 @@ export function contextFor(passage: string, replacement: string, count = 5): { b
   return null;
 }
 
-export type StatusFilter = "unresolved" | "all" | PickupStatus;
+export type StatusFilter = "unresolved" | "review" | "all" | PickupStatus;
 
 export function unresolved(s: PickupStatus): boolean {
   return s === "open" || s === "recorded" || s === "placed";
@@ -57,7 +81,8 @@ export function unresolved(s: PickupStatus): boolean {
 
 /** The queue, filtered: by chapter (or all), by status (to deal with, all, or one), by kind (or all). */
 export function filterQueue(rows: PickupRow[], section: string | null, status: StatusFilter, kind: PickupKind | "all"): PickupRow[] {
-  return rows.filter((r) => (section === null || r.pickup.section === section) && (status === "all" || (status === "unresolved" ? unresolved(r.pickup.status) : r.pickup.status === status)) && (kind === "all" || r.pickup.kind === kind));
+  const byStatus = (r: PickupRow) => status === "all" || (status === "unresolved" ? unresolved(r.pickup.status) : status === "review" ? reviewRequired(r) : r.pickup.status === status);
+  return rows.filter((r) => (section === null || r.pickup.section === section) && byStatus(r) && (kind === "all" || r.pickup.kind === kind));
 }
 
 /** One pickup in words, for its line in the queue. */
@@ -66,13 +91,16 @@ export function rowWords(r: PickupRow): string {
   const at = r.place.position === null ? "its place cannot be found" : `at ${frameClock(r.place.position, r.rate)}${r.place.found === "passage" ? " (where its passage starts; the audio it was heard in was edited)" : ""}`;
   const read = p.replacement ? ` Read: “${p.replacement}”.` : "";
   const note = p.note ? ` ${p.note}.` : "";
-  return `${r.chapter}, ${at}. ${KIND_WORDS[p.kind].split(" (")[0]}.${read}${note} ${STATUS_WORDS[p.status]}${p.resolution ? `: ${p.resolution}` : ""}.`.replace(/\.\./g, ".");
+  const scan = p.suggested ? ` Suggested by the scan: ${ISSUE_WORDS[p.suggested.issue]}.` : "";
+  const status = reviewRequired(r) ? "Review required: listen, then accept, repair or dismiss it" : STATUS_WORDS[p.status];
+  return `${r.chapter}, ${at}. ${KIND_WORDS[p.kind].split(" (")[0]}.${scan}${read}${note} ${status}${p.resolution ? `: ${p.resolution}` : ""}.`.replace(/\.\./g, ".");
 }
 
 export function queueSummary(rows: PickupRow[]): string {
   const open = rows.filter((r) => unresolved(r.pickup.status)).length;
   const attention = rows.filter((r) => r.attention).length;
-  return `${rows.length} pickup(s), ${open} to deal with${attention ? `, ${attention} needing attention` : ""}.`;
+  const review = rows.filter(reviewRequired).length;
+  return `${rows.length} pickup(s), ${open} to deal with${review ? ` (${review} suggested by the scan, review required)` : ""}${attention ? `, ${attention} needing attention` : ""}.`;
 }
 
 /** A signoff's state in words. */

@@ -84,7 +84,10 @@ pub fn rows(m: &Manifest, ids: &[String]) -> Vec<Row> {
                 context_before: p.context_before.clone(),
                 context_after: p.context_after.clone(),
                 note: p.note.clone(),
-                status: proof::status_words(p.status).into(),
+                status: match p.suggested.as_ref().filter(|s| !s.reviewed) {
+                    Some(s) => format!("{}, review required (suggested by the scan: {})", proof::status_words(p.status), proof::issue_words(s.issue)),
+                    None => proof::status_words(p.status).into(),
+                },
                 resolution: p.resolution.clone(),
                 clip: None,
             }

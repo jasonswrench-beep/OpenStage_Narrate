@@ -20,10 +20,10 @@ My Book/
 
 ## The manifest
 
-`project.json`, written as JSON. `format` is `"openstage-narrate-project"` and `schema` is `9` (1 was phase 03; 2 adds
+`project.json`, written as JSON. `format` is `"openstage-narrate-project"` and `schema` is `10` (1 was phase 03; 2 adds
 `takes`; 3 adds `timelines` and resolved marks; 4 adds `pickups`, `signoffs` and `review`; 5 adds `masters`; 6 adds
 `copyright`; 7 adds a preset's `noise_reduction` and `expander` and a master's `room_tone` and `voice_change_db`; 8 adds
-a preset's `remove_hum` and a master's `hum_removed_hz`; 9 adds a preset's `eq` and a segment's `tone_match`; an older
+a preset's `remove_hum` and a master's `hum_removed_hz`; 9 adds a preset's `eq` and a segment's `tone_match`; 10 adds a pickup's `suggested`; an older
 project is upgraded
 when it is opened); a program refuses a
 schema newer than it knows rather than misreading it. The engine's types are in `core/src/project/model.rs`.
@@ -155,11 +155,21 @@ through edits:
 | `take`, `placed`, `verified` | The take the fix was recorded in; the take and frame where the fix is heard once placed; what was heard at its place when verified |
 | `clip` | Whether the pickup packet includes a playable clip around it |
 | `history` | Every step (logged, recorded, placed, verified, accepted...) with when, who, and the chapter's edit revision |
+| `suggested` | Only for a pickup the scan for issues suggested (7b.09): its `issue` (`click`, `plosive`, `loud_breath`, `noise_spike`, `clipping`, `long_pause`, `abrupt_cut`), whether it has been `reviewed`, and once repaired the `pieces` (segment ids) the repair put in the edit |
 
 Its place in the chapter now is worked out when asked: where its fix is heard, else where the audio it was logged
 against is heard, else where its passage starts. A placed or verified pickup whose fix is no longer heard (an undo), or
 whose audio changed after it was verified, asks for attention. Placing a pickup and its edit are one operation
 (`place_pickup`).
+
+The scan for issues (7b.09) sends what it finds with one operation, `suggest` (the section, the edit revision scanned,
+and each finding's issue, place and words), refused if the chapter was edited since. Each becomes an open pickup with
+`suggested` set and not reviewed: review required. A finding is left out when a suggestion of the same issue already
+exists for the same recording (take and frames, within 50 ms) or at the same place now, whatever its status, so a
+dismissed one is not suggested again. `accept_suggestion` marks one reviewed and leaves it open, to be fixed.
+`repair_suggestion` carries the repair (an `edit` turn-down or deletion, a `rebuild` or a `soften`) and applies it in
+the same journal line as marking the pickup placed; while none of its `pieces` is in the edit (an undo, or the repair
+taken back on its own), the pickup asks for attention. Dismissing or accepting as read marks it reviewed.
 
 `signoffs` keeps every signoff, oldest first, never changed: the section (none for the whole book), who and in what
 role, when, approved or not, notes, each section's edit revision then, the pickups still unresolved, and the accepted

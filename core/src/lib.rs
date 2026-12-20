@@ -34,6 +34,7 @@ pub mod spectro;
 pub mod spacing;
 pub mod tonematch;
 pub mod stretch;
+pub mod suggest;
 pub mod targets;
 pub mod wav;
 

@@ -774,3 +774,86 @@ Found and fixed while building it:
 release builds were made.
 
 **Next unblocked task:** 7b.09, suggesting issues for listening.
+
+## 7b.09 Suggest issues for listening: implemented, verified in a test and in the window (2026-12-20)
+
+**What it does.**
+
+- `core/src/suggest.rs` scans a chapter's edited audio, as heard:
+  - Clicks, plosives and loud breaths come from the 7b.04 to 7b.06 finders (only breaths louder than the speech).
+  - A noise in a pause: 30 to 100 ms at least 20 dB over the floor, with near-floor audio for 0.15 s either side.
+  - Clipping: three samples in a row at full scale, or held at one value from 0.25 up.
+  - A long pause: 3 s or more near the floor, not the head or tail; a sound under 30 ms does not end it.
+  - An abrupt cut: a join where the take on either side is still sounding (20 dB over the floor) just before and
+    just after the cut, as recorded. Joins within one take and repair takes do not count.
+  - Where two findings overlap, one is kept: clipping, a noise, a plosive, a breath, then a click.
+- `Op::Suggest` sends what was found to the pickup queue as open pickups marked review required (`Pickup.suggested`).
+  It leaves out any finding already suggested for the same recording (take and frames, within 50 ms) or at the same
+  place now, whatever its status, so a dismissed suggestion is not suggested again. It is refused if the chapter
+  changed after the scan.
+- A listener accepts (`Op::AcceptSuggestion`: it stays open, to be fixed), repairs, or dismisses with a reason.
+- Repairs (`Op::RepairSuggestion`, the repair and the pickup placed in one journal line): a click or clipping up to
+  30 ms is rebuilt, a plosive softened, a breath lowered by 6 dB, a noise turned down by how far it stands over the
+  audio around it (6 to 40 dB), and a long pause shortened to 2 s (with ripple on). An abrupt cut has no repair here.
+- A repaired suggestion is placed and verified by listening like any fix. It records the segments its repair put in;
+  when none is left (an undo, or the repair taken back on its own) it asks for attention.
+- Unreviewed suggestions are unresolved, so a chapter is not approved while one waits. The pickup packet says
+  "review required".
+- Manifest schema 10, since a schema-9 program would take a suggestion for a pickup a person logged.
+- The window: **Suggest issues to listen to** in proof-listening, with its result in words and a **Review required
+  (suggested)** filter. Each suggestion's row says what was found and offers Accept, Repair (saying what it does)
+  and Dismiss; after a repair, focus moves to Verify.
+
+**Evidence.**
+
+- `core/tests/suggesting.rs` (generated audio):
+  - One of each issue made on purpose in a chapter of eleven phrases: the scan finds exactly those seven, each at
+    its place, and a clean chapter suggests nothing.
+  - Scanning again adds nothing. A dismissed click is not suggested again after an edit at the head moves
+    everything 0.3 s, and a scan of an older edit revision is refused.
+  - Accepting, and the five repairs: each placed and found as its fix, the pause shortened by its length less 2 s
+    (to within 10 ms), the others keeping the chapter's length. After the repairs, the plosive, noise, clipping and
+    long pause are not found again.
+  - Undo, and taking one turn-down back on its own, ask for attention; redo clears it.
+  - After reopening the project, the suggestions are as they were, and no take changed (SHA-256).
+- `narrate-project demo-book FOLDER --issues` (new) puts one of each in Chapter One; the other sections suggest
+  nothing. `demo-book` options are now one struct (`Demo`), and an unknown option is refused. Every option was run
+  again and still makes its book.
+- `tools/dev/drive-issues.mjs` (new) drove a development build, with the output silenced: 41 steps, all passed.
+  - Seven suggestions, said in words in the result, the status line and each row; the packet marks all seven.
+  - Scanning again: "none sent to the queue; 7 already suggested", then "(1 of them dismissed, which stay dismissed)"
+    after dismissing the click (a dismissal without a reason refused).
+  - The cut accepted, offering Record its fix. Five repaired, each placed with Verify focused; the pause 2 s
+    shorter, the rest keeping the timing. One verified; undo asks for attention and redo clears it.
+  - No take changed.
+- `drive-match.mjs` (36 steps) was run again, since pickups' places changed: all passed. `drive-proof.mjs` was not
+  run, as it opens the booth.
+- Screenshots: `issues-1-suggested.png`, `issues-2-dealt-with.png` (not committed).
+
+Found and fixed while building it:
+
+- **A turn-down's undo went unnoticed.** A turn-down or a shortened pause leaves the same recording heard, so the
+  fix's take frame was still found after it was undone. A repair now records the segments whose sound it changed
+  (for a cut, the pieces at its join).
+- **The test voice clicked.** It stopped each phrase mid-syllable, and the click finder rightly found eight clicks
+  in the "clean" chapter. Phrases now end where a syllable does.
+- **Clipping missed in the demo.** It was put where the demo voice is quietest, so turning it up did not reach full
+  scale. It is now at a syllable's swell.
+
+**Not done.**
+
+- Nothing was listened to, and real recordings are untested. Working values for 7b.11, on the owner's recordings:
+  - 20 dB over the floor and 30 to 100 ms for a noise;
+  - 0.15 s of quiet either side;
+  - 3 s for a long pause, shortened to 2 s;
+  - 20 dB for a cut inside a sound;
+  - 0.25 for a flattened peak.
+  Real readings have short words between pauses and soft word endings that may be suggested wrongly. A suggestion
+  is only a suggestion: nothing changes until a listener decides.
+- A long pause that is meant (a scene break) will be suggested; dismissing it keeps it from coming back.
+- No screen reader was run. Every result is a sentence, and each button names its action.
+
+**Checks.** 215 workspace tests, 11 window tests and 52 page tests pass, and `tsc` is clean. Clippy warns about the
+same older places as at 7b.08 and nothing new. The development and release builds were made.
+
+**Next unblocked task:** 7b.10, warning on true peak.

@@ -66,7 +66,13 @@ on `ROADMAP.md` is agreed with the owner first. The product proposal is `docs/so
   a level and bands that make a placed pickup's speech sound like the speech around it, kept as `Edit::Match` (the
   pieces keep their take; the renderer applies `tone_match`). `core/tests/matching.rs` tests both; `demo-book
   FOLDER --pickup` places a pickup recorded the next day in Chapter One, and `drive-match.mjs` drives the editor's
-  Pickups and sessions group and the preset's equalisation.
+  Pickups and sessions group and the preset's equalisation. `core/src/suggest.rs` scans a chapter for issues to
+  listen to (7b.09: clicks, plosives and loud breaths from their finders; noises in pauses, clipping, long pauses and
+  cuts inside a sound found here) and works out each one's repair; `proof::suggest` sends them to the pickup queue as
+  pickups marked review required (`Pickup.suggested`), leaving out any already suggested, dismissed ones included;
+  `Op::AcceptSuggestion` and `Op::RepairSuggestion` (the repair and the pickup placed in one journal line).
+  `core/tests/suggesting.rs` tests it; `demo-book FOLDER --issues` puts one of each in Chapter One, and
+  `drive-issues.mjs` drives the proof window's Suggest issues to listen to.
   `core/tests/editing.rs` is the gate's engine half. The editor window:
   `app/src/editor.ts` (with `editview.ts` for its words, places and keys, tested under Node) and
   `app/src-tauri/src/editor.rs` (the edit in words and numbers, peaks, listening to the edit as it is or tried,

@@ -85,6 +85,8 @@
     "allow-proof-view",
     "allow-proof-play",
     "allow-proof-export",
+    "allow-proof-suggest",
+    "allow-proof-repair",
     "allow-dev-proof-export-path",
     "allow-deliver-view",
     "allow-deliver-master",

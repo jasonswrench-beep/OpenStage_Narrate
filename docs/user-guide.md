@@ -515,6 +515,23 @@ placed, Verified, Accepted as read, or Dismissed. For each:
 
 If the audio around a pickup is edited later, the pickup says it needs attention.
 
+### Issues the program suggests
+
+**Suggest issues to listen to** scans the chapter for mouth clicks, plosives, breaths louder than the speech, short
+noises in pauses (a knock, a chair), clipping, pauses of 3 seconds or more, and cuts placed inside a sound (a word cut
+off, or starting part-way). Each goes into **Pickups** as a suggestion, saying what was found and **Review required**.
+Nothing is changed until you decide. Listen to each (**Go and listen**), then:
+
+- **Accept: it needs fixing**: it stays open, to be fixed like any pickup (**Record its fix**, or in the editor).
+- **Repair**: fixes it here as one edit: a click or clipped peaks rebuilt from the audio either side, a plosive
+  softened, a breath lowered by 6 dB, a noise turned down to the room, or a long pause shortened to 2 seconds. It is
+  then placed: listen, and **Verify** it. An abrupt cut has no repair here.
+- **Dismiss...**, with a reason, when it is not a problem. Scanning again does not suggest it again.
+
+Scanning again only adds what is new. A chapter is not approved while a suggestion waits to be reviewed. The scan
+finding nothing does not mean the chapter is clean: it still needs listening. The **Status** list has **Review
+required (suggested)** to show only these, and the pickup packet marks them too.
+
 **Export the pickup packet...** writes the pickups shown into a new folder you choose: `pickups.csv` for a
 spreadsheet, `pickups.txt` to read, and a short clip of each (3 seconds either side) in `clips`. It is for a narrator
 recording the fixes somewhere else, or for a producer.

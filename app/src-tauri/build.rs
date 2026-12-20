@@ -78,6 +78,8 @@ fn main() {
         "proof_view",
         "proof_play",
         "proof_export",
+        "proof_suggest",
+        "proof_repair",
         "dev_proof_export_path",
         "deliver_view",
         "deliver_master",
