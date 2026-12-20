@@ -127,6 +127,22 @@ ears.
 - [ ] **The phase 07 gate**: a two-chapter package with separate credits and a retail sample; a proof-listener
       approves it; one chapter replaced without disturbing the rest; the package through ACX's own upload checks.
 
+## Phase 07b (repair and clean-up)
+
+- [ ] **Noise reduction on your own room (7b.01)**: master a chapter recorded in a noisy room with the reduction and
+      the expander on, then listen as mastered against bypassed. Does the voice sound changed, and do the gaps sound
+      natural? The 1 dB "voice changed" flag and the reduction's limits are working values until this is heard.
+- [ ] **Each repair on your narration (7b.11, second half)**: on Recording A, B and the rest, try the click, plosive
+      and breath repairs, the suggestions scan, hum removal and the true-peak warning. For each, write what you heard
+      apart from what the program measured. `core/tests/repairs.rs` lists the expected results on generated audio.
+- [ ] **Hum removal on a low voice (7b.11 finding)**: on generated audio, a voice held near 120 Hz lost 2.4 dB of
+      one band and 0.8 dB of level with the 60 Hz hum (or near 100 Hz with 50 Hz mains). If your voice sits there,
+      is the loss heard? If so, hum removal needs changing before release (to be agreed).
+- [ ] **The booth after the recorder fix (2026-12-20)**: with your go-ahead, run `tools/dev/drive-unplug.mjs` (the
+      test signal, no microphone) to check a take that ends by itself (an unplugged input) still says why.
+- [ ] **True peak against ACX Audio Lab (7b.10)**: for a file the program warns about, does Audio Lab see a peak over
+      −3 dB? Until known, the true-peak rule stays a warning.
+
 ## Phase 08 (accessibility, 8.05)
 
 - [ ] **A whole session with NVDA and the keyboard alone**: open the book, read a chapter, record a take (R, N, M, P,

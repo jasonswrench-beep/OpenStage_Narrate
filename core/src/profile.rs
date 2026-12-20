@@ -138,7 +138,7 @@ impl Profile {
         p
     }
 
-    /// How the profile is named in a report: "ACX (Audible) 2026.11.30", or with "custom: <label>".
+    /// How the profile is named in a report: "ACX (Audible) 2026.12.20", or with "custom: <label>".
     pub fn display_name(&self) -> String {
         match (&self.custom, &self.label) {
             (true, Some(l)) => format!("{} {} (custom: {l}, based on {})", self.name, self.version, self.based_on.as_deref().unwrap_or("?")),
@@ -174,7 +174,7 @@ mod tests {
     fn a_custom_copy_says_so() {
         let c = Profile::acx().custom_copy("Partner handoff");
         assert!(c.custom);
-        assert_eq!(c.based_on.as_deref(), Some("acx 2026.11.30"));
+        assert_eq!(c.based_on.as_deref(), Some("acx 2026.12.20"));
         assert!(c.display_name().contains("custom: Partner handoff"));
     }
 

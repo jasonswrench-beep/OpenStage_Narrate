@@ -642,7 +642,7 @@ offers **Check again**, and does not save a report of the old results.
 ## ACX's requirements, as the program checks them
 
 These come from ACX's published requirements, read on 27 November 2026, and are kept in the program as a versioned
-profile (2026.11.30). Every report names the profile and the measurement version it used.
+profile (2026.12.20). Every report names the profile and the measurement version it used.
 
 | What | ACX asks |
 |---|---|
@@ -651,6 +651,7 @@ profile (2026.11.30). Every report names the profile and the measurement version
 | Bit rate | 192 kbps or more, constant (CBR) |
 | Level (RMS) | Between −23 and −18 dB RMS (aim near −20) |
 | Peak | No higher than −3 dBFS |
+| True peak (between samples) | A warning, not a failure, when every sample is within −3 dB but the waveform between them rises over it |
 | Noise floor | −60 dB RMS or lower |
 | Room tone at the start and end | At least about 1 second, no more than 5 |
 | Length | 120 minutes at most per file |

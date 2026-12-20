@@ -414,6 +414,13 @@ fn writer_loop(mut consumer: rtrb::Consumer<f32>, commands: mpsc::Receiver<Comma
                 });
             }
             Ok(Command::Stop { reply }) => {
+                // A take that ended by itself just before the Stop arrived: that take, not an empty one.
+                if file.is_none() {
+                    if let Some(f) = ended.lock().unwrap().take() {
+                        let _ = reply.send(f);
+                        continue;
+                    }
+                }
                 let at = shared.overrun_at.swap(NONE, Ordering::Relaxed);
                 if at != NONE {
                     overruns_at.push(at);
@@ -453,11 +460,13 @@ fn writer_loop(mut consumer: rtrb::Consumer<f32>, commands: mpsc::Receiver<Comma
                 fault = Some(shared.device_error.lock().ok().and_then(|e| e.clone()).unwrap_or_else(|| "the input stopped working".into()));
             }
             if let Some(reason) = fault {
-                // Stop taking audio, keep what is written, and leave the take for the program to collect.
+                // Stop taking audio, keep what is written, and leave the take for the program to collect. The ended
+                // take is held locked from before the state says Idle until it is in place, so whoever sees Idle and
+                // asks (`stop`, `levels`) waits the moment it takes and then finds the take and its reason.
+                let mut slot = ended.lock().unwrap();
                 shared.state.store(IDLE, Ordering::Release);
                 let _ = drain(&mut file, &mut consumer, &mut buf);
-                let f = finish(&mut file, &mut overruns_at, Some(reason));
-                *ended.lock().unwrap() = Some(f);
+                *slot = Some(finish(&mut file, &mut overruns_at, Some(reason)));
                 continue;
             }
             if let Some(w) = file.as_mut() {
@@ -571,6 +580,14 @@ mod tests {
         std::thread::sleep(Duration::from_millis(80));
     }
 
+    /// Waits for a take to end by itself (the writer notices a fault on its next turn), up to two seconds.
+    fn until_idle(rec: &Recorder) {
+        let start = Instant::now();
+        while rec.state() != State::Idle && start.elapsed() < Duration::from_secs(2) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
     #[test]
     fn record_pause_resume_stop_is_sample_exact() {
         let dir = TestDir::new("record-basic");
@@ -666,7 +683,7 @@ mod tests {
         feed(&mut input, 0, 44100, 44100);
         settle();
         handle.fail("The microphone was unplugged.".into());
-        settle();
+        until_idle(&rec);
         assert_eq!(rec.state(), State::Idle);
         let l = rec.levels();
         assert_eq!(l.interrupted.as_deref(), Some("The microphone was unplugged."));
@@ -723,7 +740,7 @@ mod tests {
         rec.simulate_full_disk_after(30000);
         rec.start(dir.path("full.wav"), 24).unwrap();
         feed(&mut input, 0, 44100, 44100);
-        settle();
+        until_idle(&rec);
         let f = rec.stop().unwrap();
         assert_eq!(f.frames, 30000);
         assert!(f.interrupted.unwrap().contains("disk is full"));

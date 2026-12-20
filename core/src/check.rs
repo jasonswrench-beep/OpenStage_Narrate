@@ -365,12 +365,34 @@ pub fn evaluate_file(m: &Measured, profile: &Profile, purpose: Purpose) -> Vec<F
                 None => f.na(unread),
                 Some(a) => {
                     let r = Region::new((a.sample_peak_seconds - 0.5).max(0.0), (a.sample_peak_seconds + 0.5).min(a.duration_seconds));
-                    let note = Some(format!(
-                        "true peak, a mastering diagnostic only: {} dBTP{}",
-                        num(a.true_peak_db, &[]),
-                        if a.clipped_samples > 0 { format!("; {} samples at full scale (clipped)", a.clipped_samples) } else { String::new() }
-                    ));
+                    let note = (a.clipped_samples > 0).then(|| format!("{} samples at full scale (clipped)", a.clipped_samples));
                     f.compare(a.sample_peak_db, DB_TOLERANCE, format!("{} dBFS", num(a.sample_peak_db, &lim)), Some(r), note)
+                }
+            },
+            // Checklist 7b.10: a warning only, and only while the samples themselves pass; over the limit, the sample
+            // peak's failure says it.
+            "acx.file.true_peak" => match a {
+                None => f.na(unread),
+                Some(a) => {
+                    let sample_limit = profile.rule("acx.file.peak").and_then(|r| match r.comparator {
+                        Comparator::AtMost { value } => Some(value),
+                        _ => None,
+                    });
+                    match sample_limit {
+                        Some(l) if a.sample_peak_db > l + DB_TOLERANCE => {
+                            f.na("the samples themselves are over the peak limit: see the sample peak's check")
+                        }
+                        _ => {
+                            let r = Region::new((a.true_peak_seconds - 0.5).max(0.0), (a.true_peak_seconds + 0.5).min(a.duration_seconds));
+                            let over = a.true_peak_db - a.sample_peak_db;
+                            let note = Some(format!(
+                                "sample peak {} dBFS; the waveform between samples rises {} dB higher",
+                                num(a.sample_peak_db, &[]),
+                                num(over.max(0.0), &[])
+                            ));
+                            f.compare(a.true_peak_db, DB_TOLERANCE, format!("{} dBTP", num(a.true_peak_db, &lim)), Some(r), note)
+                        }
+                    }
                 }
             },
             "acx.file.noise_floor" => match &m.room {

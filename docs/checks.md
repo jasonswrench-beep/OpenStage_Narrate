@@ -2,7 +2,7 @@
 
 Generated from `core/profiles/acx.json` by `core/tests/docs.rs`; do not edit by hand.
 
-Profile **ACX (Audible)**, version `2026.11.30`, measurement version `narrate-measure-2`. Sources, checked on the dates given:
+Profile **ACX (Audible)**, version `2026.12.20`, measurement version `narrate-measure-2`. Sources, checked on the dates given:
 
 - [ACX audio submission requirements](https://www.acx.com/help/article/what-are-the-acx-audio-submission-requirements) (checked 2026-11-27)
 - [Check your audio quality (ACX Audio Lab)](https://www.acx.com/help/article/acx-audio-analysis-tool-faq-s) (checked 2026-11-27)
@@ -80,6 +80,16 @@ No sample may be higher than -3 dBFS.
 - Outside the limit: fail
 - Source: [https://www.acx.com/help/article/what-are-the-acx-audio-submission-requirements](https://www.acx.com/help/article/what-are-the-acx-audio-submission-requirements), checked 2026-11-27: "Each file must have peak values no higher than -3dB"
 - What to do: Use a limiter set to about -3.5 dB in mastering, or lower the level, and listen to the loudest passage afterwards.
+
+### True peak no higher than -3 dB (`acx.file.true_peak`)
+
+ACX gives its peak limit without saying how it is measured. When every sample is within -3 dB but the waveform between samples rises higher (the true peak), the file is not refused here, but a player, an encoder or a stricter meter may see a peak over the limit.
+
+- Check: measured; method `true-peak`; units dBTP
+- Limit: at most -3
+- Outside the limit: warning
+- Source: [https://www.acx.com/help/article/what-are-the-acx-audio-submission-requirements](https://www.acx.com/help/article/what-are-the-acx-audio-submission-requirements), checked 2026-11-27: "Each file must have peak values no higher than -3dB"
+- What to do: Set the limiter's ceiling a little lower (about -3.5 dB, or lower if the warning stays), master and check again, and listen to the loudest passage.
 
 ### Noise floor no higher than -60 dB (`acx.file.noise_floor`)
 

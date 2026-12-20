@@ -1,6 +1,6 @@
 {
   "id": "acx",
-  "version": "2026.11.30",
+  "version": "2026.12.20",
   "name": "ACX (Audible)",
   "destination": "Audible through ACX",
   "custom": false,
@@ -176,6 +176,26 @@
       },
       "severity": "fail",
       "guidance": "Use a limiter set to about -3.5 dB in mastering, or lower the level, and listen to the loudest passage afterwards."
+    },
+    {
+      "id": "acx.file.true_peak",
+      "scope": "file",
+      "check": "machine",
+      "title": "True peak no higher than -3 dB",
+      "requirement": "ACX gives its peak limit without saying how it is measured. When every sample is within -3 dB but the waveform between samples rises higher (the true peak), the file is not refused here, but a player, an encoder or a stricter meter may see a peak over the limit.",
+      "source": {
+        "url": "https://www.acx.com/help/article/what-are-the-acx-audio-submission-requirements",
+        "quote": "Each file must have peak values no higher than -3dB",
+        "verified": "2026-11-27"
+      },
+      "method": "true-peak",
+      "units": "dBTP",
+      "comparator": {
+        "type": "at_most",
+        "value": -3.0
+      },
+      "severity": "warning",
+      "guidance": "Set the limiter's ceiling a little lower (about -3.5 dB, or lower if the warning stays), master and check again, and listen to the loudest passage."
     },
     {
       "id": "acx.file.noise_floor",

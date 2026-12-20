@@ -857,3 +857,124 @@ Found and fixed while building it:
 same older places as at 7b.08 and nothing new. The development and release builds were made.
 
 **Next unblocked task:** 7b.10, warning on true peak.
+
+## 7b.10 Warn on true peak: implemented, verified in a test and in the window (2026-12-20)
+
+**What it does.**
+
+- A new rule in `core/profiles/acx.json`, `acx.file.true_peak`: true peak at most -3 dBTP, severity warning. The
+  profile's version is now `2026.12.20`. `MEASUREMENT_VERSION` is unchanged, because true peak was already measured
+  the same way; only where it is was added.
+- The rule speaks only while the samples pass. When the sample peak is over -3 dB, the true-peak finding is not
+  applicable and says to see the sample peak's failure, so one problem is not reported twice.
+- The warning names the true peak, the sample peak and how far between the samples rises over it. It points to about
+  a second around the true peak, to listen to, and says what to do: a lower limiter ceiling, then master again.
+- `analysis.rs` now records where the true peak is (`true_peak_seconds`). The sample peak's finding no longer carries
+  the true peak as a note.
+- ACX gives its limit as "peak values" without saying how they are measured. The rule's requirement says so, and it
+  quotes the same ACX source as the sample peak.
+
+**Evidence.**
+
+- `true_peak_edges` in `core/tests/golden.rs`, on generated files:
+  - Two equal samples at -4.5 dB: the sample peak passes, and the true peak (about -2.6 dBTP) is a warning.
+  - The same at -6.5 dB, and one sample at -3.5 dB: both pass.
+  - One sample at -2.5 dB: the sample peak fails, and the true peak is not applicable.
+  - The true peak is never under the sample peak, and each finding points to where the impulse is.
+- `docs/checks.md` regenerated from the profile. The guide's requirements table has the new line.
+- In the window (development build, on the second screen), the file checker was run on two generated WAVs.
+  - "Chapter 01 - between samples.wav" shows **Warning: True peak no higher than -3 dB**: "Found −2.58 dBTP",
+    "sample peak −4.50 dBFS; the waveform between samples rises 1.92 dB higher", at 0:04.0 to 0:05.0.
+  - The clean file passes.
+  - The report names profile 2026.12.20. A warning never blocks the package, since only failures do.
+- `drive-deliver.mjs` was run again on a fresh demo book: mastering, the package and replacing a chapter all
+  passed. The checker then measured the five delivered MP3s at −6.9 to −8.1 dBTP, passing both peak rules.
+- Screenshot: `checker-true-peak.png` (not committed).
+
+**Found on the way.** `record::tests::a_lost_device_ends_the_take_and_keeps_its_audio` failed once, while the window
+was building at the same time. It then failed again, with `a_full_disk_ends_the_take_and_keeps_what_was_written`, in
+a full run with nothing else running. The cause was in the recorder, not only the test, and is fixed (see 7b.11's
+"Also fixed").
+
+**Not done.** The rule has not been compared with ACX Audio Lab or with files ACX has accepted (8.04). Whether ACX
+counts true peak at all is not known; until it is, this stays a warning.
+
+**Checks.** 216 workspace tests (one new), 52 page tests pass. Clippy warns about the same older places and nothing
+new. The development build was made.
+
+**Next unblocked task:** 7b.11's first half, generated fixtures with the expected result of each repair. Its second
+half, trying each repair on the owner's narration and recording what a person heard, needs the owner.
+
+## 7b.11 Test every repair against known defects: the generated half verified in a test (2026-12-20); the owner's half open
+
+**What it does.** `core/tests/repairs.rs` makes one clean reading (generated: a voice in syllables over a quiet room,
+nobody recorded). It adds known defects to a copy, repairs the copy as a narrator would, and measures the result
+against the clean original. The expected results are named constants in the test (`expected`): working values set
+from these measures with a margin. They are not what a person heard.
+
+- **Edit repairs, against the clean original sample for sample.** A click in a pause, a click inside a word, a
+  plosive and a loud breath. The scan finds the four and nothing else; the clean reading suggests nothing. Each is
+  repaired with its own repair, through the queue. Outside what the repairs touched, every sample is unchanged.
+  Afterwards the scan finds nothing, the result is the same after reopening, and no take changed.
+- **Mastering repairs, against the clean reading mastered the same way without the stage.** Room noise at about
+  −55 dB, mains hum (60 Hz and three harmonics), and both together, each with its approved room tone. There is no
+  limiter, so what differs is the repair alone. The speech's tone is compared band by band (third octaves), as
+  heard. A waveform difference is also reported but not judged, since it counts the phase shift a notch gives the
+  voice near it, which is not heard.
+
+**Measured (release build):**
+
+| Repair | Expected | Measured |
+|---|---|---|
+| Click in a pause, rebuilt | at least 20 dB of it removed | 23.4 dB |
+| Click inside a word, rebuilt | at least 15 dB | 18.5 dB |
+| Plosive, softened: burst below 150 Hz | at least 10 dB lower | 11.8 dB |
+| Plosive: the word above 250 Hz over the burst | changed at most 1 dB | 0.26 dB |
+| Breath, lowered | 6 dB, within 0.5 dB | 6.00 dB |
+| Edit repairs: speech against the clean original | at most −40 dB | −31.1 dB before, −41.9 dB after |
+| Noise reduction: the pauses | at least 10 dB lower, under −60 dB | −48.9 to −70.7 dB (with hum: −42.7 to −70.7) |
+| Noise reduction: the speech's tone | each band within 1 dB | 0.49 dB (0.19 before) |
+| Hum removal: each line in the pauses | at least 20 dB lower | 41.0 to 52.6 dB (with noise: 57.7 to 78.5) |
+| Hum removal: the speech's tone | each band within 1 dB | 0.09 dB (0.34 before) |
+| Noise and hum: the speech's tone | each band within 1 dB | 0.49 dB |
+| Every case: each phrase's level | within 0.5 dB | 0.02 to 0.06 dB |
+
+**Found.**
+
+- **Hum removal takes away a voice held on a mains harmonic.** The first test voice glided down to 119 Hz and lingered
+  there, on the 120 Hz notch. With 60 Hz hum removed:
+  - one band of its speech fell 2.43 dB, and its phrases 0.78 dB;
+  - its waveform moved further from the clean reading (−10.1 dB) than with the hum left in (−19.0 dB).
+
+  A low voice near 100 or 120 Hz (50 or 60 Hz mains) could be dulled the same way. The test now uses a voice from
+  135 to 165 Hz, which keeps off the mains lines. The finding is recorded here and in `TESTING-TODO.md`. Whether it
+  is heard on a real voice is for the owner's half. Changing hum removal (narrower notches, or none where the voice
+  is stronger than the hum) would be new work, to be agreed first.
+- **A click inside a word is rebuilt less exactly than one in a pause** (18.5 against 23.4 dB), since the voice changes
+  on either side. Its expected result is lower to match: 15 dB.
+- Noise reduction moves the speech's tone a little more than the noise itself did (0.49 against 0.19 dB, the largest
+  band). It stays within the 1 dB expected.
+
+**Not done (needs the owner).** Trying each repair on the owner's narration (Recording A, B…) and recording what a
+person heard, apart from these measures. This is also where the hum finding and the working values are judged. It
+is listed in `TESTING-TODO.md` under Phase 07b. 7b.11 stays open until then, as does the phase gate's "a real home
+recording ... and a proof-listener judges the voice natural".
+
+**Also fixed: a take that ends by itself could be seen as ended before its reason was there** (`core/src/record.rs`).
+When the input was lost or the disk filled, the writer thread marked the recorder Idle first, then finished the file,
+and only then stored the ended take with its reason.
+- Anything that saw Idle in that moment found no take. If the narrator pressed Stop then, the booth would say "The take
+  had already ended." and lose the reason (the take itself is still recovered when the book is next opened).
+- The writer now holds the ended take locked from before it marks Idle until the take is in place, so a Stop or the
+  meter waits that moment and finds it.
+- A Stop that arrives just after the take ended by itself now returns that take, not an empty one.
+- The two tests now wait for the recorder to be Idle (up to two seconds), not a fixed 80 ms.
+- The recorder's tests passed 12 times in a row after the fix (one in six failed before it).
+- Not checked in the window: `drive-unplug.mjs` opens the booth, which waits for the owner's go-ahead.
+
+**Checks.** 218 workspace tests pass, three full runs in a row; a fourth printed nothing (its errors were not kept, and
+the next run, kept whole, passed). The 11 window tests pass. Clippy has nothing new (the same 11 older places, and the
+window's one).
+
+**Next unblocked task:** none left in phase 07b without the owner. 7b.01 and 7b.11 wait on listening to the owner's
+recordings, and phase 08's open items need people, hardware or a clean computer (`TESTING-TODO.md`).

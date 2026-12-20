@@ -139,6 +139,47 @@ fn peak_edges() {
     assert_honest(&r);
 }
 
+/// Checklist 7b.10: a true peak over -3 dB while every sample passes is a warning, never a failure; with the samples
+/// themselves over, only the sample peak's check speaks.
+#[test]
+fn true_peak_edges() {
+    let d = dir("truepeak");
+    let body = |extra: Vec<Segment>| {
+        let mut v = vec![room(1.5), tone(3.0, -20.0)];
+        v.extend(extra);
+        v.extend([tone(3.0, -20.0), room(2.0)]);
+        v
+    };
+    let imp = |db: f64| Segment::Impulse { peak_db: db };
+    // Two equal samples side by side: the waveform between them rises about 2 dB over them.
+    let cases = [
+        ("pair -4.5", vec![imp(-4.5), imp(-4.5)], Status::Warning, Status::Pass),
+        ("pair -6.5", vec![imp(-6.5), imp(-6.5)], Status::Pass, Status::Pass),
+        ("single -3.5", vec![imp(-3.5)], Status::Pass, Status::Pass),
+        ("single -2.5", vec![imp(-2.5)], Status::NotApplicable, Status::Fail),
+    ];
+    let paths: Vec<PathBuf> = cases.iter().map(|(n, x, ..)| write(&d, &format!("{n}.wav"), float(44100, 1), body(x.clone()))).collect();
+    let r = run(&paths, &master());
+    for (n, _, want_true, want_sample) in &cases {
+        let t = find(&r, Some(&format!("{n}.wav")), "acx.file.true_peak");
+        let s = find(&r, Some(&format!("{n}.wav")), "acx.file.peak");
+        assert_eq!(t.status, *want_true, "{n}: true peak {:?} {:?}", t.measured, t.note);
+        assert_eq!(s.status, *want_sample, "{n}: sample peak {:?}", s.measured);
+        if t.status != Status::NotApplicable {
+            let tp = t.measured_value.unwrap();
+            assert!(tp >= s.measured_value.unwrap() - 1e-9, "{n}: the true peak is never under the sample peak");
+            // It says where to listen: around the impulse at 4.5 s.
+            let region = t.region.unwrap();
+            assert!(region.start_seconds <= 4.5 && region.end_seconds >= 4.5, "{n}: {region:?}");
+        }
+    }
+    let pair = find(&r, Some("pair -4.5.wav"), "acx.file.true_peak");
+    let tp = pair.measured_value.unwrap();
+    assert!(tp > -3.0 && tp < -1.5, "two samples at -4.5 dB peak at {tp} dBTP between them");
+    assert_eq!(find(&r, Some("pair -4.5.wav"), "acx.file.peak").status, Status::Pass);
+    assert_honest(&r);
+}
+
 #[test]
 fn noise_floor_edges() {
     let d = dir("noise");
@@ -374,7 +415,7 @@ fn same_file_same_profile_same_result() {
     let a = serde_json::to_string(&run(&paths, &CheckOptions::default())).unwrap();
     let b = serde_json::to_string(&run(&paths, &CheckOptions::default())).unwrap();
     assert_eq!(a, b);
-    assert!(a.contains("\"profile_version\":\"2026.11.30\"") && a.contains("\"measurement_version\":\"narrate-measure-2\""));
+    assert!(a.contains("\"profile_version\":\"2026.12.20\"") && a.contains("\"measurement_version\":\"narrate-measure-2\""));
 }
 
 #[test]

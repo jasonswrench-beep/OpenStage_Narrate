@@ -3,8 +3,8 @@
 //!
 //! The measurement convention (decision D4, `measure.rs`): dB relative to full scale, where samples all at ±1.0
 //! measure 0 dB; RMS over every sample of every channel; **sample peak** is the largest absolute decoded sample and
-//! is what the peak rule uses. **True peak** (4× oversampled) is kept apart as a mastering diagnostic and never decides
-//! a rule. Levels are stored unrounded.
+//! is what the peak rule uses. **True peak** (4× oversampled) is kept apart: it never fails a file, and over the limit
+//! while the samples pass it is a warning (checklist 7b.10). Levels are stored unrounded.
 //!
 //! Besides the whole-file values it keeps the mean square of every 10 ms window (about 5.8 MB for two hours), from
 //! which room tone, noise floor and head and tail spacing are worked out, and any region's RMS can be measured again.
@@ -48,8 +48,11 @@ pub struct Analysis {
     pub sample_peak_db: f64,
     /// Where the sample peak first occurs.
     pub sample_peak_seconds: f64,
-    /// Diagnostic only (approximates ITU-R BS.1770 Annex 2 with a 4× windowed-sinc interpolator).
+    /// The peak between samples (approximates ITU-R BS.1770 Annex 2 with a 4× windowed-sinc interpolator). It never
+    /// fails a file: a true peak over the limit while the samples pass is a warning (checklist 7b.10).
     pub true_peak_db: f64,
+    /// About where the true peak is (within a few samples), for listening.
+    pub true_peak_seconds: f64,
     /// Samples at or beyond full scale.
     pub clipped_samples: u64,
     /// SHA-256 of the decoded samples (their 32-bit float bit patterns), to find the same audio in two files.
@@ -150,22 +153,37 @@ struct TruePeak {
     history: Vec<[f64; TP_TAPS]>,
     pos: Vec<usize>,
     peak: f64,
+    /// Samples pushed on each channel, and the frame where the highest interpolated value was (allowing for the
+    /// filter's delay of half its length).
+    pushed: Vec<u64>,
+    peak_frame: u64,
 }
 
 impl TruePeak {
     fn new(channels: usize) -> Self {
-        Self { coef: true_peak_coefficients(), history: vec![[0.0; TP_TAPS]; channels], pos: vec![0; channels], peak: 0.0 }
+        Self {
+            coef: true_peak_coefficients(),
+            history: vec![[0.0; TP_TAPS]; channels],
+            pos: vec![0; channels],
+            peak: 0.0,
+            pushed: vec![0; channels],
+            peak_frame: 0,
+        }
     }
     fn push(&mut self, ch: usize, x: f64) {
         let p = (self.pos[ch] + 1) % TP_TAPS;
         self.pos[ch] = p;
         self.history[ch][p] = x;
+        self.pushed[ch] += 1;
         for phase in &self.coef {
             let mut y = 0.0;
             for (k, c) in phase.iter().enumerate() {
                 y += c * self.history[ch][(p + TP_TAPS - k) % TP_TAPS];
             }
-            self.peak = self.peak.max(y.abs());
+            if y.abs() > self.peak {
+                self.peak = y.abs();
+                self.peak_frame = self.pushed[ch].saturating_sub(1 + TP_TAPS as u64 / 2);
+            }
         }
     }
     fn finish(&mut self, channels: usize) -> f64 {
@@ -251,7 +269,10 @@ impl Analyzer {
         }
         let frames = self.samples / self.channels as u64;
         let rms = if self.samples == 0 { 0.0 } else { (self.sum_sq / self.samples as f64).sqrt() };
-        let true_peak = self.true_peak.finish(self.channels).max(self.peak);
+        let between = self.true_peak.finish(self.channels);
+        let peak_frame = self.true_peak.peak_frame;
+        let sample_frame = self.peak_sample / self.channels as u64;
+        let (true_peak, true_peak_frame) = if between > self.peak { (between, peak_frame.min(frames.saturating_sub(1))) } else { (self.peak, sample_frame) };
         Analysis {
             sample_rate: self.rate,
             channels: self.channels as u16,
@@ -261,6 +282,7 @@ impl Analyzer {
             sample_peak_db: measure::to_db(self.peak),
             sample_peak_seconds: (self.peak_sample / self.channels as u64) as f64 / self.rate.max(1) as f64,
             true_peak_db: measure::to_db(true_peak),
+            true_peak_seconds: true_peak_frame as f64 / self.rate.max(1) as f64,
             clipped_samples: self.clipped,
             audio_sha256: format!("{:x}", self.hasher.finalize()),
             window_seconds: WINDOW_SECONDS,
