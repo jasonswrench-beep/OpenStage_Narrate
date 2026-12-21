@@ -1086,3 +1086,31 @@ by ear (section 3 of the listening sheet).
 
 **Checks.** The kit maker builds without warnings; each recording took 1 to 4.5 minutes. The kit itself is the check
 for listening.
+
+**The owner's listening (2026-12-20).** A short set of 14 clips (`listen-first/`: clicks, plosives and breaths from
+F, weakest, middle and strongest; A's room as recorded and noise-reduced; D's stretch 1 as recorded and three ways
+of removing hum), on the owner's own playback, by one listener who says his hearing may be limited. Heard and
+measured are kept apart:
+
+| Clips | Heard | Measured: what the repair changed (original minus repaired) |
+|---|---|---|
+| Clicks 1, 2 (F) | click barely heard | −92 and −98 dB RMS over the clip, peak −48 and −55 dBFS |
+| Click 5 (F, "strongest") | seen in an editor, not heard; the word after it ("some", by the owner) sounds the same repaired | −69 dB RMS, one 1 to 4 ms peak at −25 dBFS |
+| Plosives 1, 3, 5 (F) | no difference heard | −38 to −51 dB RMS, all below 150 Hz |
+| Breaths 1, 5 (F) | no difference heard | −43 and −50 dB RMS (the breath lowered 6 dB, a fraction of the clip) |
+| A as recorded / noise-reduced | not judged separately ("identical") | −77 dB RMS: A's room is already at −68 dB |
+| D as recorded / three hum removals | no difference heard | 4 Hz notch −41, 10 Hz notch −37, in pauses −91 dB RMS |
+
+What this settles: no repair was heard to change the voice. What it does not settle: whether what the finders flag
+is audible to a listener with full hearing, so their thresholds are unchanged. The click finder's strength (how
+far a burst stands over the residual right around it) put an inaudible click in a near-silent gap as the strongest;
+a strength measured against the speech would rank them better (not yet changed).
+
+**Hum removed only when loud enough to matter (2026-12-20, decided with the owner).** The room tones' hum lines,
+measured: A −87, C −73 (not found: it does not stand out of C's −68 dB room), D −87, E −78, F −82 dBFS, all lines
+together. D's and F's were found because the bands are narrow enough for a line far too quiet to hear to stand
+well out of the noise beside it; the notches then changed the voice more than the hum they took out (the table
+above). `hum::detect` now measures each line's level (`Line.level_db`, within 1.5 dB on generated hum), and the
+notches run only when all the lines together reach `REMOVE_FROM_DB`, −75 dBFS: 15 dB under ACX's −60 dB floor, where
+hum would add a tenth of a dB to a floor at the limit (a working value). With D and F the program now removes
+nothing. The delivery panel says "No mains hum loud enough to matter was found in the room tone".

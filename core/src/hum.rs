@@ -14,6 +14,12 @@
 //! harmonic number times the measured mains frequency, and nowhere else. With no lines there is no filter at all,
 //! so the audio passes through untouched. The notches have no delay to make up.
 //!
+//! **Only hum loud enough to matter is removed.** Each line's level is measured too, and the notches run only when
+//! all the lines together reach `REMOVE_FROM_DB`. The bands are so narrow that a line far too quiet to hear still
+//! stands well out of the noise beside it, and a notch then changes the voice (its lowest notes and the ring after
+//! each word) more than the hum it takes out (7b.11: measured on real narration, where the hum found was −82 and
+//! −87 dBFS and the owner heard no difference between the masters).
+//!
 //! The values are working values, measured on generated room tone and hum; checklist 7b.11 tunes them by listening.
 
 use realfft::RealFftPlanner;
@@ -33,6 +39,9 @@ pub const ALONE_DB: f64 = 20.0;
 pub const DRIFT_HZ: f64 = 0.5;
 /// Each notch's width at −3 dB.
 pub const WIDTH_HZ: f64 = 4.0;
+/// Hum is removed only when its lines together reach this level (dBFS RMS): 15 dB under ACX's −60 dB noise floor,
+/// where it would add a tenth of a dB to a floor at the limit. A working value.
+pub const REMOVE_FROM_DB: f64 = -75.0;
 
 /// The bands beside a line that give the noise it stands over: from `NEAR_HZ` to `FAR_HZ` away either side.
 const NEAR_HZ: f64 = 6.0;
@@ -47,6 +56,9 @@ pub struct Line {
     pub hz: f64,
     /// How far it stood over the bands beside it (dB).
     pub above_db: f64,
+    /// Its level in the room tone (dBFS RMS).
+    #[serde(default)]
+    pub level_db: f64,
 }
 
 /// What the room tone holds of mains hum: none, or the mains frequency and the lines found.
@@ -61,6 +73,16 @@ impl Hum {
     /// The frequencies the notches go at, low to high.
     pub fn frequencies(&self) -> Vec<f64> {
         self.lines.iter().map(|l| l.hz).collect()
+    }
+
+    /// All the lines together (dBFS RMS); far below anything when there are none.
+    pub fn level_db(&self) -> f64 {
+        10.0 * self.lines.iter().map(|l| 10f64.powf(l.level_db / 10.0)).sum::<f64>().max(1e-30).log10()
+    }
+
+    /// Whether the hum is loud enough to remove (`REMOVE_FROM_DB`).
+    pub fn worth_removing(&self) -> bool {
+        !self.lines.is_empty() && self.level_db() >= REMOVE_FROM_DB
     }
 }
 
@@ -109,9 +131,9 @@ fn median(mut v: Vec<f64>) -> f64 {
     v[v.len() / 2]
 }
 
-/// A line near `hz` in the spectrum, if one stands `LINE_DB` over the bands beside it: its peak (interpolated, Hz)
-/// and how far it stands out (dB).
-fn line_near(p: &[f64], band: f64, hz: f64, drift: f64) -> Option<(f64, f64)> {
+/// A line near `hz` in the spectrum, if one stands `LINE_DB` over the bands beside it: its peak (interpolated, Hz),
+/// how far it stands out (dB) and the power of its band.
+fn line_near(p: &[f64], band: f64, hz: f64, drift: f64) -> Option<(f64, f64, f64)> {
     let bin = |f: f64| (f / band).round() as isize;
     let (lo, hi) = (bin(hz - drift - band).max(1), bin(hz + drift + band).min(p.len() as isize - 2));
     if lo > hi {
@@ -128,7 +150,7 @@ fn line_near(p: &[f64], band: f64, hz: f64, drift: f64) -> Option<(f64, f64)> {
         .collect();
     let noise = median(around);
     if noise <= 0.0 {
-        return (p[k] > 0.0).then_some((k as f64 * band, 120.0));
+        return (p[k] > 0.0).then_some((k as f64 * band, 120.0, p[k]));
     }
     let above = 10.0 * (p[k] / noise).log10();
     if above < LINE_DB {
@@ -139,11 +161,11 @@ fn line_near(p: &[f64], band: f64, hz: f64, drift: f64) -> Option<(f64, f64)> {
     let d = a - 2.0 * b + c;
     let shift = if d < 0.0 { (0.5 * (a - c) / d).clamp(-0.5, 0.5) } else { 0.0 };
     let f = (k as f64 + shift) * band;
-    ((f - hz).abs() <= drift + band / 2.0).then_some((f, above))
+    ((f - hz).abs() <= drift + band / 2.0).then_some((f, above, p[k]))
 }
 
-/// Lines found for one mains frequency: (harmonic, measured Hz, dB above the bands around it).
-type Found = Vec<(usize, f64, f64)>;
+/// Lines found for one mains frequency: (harmonic, measured Hz, dB above the bands around it, dBFS RMS).
+type Found = Vec<(usize, f64, f64, f64)>;
 
 /// Finds mains hum in room tone at `rate`.
 pub fn detect(room_tone: &[f32], rate: u32) -> Hum {
@@ -151,16 +173,19 @@ pub fn detect(room_tone: &[f32], rate: u32) -> Hum {
         return Hum::default();
     }
     let (p, band) = spectrum(room_tone, rate);
+    // A tone of RMS r gives a Hann-windowed band of power (r √2 · N/4)², N the frame: so r² = 8 p / N².
+    let frame = rate as f64 / band;
+    let level = |power: f64| 10.0 * (8.0 * power / (frame * frame)).max(1e-30).log10();
     let top = rate as f64 / 2.0 - FAR_HZ;
     let mut best: Option<(usize, f64, Found)> = None;
     for mains in MAINS_HZ {
         let found: Found = (1..=MAX_HARMONIC)
             .filter(|h| *h as f64 * mains < top)
-            .filter_map(|h| line_near(&p, band, h as f64 * mains, DRIFT_HZ * h as f64).map(|(f, a)| (h, f, a)))
+            .filter_map(|h| line_near(&p, band, h as f64 * mains, DRIFT_HZ * h as f64).map(|(f, a, w)| (h, f, a, level(w))))
             .collect();
         // Lines of its own: 300 Hz and its multiples are harmonics of both mains.
         let own = found.iter().filter(|(h, ..)| (*h as f64 * mains) % 300.0 != 0.0).count();
-        let alone = found.iter().any(|(h, _, a)| *h == 1 && *a >= ALONE_DB);
+        let alone = found.iter().any(|(h, _, a, _)| *h == 1 && *a >= ALONE_DB);
         if (own >= MIN_LINES || alone) && best.as_ref().is_none_or(|(n, ..)| own > *n) {
             best = Some((own, mains, found));
         }
@@ -169,13 +194,13 @@ pub fn detect(room_tone: &[f32], rate: u32) -> Hum {
     // The mains frequency, from every line: its peak over its harmonic number, weighted by how far it stands out
     // and by its number (a higher harmonic pins the frequency down more finely).
     let (mut sum, mut weight) = (0.0, 0.0);
-    for (h, f, a) in &found {
+    for (h, f, a, _) in &found {
         let w = a * *h as f64;
         sum += w * f / *h as f64;
         weight += w;
     }
     let mains = sum / weight;
-    Hum { mains_hz: Some(mains), lines: found.iter().map(|&(h, _, a)| Line { harmonic: h, hz: h as f64 * mains, above_db: a }).collect() }
+    Hum { mains_hz: Some(mains), lines: found.iter().map(|&(h, _, a, l)| Line { harmonic: h, hz: h as f64 * mains, above_db: a, level_db: l }).collect() }
 }
 
 /// One notch: a second-order band-stop (the Audio EQ Cookbook's), transposed direct form.
@@ -202,11 +227,15 @@ impl Notch {
     }
 }
 
-/// The notches for the hum found, one per line. None when there is no hum: then nothing runs.
+/// The notches for the hum found, one per line. None when there is no hum, or none loud enough to remove: then
+/// nothing runs.
 pub struct Notches(Vec<Notch>);
 
 impl Notches {
     pub fn new(hum: &Hum, rate: u32) -> Option<Self> {
+        if !hum.worth_removing() {
+            return None;
+        }
         let n: Vec<Notch> = hum.lines.iter().filter(|l| l.hz < rate as f64 / 2.0 - WIDTH_HZ).map(|l| Notch::new(l.hz, rate)).collect();
         (!n.is_empty()).then_some(Notches(n))
     }
@@ -281,6 +310,11 @@ pub(crate) mod tests {
                 let numbers: Vec<usize> = h.lines.iter().map(|l| l.harmonic).collect();
                 assert_eq!(numbers, BUZZ.iter().map(|b| b.0).collect::<Vec<_>>(), "{rate} Hz, {mains} Hz: {h:?}");
                 assert!(h.lines.iter().all(|l| (l.hz - l.harmonic as f64 * actual).abs() < 0.03 * l.harmonic as f64), "{h:?}");
+                // Each line's level, within the 1.5 dB a tone between bands can lose.
+                for (l, (_, rms)) in h.lines.iter().zip(BUZZ) {
+                    assert!((l.level_db - db(rms)).abs() < 1.5, "{rate} Hz, harmonic {}: {:.1} dB, made at {:.1}", l.harmonic, l.level_db, db(rms));
+                }
+                assert!(h.worth_removing(), "{h:?}");
             }
             // A fan's tone at 57 Hz and its double is neither mains.
             let fan = detect(&f32s(&add(&quiet, &hum(n, r, 57.0, &[(1, 0.003), (2, 0.001)]))), rate);
@@ -304,6 +338,9 @@ pub(crate) mod tests {
         let faint: Vec<(usize, f64)> = vec![(2, 0.00003), (3, 0.00003), (5, 0.00003)];
         let h = detect(&f32s(&add(&quiet, &hum(n, r, 60.0, &faint))), rate);
         assert_eq!(h.lines.len(), 3, "{h:?}");
+        // Found, but far too quiet to be worth a notch (−85 dBFS for the three together): nothing runs.
+        assert!((h.level_db() - db(0.00003 * 3f64.sqrt())).abs() < 1.5, "{:.1}", h.level_db());
+        assert!(!h.worth_removing() && Notches::new(&h, rate).is_none(), "{h:?}");
         // From one second of room tone, and from half a second (one frame), the buzz is still found.
         for s in [1.0, 0.5] {
             let m = (s * r) as usize;

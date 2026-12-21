@@ -58,7 +58,7 @@ on `ROADMAP.md` is agreed with the owner first. The product proposal is `docs/so
   (`timeline::turned_down` says which pieces are lowered). `demo-book FOLDER --breaths` puts five in Chapter One's
   pauses and `drive-breaths.mjs` drives the editor's list. `core/src/hum.rs` finds mains hum (7b.07: 50 or 60 Hz and
   harmonics, lines standing out of a fine spectrum of the approved room tone) and removes it with a narrow notch at
-  each line found, none when none is found: the first mastering stage, a preset's `remove_hum`, the master's
+  each line found, none when none is found or the lines together are under `REMOVE_FROM_DB` (−75 dBFS): the first mastering stage, a preset's `remove_hum`, the master's
   `hum_removed_hz`; `demo-book FOLDER --hum` puts a 60 Hz buzz under every take and its room tone, and
   `drive-hum.mjs` drives it in the delivery panel. `core/src/eq.rs` is the equaliser (7b.08: up to five shelf and
   peak bands), a mastering stage after the expander and, per piece, a pickup's match: `core/src/sessions.rs` groups

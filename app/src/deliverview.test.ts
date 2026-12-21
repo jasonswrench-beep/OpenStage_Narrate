@@ -81,17 +81,17 @@ test("hum removal (7b.07): the stage, the frequencies in words, none found, and 
   assert.equal(hzWords(119.83), "119.8");
   assert.equal(humWords([59.996, 119.99, 179.99, 239.98, 299.98, 419.97], "removed"), "Mains hum found in the room tone, removed at 60, 120, 180, 240, 300 and 420 Hz only.");
   assert.equal(humWords([49.9], "to be removed"), "Mains hum found in the room tone, to be removed at 49.9 Hz only.");
-  assert.equal(humWords([], "removed"), "No mains hum was found in the room tone, so the hum removal changes nothing.");
+  assert.equal(humWords([], "removed"), "No mains hum loud enough to matter was found in the room tone, so the hum removal changes nothing.");
   assert.equal(roomStageWords(p), "hum removal");
   assert.equal(roomStageWords({ ...p, noise_reduction: { reduction_db: 12 }, expander: { above_room_tone_db: 6, ratio: 2, range_db: 6, release_ms: 150 } }), "hum removal, noise reduction and expander");
   assert.equal(roomStageWords(deliveryPreset("D", "")), "");
   const m = { id: "ma-1", section: "s-2", file: "masters/x.wav", edit_revision: 0, text_revision: null, preset: p, source: "", sample_rate: 48000, frames: 1, sha256: "", rendered_at: "", measured: { rms_db: -20, sample_peak_db: -6.5, noise_floor_db: -66 } };
   assert.equal(measuredWords(row({ master: { ...m, room_tone: "t-3", hum_removed_hz: [60, 120] } })), "Level −20.0 dB RMS, peak −6.5 dBFS, room tone −66.0 dB. Mains hum found in the room tone, removed at 60 and 120 Hz only.");
-  assert.equal(measuredWords(row({ master: { ...m, room_tone: "t-3" } })), "Level −20.0 dB RMS, peak −6.5 dBFS, room tone −66.0 dB. No mains hum was found in the room tone, so the hum removal changes nothing.");
+  assert.equal(measuredWords(row({ master: { ...m, room_tone: "t-3" } })), "Level −20.0 dB RMS, peak −6.5 dBFS, room tone −66.0 dB. No mains hum loud enough to matter was found in the room tone, so the hum removal changes nothing.");
   assert.equal(measuredWords(row({ master: { ...m, room_tone: null } })), "Level −20.0 dB RMS, peak −6.5 dBFS, room tone −66.0 dB. The hum removal did not run: there was no approved room tone at this chapter's rate.");
   const plan = { trim_db: 1, expected_rms_db: -20, limiting_db: 0, expected_floor_db: -70, attention: [], floor_before_db: null, room_tone: "t-3", voice_change_db: null, hum_removed_hz: [60, 120, 180], hum_looked_for: true };
   assert.ok(planWords(plan, 0).includes("Mains hum found in the room tone, to be removed at 60, 120 and 180 Hz only."));
-  assert.ok(planWords({ ...plan, hum_removed_hz: [] }, 0).includes("No mains hum was found in the room tone, so the hum removal changes nothing."));
+  assert.ok(planWords({ ...plan, hum_removed_hz: [] }, 0).includes("No mains hum loud enough to matter was found in the room tone, so the hum removal changes nothing."));
   assert.ok(!planWords({ ...plan, hum_looked_for: false, hum_removed_hz: [] }, 0).some((w) => w.includes("hum")));
 });
 

@@ -65,7 +65,7 @@ export function hzWords(hz: number): string {
 
 /** The hum removed (or to be removed: `verb`), or that none was found (7b.07). */
 export function humWords(hz: number[], verb: "removed" | "to be removed"): string {
-  if (hz.length === 0) return "No mains hum was found in the room tone, so the hum removal changes nothing.";
+  if (hz.length === 0) return "No mains hum loud enough to matter was found in the room tone, so the hum removal changes nothing.";
   const list = hz.map(hzWords);
   const said = list.length === 1 ? list[0] : `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`;
   return `Mains hum found in the room tone, ${verb} at ${said} Hz only.`;

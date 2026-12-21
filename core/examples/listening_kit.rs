@@ -413,8 +413,11 @@ fn main() {
         match hum_found.mains_hz {
             Some(m) => writeln!(
                 r,
-                "Mains hum found in it: {m:.2} Hz mains, lines at {}.",
-                hum_found.lines.iter().map(|l| format!("{:.1} Hz ({:.1} dB over the bands beside it)", l.hz, l.above_db)).collect::<Vec<_>>().join(", ")
+                "Mains hum found in it: {m:.2} Hz mains, lines at {}; {:.1} dBFS all together, so the program {} it (it removes hum from {} dBFS).",
+                hum_found.lines.iter().map(|l| format!("{:.1} Hz ({:.1} dBFS, {:.1} dB over the bands beside it)", l.hz, l.level_db, l.above_db)).collect::<Vec<_>>().join(", "),
+                hum_found.level_db(),
+                if hum_found.worth_removing() { "removes" } else { "leaves" },
+                hum::REMOVE_FROM_DB
             )
             .unwrap(),
             None => writeln!(r, "No mains hum found in it, so hum removal does nothing.").unwrap(),
