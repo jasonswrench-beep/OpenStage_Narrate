@@ -38,6 +38,9 @@ pub const STALLED: &str = "The input stopped sending sound: it may have been unp
 /// Samples at or beyond this are counted as clipped.
 pub const CLIP: f32 = 0.999;
 
+/// Why a take ended when its file reached the most a WAV can hold.
+pub const FILE_FULL: &str = "This take reached 4 GB, the most one WAV file can hold. Everything up to there is kept; start another take to go on.";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum State {
@@ -377,6 +380,8 @@ fn writer_loop(mut consumer: rtrb::Consumer<f32>, commands: mpsc::Receiver<Comma
         let r = w.write(buf).map_err(|e| {
             if e.raw_os_error() == Some(112) || e.kind() == std::io::ErrorKind::StorageFull {
                 format!("the disk is full: {e}")
+            } else if e.kind() == std::io::ErrorKind::FileTooLarge {
+                FILE_FULL.to_string()
             } else {
                 format!("writing the take failed: {e}")
             }

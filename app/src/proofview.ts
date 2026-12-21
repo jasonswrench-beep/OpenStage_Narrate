@@ -47,7 +47,12 @@ export function suggestWords(d: SuggestDone): string {
   if (d.found === 0) return "The scan found nothing to suggest in this chapter. It still needs listening.";
   const sent = d.added ? `${d.added} sent to the queue, each marked review required` : "none sent to the queue";
   const already = d.already ? `; ${d.already} already suggested${d.dismissed ? ` (${d.dismissed} of them dismissed, which stay dismissed)` : ""}` : "";
-  return `The scan found ${d.found} possible issue(s): ${sent}${already}.`;
+  const kinds = [
+    d.clicksLeft ? { left: `${d.clicksLeft} quieter click(s)`, most: `the ${d.clicksSent} loudest clicks` } : null,
+    d.plosivesLeft ? { left: `${d.plosivesLeft} weaker plosive(s)`, most: `the ${d.plosivesSent} strongest plosives` } : null,
+  ].filter((k) => k !== null);
+  const left = kinds.length ? ` ${kinds.map((k) => k.left).join(" and ")} left out: a scan suggests only ${kinds.map((k) => k.most).join(" and ")}. To see more, use Find in the editor.` : "";
+  return `The scan found ${d.found} possible issue(s): ${sent}${already}.${left}`;
 }
 
 /** The speeds offered; 1 is always one action away. */

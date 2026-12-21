@@ -1,19 +1,49 @@
-import { execFileSync, execFile } from "node:child_process";
-import { readdirSync, statSync, writeFileSync } from "node:fs";
+import { execFileSync, execFile, spawn } from "node:child_process";
+import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
+
+// Test windows go on the second screen, or on the first with NARRATE_TEST_SCREEN=1 (when the second is in use).
+const SCREEN = process.env.NARRATE_TEST_SCREEN === "1" ? "100, 60" : "47, -1040";
 
 // Times a long book in the release program (checklist 8.02, on generated audio): opening it, moving between
 // chapters, the editor's waveform (the first time, cached, and zoomed in at places along the chapter, as scrubbing
-// asks for it), the delivery panel, suggesting every level, mastering everything, making the package, then changing
-// one chapter and making it again. It records the program's memory and the project's size on disk after each step.
+// asks for it), its spectrogram and the finders of phase 07b, the delivery panel, suggesting every level, mastering
+// everything, making the package, then changing one chapter and making it again, and last mastering everything with
+// every stage on (hum, noise reduction, expander, equaliser, compressor, de-esser, limiter). It records the program's memory and the project's size on disk after each step.
 //
-// The book: `narrate-project demo-book FOLDER --hours 8` (generated audio; nobody is recorded). The program: the
-// release build, started with a fresh WebView2 data folder (WEBVIEW2_USER_DATA_FOLDER, so the page cannot remember an
-// open booth and no input device is listed) and WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=PORT,
-// with the book first in its recent projects. Nothing is played: the script never presses a Listen or Play button.
-//   node tools/dev/time-long-book.mjs PORT PROJECT PID REPORT.json
+// The book: `narrate-project demo-book FOLDER --hours 8` (generated audio; nobody is recorded), new for each run. The
+// program: the release build, which the script starts with a fresh WebView2 data folder (so the page cannot remember an
+// open booth and no input device is listed) and the book first in its recent projects; the owner's list is put back at
+// the end. Nothing is played: the script never presses a Listen or Play button.
+//   node tools/dev/time-long-book.mjs EXE PROJECT PORT REPORT.json
 
-const [port, project, pid, out] = process.argv.slice(2);
+const [exe, project, port, out] = process.argv.slice(2);
+const recentFile = join(process.env.APPDATA, "com.openstageauthor.narrate", "recent-projects.json");
+const recentBefore = existsSync(recentFile) ? readFileSync(recentFile) : null;
+const webview = join(process.env.TEMP, `narrate-long-webview-${process.pid}`);
+const restore = () => {
+  if (recentBefore) writeFileSync(recentFile, recentBefore);
+  else rmSync(recentFile, { force: true });
+};
+const leave = async (code) => {
+  proc.kill();
+  await new Promise((r) => setTimeout(r, 1500));
+  restore();
+  try {
+    rmSync(webview, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+  } catch {}
+  process.exit(code);
+};
+const stopped = (e) => {
+  console.log(`FAIL  the script stopped: ${e?.message ?? e}`);
+  void leave(1);
+};
+process.on("unhandledRejection", stopped);
+process.on("uncaughtException", stopped);
+writeFileSync(recentFile, JSON.stringify([project]));
+const proc = spawn(exe, [], { env: { ...process.env, WEBVIEW2_USER_DATA_FOLDER: webview, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` }, stdio: "ignore" });
+const pid = proc.pid;
+execFileSync("powershell", ["-NoProfile", "-Command", `Add-Type 'using System; using System.Runtime.InteropServices; public static class W { [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f); }'; $p = Get-Process -Id ${pid}; for ($i = 0; $i -lt 100 -and $p.MainWindowHandle -eq 0; $i++) { Start-Sleep -Milliseconds 100; $p.Refresh() }; [W]::SetWindowPos($p.MainWindowHandle, [IntPtr]::Zero, ${SCREEN}, 1200, 900, 0x0014) | Out-Null`]);
 let targets;
 for (let i = 0; i < 120; i++) {
   try {
@@ -150,6 +180,39 @@ await step("scrubbing: 10-second windows at 20 places, 1,600 columns each", asyn
   }
   return `slowest ${Math.max(...each).toFixed(0)} ms, median ${each.sort((a, b) => a - b)[10].toFixed(0)} ms`;
 });
+// Phase 07b's tools on the same half-hour chapter: its spectrogram (worked out, then from the cache, then as
+// scrubbing asks for it), each finder, and the scan that sends its issues to the pickup queue. The page must keep
+// answering while a chapter is scanned: the longest wait for an answer from the program is measured beside each.
+const spectro = (from, to) => ev(`window.__TAURI_INTERNALS__.invoke("edit_spectrogram", ${JSON.stringify({ section: ch8.id, from, to, columns: 1200 })}).then((r) => r.byteLength ?? r.length)`);
+await step("Chapter 8's spectrogram, 1,200 columns", () => spectro(0, total).then((n) => `${n} bytes`));
+await step("the same again (cached)", () => spectro(0, total).then((n) => `${n} bytes`));
+await step("scrubbing the spectrogram: 10-second windows at 20 places", async () => {
+  const each = [];
+  for (let i = 0; i < 20; i++) {
+    const from = Math.floor(((i * 7919) % 20) / 20 * (total - 480000));
+    const t0 = performance.now();
+    await spectro(from, from + 480000);
+    each.push(performance.now() - t0);
+  }
+  return `slowest ${Math.max(...each).toFixed(0)} ms, median ${each.sort((a, b) => a - b)[10].toFixed(0)} ms`;
+});
+const answering = async (job) => {
+  let done = false, longest = 0;
+  const watched = job.finally(() => (done = true));
+  while (!done) {
+    const t0 = performance.now();
+    await inv("edit_view", { section: ch8.id });
+    longest = Math.max(longest, performance.now() - t0);
+    await wait(20);
+  }
+  return [await watched, `longest wait for another answer ${longest.toFixed(0)} ms`];
+};
+for (const [cmd, list, words] of [["edit_find_clicks", "clicks", "find mouth clicks"], ["edit_find_plosives", "plosives", "find plosives"], ["edit_find_breaths", "breaths", "find breaths"]]) {
+  await step(`${words} in Chapter 8`, async () => {
+    const [r, waits] = await answering(inv(cmd, { section: ch8.id }));
+    return `${r[list].length} found; ${waits}`;
+  });
+}
 await click("Close the editor", "body");
 
 // Delivery: the panel, a level suggested for every section and used, everything mastered.
@@ -225,6 +288,26 @@ await step("make the package again", async () => {
 });
 await click("Close delivery", "header");
 
+// Every mastering stage on (the owner's preset would have fewer), for the longest a book takes to master.
+await inv("book_apply", { op: { op: "save_preset", preset: { name: "Every stage", narrator: "", setup: "", high_pass_hz: 80, remove_hum: true, noise_reduction: { reduction_db: 10 }, expander: { above_room_tone_db: 10, ratio: 1.5, range_db: 8, release_ms: 200 }, eq: [{ shape: "low_shelf", hz: 120, gain_db: -1, q: 1 }, { shape: "peak", hz: 300, gain_db: -1, q: 1 }, { shape: "peak", hz: 3000, gain_db: 1, q: 1 }, { shape: "high_shelf", hz: 9000, gain_db: 1, q: 1 }], compressor: { threshold_db: -24, ratio: 2, attack_ms: 10, release_ms: 150, makeup_db: 0 }, de_esser: { frequency_hz: 6000, threshold_db: -30, max_reduction_db: 4 }, gain_db: 0, limiter: { ceiling_db: -4, release_ms: 100, lookahead_ms: 5 } } } });
+await inv("book_apply", { op: { op: "choose_preset", section: null, choice: { use: "named", preset: "Every stage" } } });
+await click("Master and deliver", "header");
+await until(`!!document.getElementById("dl-sections")`, 120000);
+await step("master every section with every stage on", async () => {
+  await click("Master every section", ".deliver");
+  if (!(await until(`document.querySelector(".deliver").innerText.split("Mastered, matches its edit").length - 1 === ${rows}`, 3600000))) throw new Error("mastering did not finish");
+  const hum = (await inv("book_view")).project.manifest.masters.filter((x) => x.hum_removed_hz?.length).length;
+  return `hum removed in ${hum} masters`;
+});
+await click("Close delivery", "header");
+
+// Last, because every suggestion must be dealt with before the book can be signed off (the generated phrases start and
+// stop at once, and each hard edge is a click).
+await step("suggest issues to listen to in Chapter 8", async () => {
+  const [r, waits] = await answering(inv("proof_suggest", { section: ch8.id }));
+  return `${r.found} found, ${r.added} added; ${waits}`;
+});
+
 // Closed and opened again, with everything made.
 await step("close the book", async () => {
   // Through the page's own button, so the page draws the start screen again.
@@ -247,4 +330,4 @@ writeFileSync(out, JSON.stringify(report, null, 2));
 console.log(`Program memory: highest sampled ${mb(highest)}, Windows' peak ${mb(peak)}`);
 for (const [label, d] of Object.entries(report.disk)) console.log(`Disk ${label}: ${Object.entries(d).map(([k, v]) => `${k} ${mb(v)}`).join(", ")}; all ${mb(Object.values(d).reduce((a, b) => a + b, 0))}`);
 ws.close();
-process.exit(0);
+await leave(0);

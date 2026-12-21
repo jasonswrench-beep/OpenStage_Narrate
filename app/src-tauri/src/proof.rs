@@ -147,12 +147,17 @@ pub async fn proof_export(ids: Vec<String>, app: AppHandle, book: State<'_, Book
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SuggestDone {
-    /// What the scan found, what was sent to the queue, and what was left out as already suggested (of those, how
+    /// What the scan found (those it left out included), what was sent to the queue, and what was left out as already suggested (of those, how
     /// many had been dismissed).
     found: usize,
     added: usize,
     already: usize,
     dismissed: usize,
+    /// The quieter clicks and weaker plosives found but not sent, and the most of each one scan sends.
+    clicks_left: usize,
+    plosives_left: usize,
+    clicks_sent: usize,
+    plosives_sent: usize,
 }
 
 /// Scans a section's edited audio for issues to listen to (checklist 7b.09) and sends each to the pickup queue as
@@ -175,7 +180,16 @@ pub async fn proof_suggest(section: String, book: State<'_, BookState>) -> Resul
     p.apply(Op::Suggest { section, edit_revision: scan.edit_revision, found: scan.found.clone(), by: "The scan".into(), at: narrate_core::report::utc_now() })
         .map_err(|e| if e.contains("scan it again") { "The chapter was edited during the scan: scan it again.".to_string() } else { e })?;
     p.save()?;
-    Ok(SuggestDone { found: scan.found.len(), added: p.manifest.pickups.len() - n, already, dismissed })
+    Ok(SuggestDone {
+        found: scan.found.len() + scan.clicks_left + scan.plosives_left,
+        added: p.manifest.pickups.len() - n,
+        already,
+        dismissed,
+        clicks_left: scan.clicks_left,
+        plosives_left: scan.plosives_left,
+        clicks_sent: narrate_core::suggest::CLICKS_SENT,
+        plosives_sent: narrate_core::suggest::PLOSIVES_SENT,
+    })
 }
 
 /// Repairs an open suggestion with the repair its issue has (a click rebuilt, a plosive softened, a breath or a

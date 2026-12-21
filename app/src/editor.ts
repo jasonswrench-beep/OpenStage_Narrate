@@ -13,7 +13,7 @@ import type { BookView, Breath, BreathScan, Click, ClickScan, Edit, MatchScan, P
 import { frameClock } from "./boothview.ts";
 import { button, el, say, type Child } from "./dom.ts";
 import { commandHeld, KEYS } from "./keys.ts";
-import { BREATH_LOWER_DB, BREATH_LOWER_MAX_DB, breathLowerAmount, breathLowered, breathsToLower, breathSummary, breathWords, bandAt, bleedWords, clickListenRange, clicksByLoudness, clickRepair, clicksToRepair, clickSummary, clickWords, CLICKS_SHOWN, matchListenRange, matchSummary, matchWords, sessionWords, plosiveSoftened, plosiveSummary, plosivesToSoften, plosiveWords, follow, freqTicks, issueWords, joinNear, lengthChangeWords, linkSummary, moveFor, nearestPause, opening, parseSpectrogram, placeWords, REPAIR_KINDS, repairListenRange, repairRefusal, repairStillFits, rippleWords, seconds, segmentAt, shade, snapSelection, spectroWords, waveKeys, zoom, type Place, type RepairKind, type Spectro, type Window } from "./editview.ts";
+import { BREATH_LOWER_DB, BREATH_LOWER_MAX_DB, breathLowerAmount, breathLowered, breathsToLower, breathSummary, breathWords, bandAt, bleedWords, clickListenRange, clicksByLoudness, clickRepair, clicksToRepair, clickSummary, clickWords, CLICKS_SHOWN, matchListenRange, matchSummary, matchWords, sessionWords, plosiveSoftened, plosivesListed, plosiveSummary, plosivesToSoften, plosiveWords, follow, freqTicks, issueWords, joinNear, lengthChangeWords, linkSummary, moveFor, nearestPause, opening, parseSpectrogram, placeWords, REPAIR_KINDS, repairListenRange, repairRefusal, repairStillFits, rippleWords, seconds, segmentAt, shade, snapSelection, spectroWords, waveKeys, zoom, type Place, type RepairKind, type Spectro, type Window } from "./editview.ts";
 
 export interface EditorHooks {
   setView(v: BookView): void;
@@ -1303,7 +1303,7 @@ function plosivesGroup(v: EditView, disabled: boolean): HTMLElement {
       el(
         "ol",
         { class: "clicks-list", id: "plosives-list" },
-        ...c.scan.plosives.slice(0, CLICKS_SHOWN).map((k, i) => {
+        ...plosivesListed(c.scan.plosives).map((k, i) => {
           const seg = plosiveSoftened(k, v.segments);
           const n = i + 1;
           return el(

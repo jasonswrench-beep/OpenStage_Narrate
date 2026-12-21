@@ -98,6 +98,20 @@ pub fn room(free: u64, rate: u32, bits: u16) -> Room {
     Room { free_bytes: free, minutes, level, words }
 }
 
+/// The same, for a take being recorded that has `recorded` frames already: one WAV file holds 4 GB at most (about 8
+/// hours at 48 kHz and 24 bits, 2 hours at 192 kHz), so a take near that limit ends sooner than the disk fills. Said
+/// in the last ten minutes, when it is the nearer end.
+pub fn room_in_take(disk: Room, recorded: u64, rate: u32, bits: u16) -> Room {
+    let most = crate::wav::max_data_bytes(crate::wav::WavFormat::pcm(rate, 1, bits));
+    let left = most.saturating_sub(recorded * (bits as u64 / 8));
+    let minutes = left as f64 / bytes_per_second(rate, bits).max(1) as f64 / 60.0;
+    if minutes >= VERY_LOW_MINUTES || minutes >= disk.minutes {
+        return disk;
+    }
+    let words = format!("This take is nearly as long as one file can be (4 GB): about {} left in it. Stop at a good place and start another take; a take that reaches the limit stops by itself, and what was recorded is kept.", minutes_words(minutes));
+    Room { free_bytes: disk.free_bytes, minutes, level: Level::VeryLow, words: Some(words) }
+}
+
 /// A warning when a job needing `need` bytes will not fit in `free` (beyond the reserve), or None.
 pub fn will_not_fit(job: &str, need: u64, free: u64) -> Option<String> {
     (need.saturating_add(RESERVE_BYTES) > free).then(|| {
@@ -167,6 +181,26 @@ mod tests {
         // The edges are where they say: exactly an hour is enough, a byte less is not.
         assert_eq!(room(RESERVE_BYTES + hour, 48000, 24).level, Level::Enough);
         assert_eq!(room(RESERVE_BYTES + hour - 1, 48000, 24).level, Level::Low);
+    }
+
+    #[test]
+    fn a_take_near_the_most_a_file_can_hold() {
+        let disk = || room(1 << 40, 48000, 24);
+        // 8 hours 17 minutes at 48 kHz, 24-bit; just over 2 hours at 192 kHz.
+        let most = |rate| (crate::wav::max_data_bytes(crate::wav::WavFormat::pcm(rate, 1, 24)) / 3) as f64 / rate as f64;
+        assert!((most(48000) / 3600.0 - 8.285).abs() < 0.001 && (most(192_000) / 3600.0 - 2.071).abs() < 0.001);
+        let at = |minutes_left: f64, rate: u32| ((most(rate) - minutes_left * 60.0) * rate as f64) as u64;
+        assert!(room_in_take(disk(), 0, 48000, 24).words.is_none());
+        assert_eq!(room_in_take(disk(), at(11.0, 48000), 48000, 24).level, Level::Enough);
+        for rate in [48000, 192_000] {
+            let r = room_in_take(disk(), at(5.5, rate), rate, 24);
+            assert_eq!(r.level, Level::VeryLow);
+            assert!(r.words.as_deref().unwrap().contains("about 5 minutes left in it"), "{:?}", r.words);
+        }
+        assert!(room_in_take(disk(), u64::MAX / 8, 48000, 24).words.unwrap().contains("less than a minute"));
+        // A disk that fills sooner is the warning that matters.
+        let nearly_full = room(RESERVE_BYTES + 144_000 * 60 * 2, 48000, 24);
+        assert!(room_in_take(nearly_full, at(5.0, 48000), 48000, 24).words.unwrap().starts_with("The disk is nearly full"));
     }
 
     #[test]

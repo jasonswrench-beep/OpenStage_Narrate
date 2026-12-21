@@ -413,7 +413,7 @@ function queue(s: Section): HTMLElement {
       "div",
       { class: "actions" },
       button(scanning === s.id ? "Scanning this chapter…" : "Suggest issues to listen to", () => void suggestIssues(s.id), { disabled: scanning !== null || !pv?.length, "data-key": "suggest", "aria-describedby": "suggest-hint" }),
-      el("span", { class: "muted", id: "suggest-hint" }, "Scans this chapter for clicks, plosives, loud breaths, noises in pauses, clipping, long pauses and abrupt cuts. Each goes to the queue for a listener to accept, repair or dismiss; a dismissed one is not suggested again."),
+      el("span", { class: "muted", id: "suggest-hint" }, "Scans this chapter for clicks, plosives, loud breaths, noises in pauses, clipping, long pauses and abrupt cuts. Each goes to the queue for a listener to accept, repair or dismiss, but only the 20 loudest clicks and 20 strongest plosives; a dismissed one is not suggested again."),
     ),
     scanned?.section === s.id && el("p", { id: "suggest-result", role: "status" }, scanned.words),
     el("div", { class: "actions" }, el("label", { class: "inline-label", for: "q-chapter" }, "Show "), chapterSel, el("label", { class: "inline-label", for: "q-status" }, " Status "), statusSel, el("label", { class: "inline-label", for: "q-kind" }, " Kind "), kindSel),

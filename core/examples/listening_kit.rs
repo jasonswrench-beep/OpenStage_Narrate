@@ -430,7 +430,7 @@ fn main() {
     // ---- 1. Scan and repair -----------------------------------------------------------------------------------------
     let take_bytes = std::fs::read(book.join(&p.manifest.takes[0].file)).unwrap();
     let length_before = length(&p);
-    let s = suggest::scan(p.root(), &p.manifest, "s-1").unwrap();
+    let s = suggest::scan_all(p.root(), &p.manifest, "s-1").unwrap();
     let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
     for f in &s.found {
         *counts.entry(issue_word(f.issue)).or_default() += 1;
@@ -535,7 +535,7 @@ fn main() {
     for (why, n) in &refused {
         writeln!(r, "Not repaired ({n}): {why}.").unwrap();
     }
-    let again = suggest::scan(p.root(), &p.manifest, "s-1").unwrap();
+    let again = suggest::scan_all(p.root(), &p.manifest, "s-1").unwrap();
     let mut left: BTreeMap<&str, usize> = BTreeMap::new();
     for f in &again.found {
         *left.entry(issue_word(f.issue)).or_default() += 1;

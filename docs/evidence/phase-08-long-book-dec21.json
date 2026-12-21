@@ -1,0 +1,241 @@
+{
+  "project": "D:\\Claude\\narrate-long-book-8h-c",
+  "when": "2026-12-21T17:45:58.300Z",
+  "steps": [
+    {
+      "name": "open the book from the recent list",
+      "seconds": 0.118,
+      "program_memory": 32382976,
+      "page_heap": 2686684,
+      "detail": "19 sections"
+    },
+    {
+      "name": "show Chapter 8 in the reader",
+      "seconds": 0.013,
+      "program_memory": 32538624,
+      "page_heap": 3834752,
+      "detail": "86 passages"
+    },
+    {
+      "name": "show Chapter 16 in the reader",
+      "seconds": 0.04,
+      "program_memory": 32509952,
+      "page_heap": 4596828,
+      "detail": "85 passages"
+    },
+    {
+      "name": "show Chapter 1 in the reader",
+      "seconds": 0.037,
+      "program_memory": 32542720,
+      "page_heap": 4756020,
+      "detail": "86 passages"
+    },
+    {
+      "name": "scroll the reader to the end of the chapter and back",
+      "seconds": 0.049,
+      "program_memory": 32542720,
+      "page_heap": 5343116,
+      "detail": ""
+    },
+    {
+      "name": "open the editor on Chapter 8",
+      "seconds": 0.115,
+      "program_memory": 40075264,
+      "page_heap": 6007012,
+      "detail": ""
+    },
+    {
+      "name": "the editor's view of Chapter 8 (edit_view)",
+      "seconds": 1.199,
+      "program_memory": 33329152,
+      "page_heap": 7080660,
+      "detail": "30.0 minutes"
+    },
+    {
+      "name": "Chapter 8's whole waveform, 1,600 columns",
+      "seconds": 0.014,
+      "program_memory": 33398784,
+      "page_heap": 7211104,
+      "detail": ""
+    },
+    {
+      "name": "the same again (cached)",
+      "seconds": 0.034,
+      "program_memory": 33390592,
+      "page_heap": 7327676,
+      "detail": ""
+    },
+    {
+      "name": "scrubbing: 10-second windows at 20 places, 1,600 columns each",
+      "seconds": 0.309,
+      "program_memory": 33542144,
+      "page_heap": 7498216,
+      "detail": "slowest 29 ms, median 14 ms"
+    },
+    {
+      "name": "Chapter 8's spectrogram, 1,200 columns",
+      "seconds": 0.044,
+      "program_memory": 34934784,
+      "page_heap": 7503584,
+      "detail": "115600 bytes"
+    },
+    {
+      "name": "the same again (cached)",
+      "seconds": 0.03,
+      "program_memory": 34914304,
+      "page_heap": 7508360,
+      "detail": "115600 bytes"
+    },
+    {
+      "name": "scrubbing the spectrogram: 10-second windows at 20 places",
+      "seconds": 0.205,
+      "program_memory": 33234944,
+      "page_heap": 7621280,
+      "detail": "slowest 33 ms, median 9 ms"
+    },
+    {
+      "name": "find mouth clicks in Chapter 8",
+      "seconds": 4.536,
+      "program_memory": 37150720,
+      "page_heap": 3203188,
+      "detail": "1384 found; longest wait for another answer 45 ms"
+    },
+    {
+      "name": "find plosives in Chapter 8",
+      "seconds": 2.789,
+      "program_memory": 37855232,
+      "page_heap": 3575788,
+      "detail": "87 found; longest wait for another answer 82 ms"
+    },
+    {
+      "name": "find breaths in Chapter 8",
+      "seconds": 5.55,
+      "program_memory": 37593088,
+      "page_heap": 4648768,
+      "detail": "0 found; longest wait for another answer 51 ms"
+    },
+    {
+      "name": "open the delivery panel",
+      "seconds": 0.126,
+      "program_memory": 37777408,
+      "page_heap": 2638660,
+      "detail": ""
+    },
+    {
+      "name": "suggest and use the level for all 19 sections",
+      "seconds": 107.476,
+      "program_memory": 37552128,
+      "page_heap": 3531648,
+      "detail": "19 of 19 used; slowest 7.0 s"
+    },
+    {
+      "name": "master every section",
+      "seconds": 43.998,
+      "program_memory": 37949440,
+      "page_heap": 2300444,
+      "detail": ""
+    },
+    {
+      "name": "make the package (encode and check every MP3)",
+      "seconds": 98.066,
+      "program_memory": 43896832,
+      "page_heap": 29531976,
+      "detail": "Ready to upload. In D:\\Claude\\narrate-long-book-8h-c\\exports\\delivery\\001 2026-12-21T17-43-12Z."
+    },
+    {
+      "name": "change Chapter 8 (1 dB down for a second)",
+      "seconds": 0.925,
+      "program_memory": 44650496,
+      "page_heap": 30596788,
+      "detail": ""
+    },
+    {
+      "name": "master the changed chapter again",
+      "seconds": 15.772,
+      "program_memory": 44384256,
+      "page_heap": 27746080,
+      "detail": ""
+    },
+    {
+      "name": "make the package again",
+      "seconds": 57.44,
+      "program_memory": 44695552,
+      "page_heap": 32828352,
+      "detail": "Ready to upload. In D:\\Claude\\narrate-long-book-8h-c\\exports\\delivery\\002 2026-12-21T17-44-34Z.; made again: 09 Chapter 8.mp3; unchanged: 18"
+    },
+    {
+      "name": "master every section with every stage on",
+      "seconds": 60.717,
+      "program_memory": 46702592,
+      "page_heap": 24790564,
+      "detail": "hum removed in 19 masters"
+    },
+    {
+      "name": "suggest issues to listen to in Chapter 8",
+      "seconds": 12.889,
+      "program_memory": 49090560,
+      "page_heap": 26530968,
+      "detail": "1384 found, 1384 added; longest wait for another answer 156 ms"
+    },
+    {
+      "name": "close the book",
+      "seconds": 0.131,
+      "program_memory": 49692672,
+      "page_heap": 26548628,
+      "detail": ""
+    },
+    {
+      "name": "open it again",
+      "seconds": 0.058,
+      "program_memory": 50798592,
+      "page_heap": 14125976,
+      "detail": ""
+    }
+  ],
+  "memory": {
+    "highest_sampled": 423395328,
+    "windows_peak": 424312832
+  },
+  "disk": {
+    "before": {
+      "edits": 0,
+      "exports": 0,
+      "manuscript": 962790,
+      "masters": 0,
+      "references": 0,
+      "reports": 0,
+      "roomtone": 720044,
+      "takes": 4157280836
+    },
+    "after_mastering": {
+      "edits": 18589512,
+      "exports": 0,
+      "manuscript": 962790,
+      "masters": 4157280836,
+      "references": 0,
+      "reports": 0,
+      "roomtone": 720044,
+      "takes": 4157280836
+    },
+    "after_package": {
+      "edits": 18589512,
+      "exports": 693057470,
+      "manuscript": 962790,
+      "masters": 4157280836,
+      "references": 0,
+      "reports": 0,
+      "roomtone": 720044,
+      "takes": 4157280836
+    },
+    "at_end": {
+      "edits": 18589512,
+      "exports": 1386116491,
+      "manuscript": 962790,
+      "masters": 8574136116,
+      "references": 0,
+      "reports": 0,
+      "roomtone": 720044,
+      "takes": 4157280836
+    }
+  }
+}

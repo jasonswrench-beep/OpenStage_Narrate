@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bandAt, bleedWords, follow, freqTicks, freqY, issueWords, joinAfter, joinBefore, joinNear, joins, lengthChangeWords, linkSummary, moveFor, nearestPause, passageAt, placeWords, parseSpectrogram, rippleWords, segmentAt, shade, snapSelection, spectroWords, zoom, MAX_REBUILD_SECONDS, REPAIR_KINDS, repairListenRange, repairRefusal, repairStillFits, clickListenRange, clicksByLoudness, loudnessWords, clickRepair, clickSummary, clicksToRepair, clickWords, CLICKS_SHOWN, plosiveSoftened, plosiveSummary, plosivesToSoften, plosiveWords, breathLowerAmount, breathLowered, breathsToLower, breathSummary, breathWords } from "./editview.ts";
+import { bandAt, bleedWords, follow, freqTicks, freqY, issueWords, joinAfter, joinBefore, joinNear, joins, lengthChangeWords, linkSummary, moveFor, nearestPause, passageAt, placeWords, parseSpectrogram, rippleWords, segmentAt, shade, snapSelection, spectroWords, zoom, MAX_REBUILD_SECONDS, REPAIR_KINDS, repairListenRange, repairRefusal, repairStillFits, clickListenRange, clicksByLoudness, loudnessWords, clickRepair, clickSummary, clicksToRepair, clickWords, CLICKS_SHOWN, plosiveSoftened, plosivesListed, plosiveSummary, plosivesToSoften, plosiveWords, breathLowerAmount, breathLowered, breathsToLower, breathSummary, breathWords } from "./editview.ts";
 import type { Breath, BreathScan, Click, ClickScan, EditView, Plosive, PlosiveScan, SegmentView } from "./booktypes.ts";
 
 const seg = (id: string, start: number, len: number, take: string | null, sourceStart: number, gainDb = 0): SegmentView => ({ id, start, len, take, sourceStart, roomTone: false, repair: false, softened: false, loweredDb: null, gainDb, fadeIn: 0, fadeOut: 0, crossfade: 0 });
@@ -178,6 +178,14 @@ test("plosives: in words, which are softened, which soften-all softens; a soften
   assert.equal(plosiveSummary({ revision: 1, plosives: [] }, segments), "No plosives found in this chapter.");
   assert.equal(plosiveSummary({ revision: 1, plosives: [p1] }, []), "Found 1 plosive: listen to each before and after. 0 softened.");
   assert.deepEqual(plosivesToSoften(scan, segments), [p2]);
+  // More than the list shows: the strongest, still in the chapter's order; the weakest are the ones left off.
+  const many = Array.from({ length: CLICKS_SHOWN + 2 }, (_, i) => ({ ...p(i * 10_000, 3000), strengthDb: 10 + ((i * 7) % (CLICKS_SHOWN + 2)) }));
+  const listed = plosivesListed(many);
+  assert.equal(listed.length, CLICKS_SHOWN);
+  assert.ok(listed.every((k, i) => i === 0 || k.from > listed[i - 1]!.from));
+  assert.deepEqual(many.filter((k) => !listed.includes(k)).map((k) => k.strengthDb).sort(), [10, 11]);
+  assert.match(plosiveSummary({ revision: 1, plosives: many }, []), /The 200 strongest are listed\.$/);
+  assert.equal(plosivesListed([p1, p2]).length, 2);
 });
 
 test("breaths: in words, the loud ones flagged, which are lowered, which lower-all lowers, the amount", () => {

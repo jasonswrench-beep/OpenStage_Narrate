@@ -139,7 +139,8 @@ ears.
       breath repair, or noise reduction. So the repairs leave your voice as it was (heard), but whether each thing
       found is worth flagging could not be told by ear. The finders' thresholds stay as they are (everything they
       find is review required); still needed: one listener with good hearing, on full-range headphones, through
-      `listen-first/` 01 to 08, and 15 (Recording F's loudest click against the speech, 15 dB under it, found once
+      `listen-first/` 01 to 08, 16 and 17 (the loudest clicks in Recordings F and D, found once the click finder
+      was corrected at 44.1 kHz on 2026-12-21), and 15 (Recording F's loudest click against the speech, 15 dB under it, found once
       clicks were ranked that way on 2026-12-21).
 - [x] **Hum removal rings after words (found 2026-12-20)**: decided 2026-12-20 with the owner, who heard no
       difference between the masters: hum is removed only when its lines together reach −75 dBFS

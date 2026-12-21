@@ -1132,3 +1132,44 @@ differently: the finder's thresholds are unchanged.
 - On Recording F: 461 clicks, from 63 to 15 dB under the speech (quartiles 41, 35, 30 dB under). None is as loud
   as the speech. The loudest is now `listen-first/15-click-loudest-against-speech.wav` (13:38.5), for the owner or a
   second listener.
+
+**The click finder corrected at 44.1 kHz, and near the seams (2026-12-21).** Found while timing long chapters for
+checklist 8.02. Two faults:
+
+- **The level a click is judged against was looked up in the wrong place at 44.1 kHz.** It is made in pieces of 5 ms,
+  220 samples there, and was looked up in steps of 221: 45 ms out by the end of each ten seconds read. At 48 kHz
+  both are 240, so nothing changed there, and the tests' short audio never showed it. One length now serves both.
+- **The loudness against the speech was wrong near a seam.** A chapter is read ten seconds at a time with 0.1 s of
+  overlap, but the measure (new that day) needs a second of speech either side. The overlap is now 1.1 s.
+
+Each has a test that fails with its fault put back (`a_click_is_judged_by_the_sound_around_it_however_late_in_a_piece`,
+`where_the_pieces_meet_makes_no_difference`). On Recording F as recorded, against a search of the whole chapter in one
+piece (728 clicks): 478 of them found before, 712 after. The listening kit was remade for every recording:
+
+| | Rate | Clicks before | Clicks now | A minute now |
+|---|---|---|---|---|
+| C | 44.1 kHz | 446 | 583 | 28.4 |
+| E | 44.1 kHz | 16 | 26 | 1.8 |
+| F | 44.1 kHz | 461 | 681 | 44.9 |
+| A, B, D | 48 kHz | 86, 223, 713 | the same | 5.8, 15.1, 33.2 |
+
+The figures for C, E and F's clicks above (and "15 dB under", F's loudest) are from before the fix. F's loudest is now
+6 dB under the speech (3:03.1), and D's is 9 dB over it (3:56.9): `listen-first/` 16 and 17. The owner heard clicks from
+F's old list only. Whether the clicks found are audible is still for a listener; the thresholds are unchanged.
+
+The search also runs on several cores now: a half-hour chapter in 4.5 s instead of 21.2 (the scan for issues to
+listen to, 12.9 s instead of 29.9), with the same clicks on one core or several.
+
+**Suggestions limited (2026-12-21, the owner's decision).** F's 15 minutes gave 1,117 suggestions, and a book cannot be
+approved while any is not dealt with. One scan now suggests at most the 20 clicks loudest against the speech and the 20
+strongest plosives (`suggest::CLICKS_SENT`, `PLOSIVES_SENT`); every other kind is still sent whatever there is. The page
+says how many were left out and where to find them. A problem outside those 20 does not reach the queue by itself: the
+editor's lists have it, and a scan after repairs offers the next loudest. The listening kit still uses every finding
+(`scan_all`). The editor's plosive list, which showed the first 200 in the chapter, now shows the 200 strongest.
+
+- Tested: 25 clicks and 25 plosives made in one chapter, 20 of each sent, nothing left out measuring above anything
+  sent, none added by scanning again, one more offered after a repair
+  (`only_the_loudest_clicks_and_strongest_plosives_are_suggested`); the page's words in `proofview.test.ts` and
+  `editview.test.ts`.
+- In the window: `drive-issues.mjs` 41 of 41, and 7 of 7 with its new `--many`, on `demo-book FOLDER --many`: 40 found,
+  23 sent (20 clicks and 3 plosives), 17 quieter clicks said to be left out, none added by scanning again.

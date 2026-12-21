@@ -12,7 +12,9 @@ const SCREEN = process.env.NARRATE_TEST_SCREEN === "1" ? "100, 60" : "47, -1040"
 // script starts the program itself, with a fresh WebView2 data folder (so the booth is never opened and no input
 // device is listed) and a DevTools port, on the second screen, and puts the owner's recent-projects list back at the
 // end.
-//   node tools/dev/drive-issues.mjs EXE PROJECT PORT SHOTS
+//   node tools/dev/drive-issues.mjs EXE PROJECT PORT SHOTS [--many]
+// With --many, on a book with far more clicks and plosives than one scan suggests (`demo-book FOLDER --many`): only the
+// 20 loudest clicks and 20 strongest plosives are sent, how many were left out is said, and scanning again adds none.
 //
 // Chapter One's proof-listening: the scan sends seven suggestions to the queue, each review required, said in words;
 // the packet says so too; scanning again sends none; a dismissed click (with its reason) is not suggested again; the
@@ -21,7 +23,7 @@ const SCREEN = process.env.NARRATE_TEST_SCREEN === "1" ? "100, 60" : "47, -1040"
 // one is verified; undoing a repair asks for attention, redoing it clears that; no take changes. PASS or FAIL for
 // each step.
 
-const [exe, project, port, shots] = process.argv.slice(2);
+const [exe, project, port, shots, many] = process.argv.slice(2);
 const recentFile = join(process.env.APPDATA, "com.openstageauthor.narrate", "recent-projects.json");
 const recentBefore = existsSync(recentFile) ? readFileSync(recentFile) : null;
 const webview = join(process.env.TEMP, `narrate-issues-webview-${process.pid}`);
@@ -119,6 +121,27 @@ if (!(await ev(`!!document.getElementById("proof-heading")`))) await clickKey("p
 check("proof-listening opens on Chapter One, with Suggest issues to listen to and its hint", await until(`!!document.querySelector('[data-key="suggest"]') && !!document.getElementById("suggest-hint")`, 15000));
 check("the button is described by its hint", await ev(`document.querySelector('[data-key="suggest"]').getAttribute("aria-describedby") === "suggest-hint"`));
 const length0 = (await book()).project.manifest.timelines.find((t) => t.section === one.id).segments.reduce((a, s) => a + s.len, 0);
+
+if (many === "--many") {
+  const sent = async (issue) => (await book()).project.manifest.pickups.filter((p) => p.suggested?.issue === issue).length;
+  await clickKey("suggest");
+  check("the scan says how many it found, sent and left out", await until(`/^The scan found \\d+ possible issue\\(s\\): \\d+ sent to the queue, each marked review required\\. .*left out: a scan suggests only .*To see more, use Find in the editor\\.$/.test(document.getElementById("suggest-result")?.textContent ?? "")`, 120000), await result());
+  check("20 clicks were sent", (await sent("click")) === 20, `${await sent("click")}`);
+  check("no more than 20 plosives were sent", (await sent("plosive")) <= 20, `${await sent("plosive")}`);
+  await until(`(document.getElementById("queue-summary")?.textContent ?? "").includes("review required")`, 5000);
+  await shot("issues-many.png");
+  const before = (await book()).project.manifest.pickups.length;
+  await clickKey("suggest");
+  check("scanning again adds none, and says so", await until(`(document.getElementById("suggest-result")?.textContent ?? "").includes(": none sent to the queue; ${before} already suggested. ")`, 120000), await result());
+  check("the queue is as it was", (await book()).project.manifest.pickups.length === before, `${before}`);
+  ws.close();
+  proc.kill();
+  await wait(1500);
+  console.log(failures === 0 ? "ALL PASS" : `${failures} FAILED`);
+  restore();
+  removeWebview();
+  process.exit(failures ? 1 : 0);
+}
 
 // The scan: seven suggestions, each review required, said in words.
 await clickKey("suggest");

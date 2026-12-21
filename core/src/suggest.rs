@@ -16,6 +16,11 @@
 //! - an abrupt cut: a join where the take on either side goes on sounding past the cut, `CUT_ABOVE_FLOOR_DB` over
 //!   the floor just before and just after it in the recording, so a word was cut off or starts part-way.
 //!
+//! Only the `CLICKS_SENT` loudest clicks and `PLOSIVES_SENT` strongest plosives of a scan are suggested (`scan`): on real
+//! narration the finders fire hundreds of times a chapter, more than anyone would review, and each suggestion has to
+//! be dealt with before a chapter is approved. How many were left out is said; the editor's lists still find them.
+//! Every other kind is always suggested. `scan_all` leaves nothing out.
+//!
 //! Where two findings overlap, one is kept: clipping, then a noise in a pause (a knock's onset can look like a
 //! click), then a plosive, a breath and a click. Nothing here decides: every finding needs listening.
 
@@ -53,6 +58,11 @@ pub const KEEP_PAUSE_SECONDS: f64 = 2.0;
 pub const CUT_ABOVE_FLOOR_DB: f64 = 20.0;
 pub const CUT_WINDOW_SECONDS: f64 = 0.01;
 
+/// The most clicks (loudest against the speech first) and plosives (strongest first) one scan suggests (the owner's
+/// choice, 2026-12-21).
+pub const CLICKS_SENT: usize = 20;
+pub const PLOSIVES_SENT: usize = 20;
+
 const CHUNK_SECONDS: f64 = 10.0;
 
 /// What a scan found, at the edit revision it read.
@@ -62,6 +72,9 @@ pub struct Scan {
     pub edit_revision: u64,
     pub floor_db: f64,
     pub found: Vec<Suggestion>,
+    /// The quieter clicks and weaker plosives found but not suggested.
+    pub clicks_left: usize,
+    pub plosives_left: usize,
 }
 
 fn db(ms: f64) -> f64 {
@@ -278,8 +291,31 @@ fn abrupt_cuts(root: &Path, m: &Manifest, tl: &Timeline, floor: f64) -> Result<V
     Ok(out)
 }
 
-/// Scans a section's edited audio for issues to listen to.
+/// Keeps the `most` findings of one kind that rank highest (the earlier first when equal), and every other kind;
+/// returns how many were left out.
+fn keep_highest(found: &mut Vec<(Suggestion, f64)>, issue: Issue, most: usize) -> usize {
+    let mut ranked: Vec<(f64, u64)> = found.iter().filter(|(s, _)| s.issue == issue).map(|(s, rank)| (*rank, s.from)).collect();
+    if ranked.len() <= most {
+        return 0;
+    }
+    ranked.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+    let out: std::collections::HashSet<u64> = ranked[most..].iter().map(|r| r.1).collect();
+    found.retain(|(s, _)| s.issue != issue || !out.contains(&s.from));
+    out.len()
+}
+
+/// Scans a section's edited audio for issues to listen to: every one but the quieter clicks and weaker plosives past
+/// the most one scan suggests.
 pub fn scan(root: &Path, m: &Manifest, section: &str) -> Result<Scan, String> {
+    scan_most(root, m, section, CLICKS_SENT, PLOSIVES_SENT)
+}
+
+/// The same with nothing left out, however many there are.
+pub fn scan_all(root: &Path, m: &Manifest, section: &str) -> Result<Scan, String> {
+    scan_most(root, m, section, usize::MAX, usize::MAX)
+}
+
+fn scan_most(root: &Path, m: &Manifest, section: &str, clicks_most: usize, plosives_most: usize) -> Result<Scan, String> {
     let tl = m.timeline(section).ok_or("this section has no edit yet")?;
     let rate = tl.sample_rate;
     let total = timeline::length(&tl.segments);
@@ -293,9 +329,9 @@ pub fn scan(root: &Path, m: &Manifest, section: &str) -> Result<Scan, String> {
         .map(|&(from, to)| Suggestion { issue: Issue::Clipping, from, to, words: format!("Clipped or flattened peaks: {} samples over {:.1} ms", to - from, seconds(to - from, rate) * 1000.0) })
         .collect();
     let spikes = spikes(&l, floor, rate, total);
-    let plosives: Vec<Suggestion> = deplosive::scan(root, m, section)?
+    let plosives: Vec<(Suggestion, f64)> = deplosive::scan(root, m, section)?
         .into_iter()
-        .map(|p| Suggestion { issue: Issue::Plosive, from: p.from, to: p.to, words: format!("A low thump {:.0} dB over the low sounds around it", p.strength_db) })
+        .map(|p| (Suggestion { issue: Issue::Plosive, from: p.from, to: p.to, words: format!("A low thump {:.0} dB over the low sounds around it", p.strength_db) }, p.strength_db))
         .collect();
     let breaths: Vec<Suggestion> = breaths::scan(root, m, section)?
         .into_iter()
@@ -310,22 +346,26 @@ pub fn scan(root: &Path, m: &Manifest, section: &str) -> Result<Scan, String> {
             },
         })
         .collect();
-    let clicks: Vec<Suggestion> = declick::scan(root, m, section)?
+    let clicks: Vec<(Suggestion, f64)> = declick::scan(root, m, section)?
         .into_iter()
-        .map(|c| Suggestion { issue: Issue::Click, from: c.from, to: c.to, words: format!("A click {}", crate::declick::loudness_words(c.loudness_db)) })
+        .map(|c| (Suggestion { issue: Issue::Click, from: c.from, to: c.to, words: format!("A click {}", crate::declick::loudness_words(c.loudness_db)) }, c.loudness_db))
         .collect();
 
-    // Overlapping findings: the first kind in this order is kept.
-    let mut kept: Vec<Suggestion> = Vec::new();
-    for s in [clipping, spikes, plosives, breaths, clicks].into_iter().flatten() {
-        if !kept.iter().any(|k| s.from < k.to.max(k.from + 1) && k.from < s.to.max(s.from + 1)) {
-            kept.push(s);
+    // Overlapping findings: the first kind in this order is kept. Only clicks and plosives are ranked.
+    let unranked = |v: Vec<Suggestion>| v.into_iter().map(|s| (s, 0.0)).collect::<Vec<_>>();
+    let mut kept: Vec<(Suggestion, f64)> = Vec::new();
+    for (s, rank) in [unranked(clipping), unranked(spikes), plosives, unranked(breaths), clicks].into_iter().flatten() {
+        if !kept.iter().any(|(k, _)| s.from < k.to.max(k.from + 1) && k.from < s.to.max(s.from + 1)) {
+            kept.push((s, rank));
         }
     }
+    let clicks_left = keep_highest(&mut kept, Issue::Click, clicks_most);
+    let plosives_left = keep_highest(&mut kept, Issue::Plosive, plosives_most);
+    let mut kept: Vec<Suggestion> = kept.into_iter().map(|(s, _)| s).collect();
     kept.extend(long_pauses(&l, floor, rate, total));
     kept.extend(abrupt_cuts(root, m, tl, floor)?);
     kept.sort_by_key(|s| (s.from, s.to));
-    Ok(Scan { edit_revision: tl.revision, floor_db: floor, found: kept })
+    Ok(Scan { edit_revision: tl.revision, floor_db: floor, found: kept, clicks_left, plosives_left })
 }
 
 /// What repairing a suggested issue does, in words, or None when it has no repair here (an abrupt cut is fixed in

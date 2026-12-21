@@ -343,9 +343,10 @@ fn header(f: WavFormat, data_bytes: u32) -> [u8; HEADER_BYTES as usize] {
     h
 }
 
-/// The largest data size a plain RIFF header can hold, rounded down to whole frames.
-fn max_data_bytes(f: WavFormat) -> u64 {
-    let limit = u32::MAX as u64 - 36;
+/// The largest data size a plain RIFF header can hold, rounded down to whole frames: the RIFF size counts the rest of
+/// the header (36 bytes) and, after odd-length audio, a pad byte.
+pub fn max_data_bytes(f: WavFormat) -> u64 {
+    let limit = u32::MAX as u64 - 37;
     limit - limit % f.block_align() as u64
 }
 
@@ -358,6 +359,8 @@ pub struct SafeWavWriter {
     scratch: Vec<u8>,
     /// The pad byte after odd-length audio is written, and so counted in the RIFF size.
     padded: bool,
+    /// The most audio this file may hold (`max_data_bytes`; less in tests).
+    limit: u64,
 }
 
 impl SafeWavWriter {
@@ -366,7 +369,7 @@ impl SafeWavWriter {
         format.check_writable()?;
         let mut file = OpenOptions::new().write(true).create_new(true).open(path)?;
         file.write_all(&header(format, 0))?;
-        Ok(Self { file, format, data_bytes: 0, scratch: Vec::new(), padded: false })
+        Ok(Self { file, format, data_bytes: 0, scratch: Vec::new(), padded: false, limit: max_data_bytes(format) })
     }
 
     pub fn format(&self) -> WavFormat {
@@ -378,18 +381,24 @@ impl SafeWavWriter {
         self.data_bytes / self.format.block_align() as u64
     }
 
-    /// Writes interleaved samples (-1.0..1.0). Only whole frames may be given.
+    /// Writes interleaved samples (-1.0..1.0). Only whole frames may be given. Audio past the most a WAV file can hold
+    /// is refused with `FileTooLarge`, after filling the file with what fits.
     pub fn write(&mut self, samples: &[f32]) -> io::Result<()> {
         debug_assert_eq!(samples.len() % self.format.channels as usize, 0, "only whole frames");
         self.scratch.clear();
         for &x in samples {
             encode_sample(&mut self.scratch, x, self.format);
         }
-        if self.data_bytes + self.scratch.len() as u64 > max_data_bytes(self.format) {
-            return Err(io::Error::new(io::ErrorKind::FileTooLarge, "a WAV file cannot hold more than 4 GB of audio"));
+        let room = self.limit.saturating_sub(self.data_bytes);
+        let too_long = self.scratch.len() as u64 > room;
+        if too_long {
+            self.scratch.truncate(room as usize);
         }
         self.file.write_all(&self.scratch)?;
         self.data_bytes += self.scratch.len() as u64;
+        if too_long {
+            return Err(io::Error::new(io::ErrorKind::FileTooLarge, "a WAV file cannot hold more than 4 GB of audio"));
+        }
         Ok(())
     }
 
@@ -513,6 +522,30 @@ mod tests {
         assert_eq!(len, 44 + 23773 * 3 + 1);
         let r = read(&p).unwrap();
         assert_eq!((r.frames(), r.issues.clone()), (23773, vec![]));
+    }
+
+    #[test]
+    fn a_file_at_its_limit_is_filled_and_complete() {
+        // The most audio a header can describe, its pad byte counted, for every format written.
+        for (rate, channels, bits) in [(48000, 1, 16), (48000, 1, 24), (192_000, 1, 24), (48000, 2, 24), (48000, 1, 32)] {
+            let f = WavFormat::pcm(rate, channels, bits);
+            let most = max_data_bytes(f);
+            assert_eq!(most % f.block_align() as u64, 0);
+            assert!(36 + most + most % 2 <= u32::MAX as u64, "{f:?}: {most}");
+            assert!(36 + most + f.block_align() as u64 + 1 > u32::MAX as u64 - 1, "{f:?}: no whole frame of room is wasted");
+        }
+        // Reaching it (made small here): what fits is written, the rest refused, and the file is whole.
+        let dir = TestDir::new("wav-limit");
+        let p = dir.path("full.wav");
+        let mut w = SafeWavWriter::create(&p, WavFormat::pcm(48000, 1, 24)).unwrap();
+        w.limit = 1001 * 3;
+        w.write(&[0.25; 900]).unwrap();
+        assert_eq!(w.write(&[0.5; 900]).unwrap_err().kind(), io::ErrorKind::FileTooLarge);
+        assert_eq!(w.write(&[0.5; 1]).unwrap_err().kind(), io::ErrorKind::FileTooLarge);
+        assert_eq!(w.finish().unwrap(), 1001);
+        let r = read(&p).unwrap();
+        assert_eq!((r.frames(), r.issues.clone()), (1001, vec![]));
+        assert_eq!((r.samples[899], r.samples[900], r.samples[1000]), (0.25, 0.5, 0.5));
     }
 
     fn ramp(n: usize) -> Vec<f32> {

@@ -57,6 +57,13 @@ test("signoffs and speeds in words", () => {
   assert.equal(speedWords(1.5), "1.5 times as fast, the voice at its own pitch");
 });
 
+const none = { found: 0, added: 0, already: 0, dismissed: 0, clicksLeft: 0, plosivesLeft: 0, clicksSent: 20, plosivesSent: 20 };
+
+test("7b.09: what a scan left out is said", () => {
+  assert.equal(suggestWords({ ...none, found: 1117, added: 82, clicksLeft: 687, plosivesLeft: 348 }), "The scan found 1117 possible issue(s): 82 sent to the queue, each marked review required. 687 quieter click(s) and 348 weaker plosive(s) left out: a scan suggests only the 20 loudest clicks and the 20 strongest plosives. To see more, use Find in the editor.");
+  assert.equal(suggestWords({ ...none, found: 21, already: 20, clicksLeft: 1 }), "The scan found 21 possible issue(s): none sent to the queue; 20 already suggested. 1 quieter click(s) left out: a scan suggests only the 20 loudest clicks. To see more, use Find in the editor.");
+});
+
 test("7b.09: suggestions from the scan are review required until a listener deals with them, in words", () => {
   const knock = pickup("k-6", "s-1", "open", { kind: "noise", replacement: "", note: "A sound of 60 ms in a pause, 45 dB over the room", suggested: { issue: "noise_spike", reviewed: false } });
   const cut = pickup("k-7", "s-1", "open", { kind: "edit", replacement: "", note: "The audio after the join starts part-way through a sound", suggested: { issue: "abrupt_cut", reviewed: true } });
@@ -68,7 +75,7 @@ test("7b.09: suggestions from the scan are review required until a listener deal
   assert.deepEqual(filterQueue(rows, null, "review", "all").map((r) => r.pickup.id), ["k-6"]);
   assert.deepEqual(filterQueue(rows, null, "unresolved", "all").map((r) => r.pickup.id), ["k-6", "k-7", "k-1"], "a suggestion is to be dealt with; a dismissed one is not");
   assert.equal(queueSummary(rows), "4 pickup(s), 3 to deal with (1 suggested by the scan, review required).");
-  assert.equal(suggestWords({ found: 7, added: 7, already: 0, dismissed: 0 }), "The scan found 7 possible issue(s): 7 sent to the queue, each marked review required.");
-  assert.equal(suggestWords({ found: 7, added: 0, already: 7, dismissed: 1 }), "The scan found 7 possible issue(s): none sent to the queue; 7 already suggested (1 of them dismissed, which stay dismissed).");
-  assert.equal(suggestWords({ found: 0, added: 0, already: 0, dismissed: 0 }), "The scan found nothing to suggest in this chapter. It still needs listening.");
+  assert.equal(suggestWords({ ...none, found: 7, added: 7 }), "The scan found 7 possible issue(s): 7 sent to the queue, each marked review required.");
+  assert.equal(suggestWords({ ...none, found: 7, already: 7, dismissed: 1 }), "The scan found 7 possible issue(s): none sent to the queue; 7 already suggested (1 of them dismissed, which stay dismissed).");
+  assert.equal(suggestWords(none), "The scan found nothing to suggest in this chapter. It still needs listening.");
 });

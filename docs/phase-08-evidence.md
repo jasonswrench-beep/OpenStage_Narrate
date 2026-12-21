@@ -709,3 +709,64 @@ before stand, and the cover's is never touched. The delivery manifest carries it
   hint, saved to `project.json` at schema 6, shown again on reopening Book details, and said in the Closing Credits'
   suggested words. Looked at in screenshots.
 - Not done: the user guide made with OpenExplainer (7 December) describes 0.0.4 and does not mention the field.
+
+## 2026-12-21: sustained takes, and the long book timed again after phase 07b (8.02)
+
+**State: verified in a test with generated audio; no microphone was opened. Not yet: a sustained take from a real
+microphone, a real eight-hour book, a typical narrator's computer.**
+
+### Sustained takes
+
+`core/examples/sustained_take.rs` records into a book project with the program's own recorder, from a generated input
+whose samples never repeat, so any sample lost, repeated or moved is found; it then reads every sample back.
+
+| Take (24-bit, one channel) | Length | Samples wrong or lost | Writer most behind | Marking a passage, slowest |
+|---|---|---|---|---|
+| 48 kHz, in real time | 1 hour | 0 | 3.8 s | 3.0 s |
+| 96 kHz, in real time, beside it | 1 hour | 0 | 3.9 s | 2.9 s |
+| 48 kHz, as fast as the disk takes it | 8.29 hours (4 GB) | 0 | (fed ahead) | 9 ms |
+| 192 kHz, the same | 2.07 hours (4 GB) | 0 | (fed ahead) | 18 ms |
+
+- The hour ran while the computer built programs, made books and kits, and mastered. The writer once fell almost four
+  seconds behind, most likely waiting for the busy disk; the recorder holds ten. Marking a passage once took three
+  seconds; its place in the take is read before that wait.
+- Raw figures: `docs/evidence/phase-08-sustained-takes.json`.
+
+**A take that reaches 4 GB, the most a WAV file can hold** (8.3 hours at 48 kHz, 2.1 at 192), now ends well:
+
+- It is filled to the limit; before, the last buffer was dropped. The narrator is told the take reached 4 GB, that
+  everything is kept, and to start another; before, "writing the take failed".
+- The largest 24-bit take was one byte too long for its header once its pad byte was counted (and a recovered copy's
+  size would have wrapped to 0). The limit now counts the pad.
+- The booth warns in a take's last ten minutes (`space::room_in_take`), where it warns of a full disk. Tested in the
+  engine; not yet seen in the window.
+- Tests: `a_file_at_its_limit_is_filled_and_complete`, `a_take_near_the_most_a_file_can_hold`.
+
+### The long book again
+
+The release program on a new eight-hour generated book, now with approved room tone (`time-long-book.mjs`, which starts
+the program itself). The same computer as on 4 December, with the real-time hour above still recording beside it.
+
+| Step | 4 December | Now |
+|---|---|---|
+| Open the book; open the editor on a 30-minute chapter | 0.12 s; 0.12 s | 0.12 s; 0.11 s |
+| Scrubbing the waveform; the spectrogram (slowest) | 51 ms; none yet | 29 ms; 33 ms |
+| Find clicks, plosives, breaths in a 30-minute chapter | none yet | 4.5 s, 2.8 s, 5.6 s |
+| Suggest issues to listen to in it | none yet | 12.9 s |
+| Suggest and use the level, 19 sections | 94 s | 107 s |
+| Master every section | 44 s | 44 s |
+| The same with every stage on | none yet | 61 s |
+| Make the package; again after one change | 83 s; 51 s | 98 s; 57 s |
+| Master the one changed chapter | 8 s | 16 s |
+| Peak memory | 393 MB | 405 MB |
+
+- The program went on answering during every search (longest wait 156 ms).
+- The slower steps were not looked into: the hour's recording ran beside them, and each was timed once.
+- Mastering with another preset keeps the first masters, so the book grew to 13.5 GB from 4.0 GB of takes.
+- The click search took 21 s and the scan 30 s before the search ran on several cores; the timing also led to two
+  faults in the click finder (`docs/phase-07b-evidence.md`, the same date).
+- Raw figures: `docs/evidence/phase-08-long-book-dec21.json`.
+
+Checks: the engine and prototype tests, the window's Rust and TypeScript tests and the type check pass;
+`drive-clicks.mjs` 28 of 28. The limit on suggestions was then made (the same
+notes). **Next unblocked task:** none left in 8.02 without the owner.

@@ -37,6 +37,8 @@ narrate-project: OpenStage Narrate book projects
   narrate-project demo-book FOLDER --issues The same with one of each issue the scan for listening suggests in
                                             Chapter One: a click, a plosive, a loud breath, a knock in a pause,
                                             clipping, a 4 s pause and a cut inside a sound (7b.09)
+  narrate-project demo-book FOLDER --many   The same with Chapter One about a minute long and some 40 clicks in it (the
+                                            hard edges of its phrases), more than one scan suggests (7b.09)
   narrate-project demo-book FOLDER --hours N
                                             A long book (checklist 8.02): credits, 2N chapters of 30 minutes, each
                                             its own take on disk, and a manuscript of about 300 pages. Generated
@@ -193,6 +195,7 @@ fn lock(folder: &str) -> Result<(), String> {
 struct Demo {
     long: bool,
     noisy: bool,
+    many: bool,
     clicks: bool,
     plosives: bool,
     breaths: bool,
@@ -207,6 +210,7 @@ impl Demo {
         match flag {
             "--long" => d.long = true,
             "--noisy" => d.noisy = true,
+            "--many" => d.many = true,
             "--clicks" => d.clicks = true,
             "--plosives" => d.plosives = true,
             "--breaths" => d.breaths = true,
@@ -220,7 +224,7 @@ impl Demo {
 }
 
 fn demo_book(folder: &str, d: &Demo) -> Result<(), String> {
-    let Demo { long, noisy, clicks, plosives, breaths, hum, pickup, issues } = *d;
+    let Demo { long, noisy, many, clicks, plosives, breaths, hum, pickup, issues } = *d;
     use narrate_core::project::model::*;
     use narrate_core::project::takes::{self, NewTake};
     use narrate_core::record::Finished;
@@ -258,7 +262,7 @@ fn demo_book(folder: &str, d: &Demo) -> Result<(), String> {
         } else if issues && *heading == "Chapter One" {
             issues_reading(RATE)
         } else {
-            demo_reading(RATE, if long_one { 240 } else { *phrases }, n as u32 + 1, if noisy { NOISY_ROOM } else { QUIET_ROOM }, clicks || plosives || breaths || issues)
+            demo_reading(RATE, if long_one { 240 } else if many && *heading == "Chapter One" { 20 } else { *phrases }, n as u32 + 1, if noisy { NOISY_ROOM } else { QUIET_ROOM }, clicks || plosives || breaths || issues)
         };
         if clicks && *heading == "Chapter One" {
             add_clicks(&mut samples, RATE);
@@ -285,22 +289,7 @@ fn demo_book(folder: &str, d: &Demo) -> Result<(), String> {
         p.save()?;
     }
     if noisy || hum {
-        let mut s = 977u32;
-        let level = if noisy { NOISY_ROOM } else { QUIET_ROOM };
-        let mut room: Vec<f32> = (0..5 * RATE)
-            .map(|_| {
-                s = s.wrapping_mul(1664525).wrapping_add(1013904223);
-                ((s >> 8) as f32 / (1u32 << 24) as f32 * 2.0 - 1.0) * level
-            })
-            .collect();
-        if hum {
-            add_hum(&mut room, RATE, 7 * RATE as usize);
-        }
-        let (take, path) = takes::begin(&mut p, NewTake { kind: TakeKind::RoomTone, section: None, device: device.clone(), sample_rate: RATE, bits: 24 })?;
-        wav::write_all(&path, WavFormat::pcm(RATE, 1, 24), &room).map_err(|e| e.to_string())?;
-        takes::finish(&mut p, &take, &Finished { frames: room.len() as u64, interrupted: None, overruns_at: vec![], overrun_frames: 0 })?;
-        p.apply(Op::SetRoomTone { take, setup: RoomToneSetup { microphone: "Generated audio".into(), gain: String::new(), position: String::new(), approved: true } })?;
-        p.save()?;
+        demo_room_tone(&mut p, &device, if noisy { NOISY_ROOM } else { QUIET_ROOM }, hum)?;
     }
     if pickup {
         demo_pickup(&mut p, &device)?;
@@ -317,6 +306,31 @@ fn demo_book(folder: &str, d: &Demo) -> Result<(), String> {
     };
     println!("Made the demo book in {} ({} sections, generated audio{extra}).", p.root().display(), plan.len());
     Ok(())
+}
+
+/// Five seconds of the demo books' room recorded and approved as room tone: steady noise at `level`, with the mains buzz
+/// under it when `hum`.
+fn demo_room_tone(p: &mut Project, device: &narrate_core::project::model::DeviceInfo, level: f32, hum: bool) -> Result<(), String> {
+    use narrate_core::project::model::*;
+    use narrate_core::project::takes::{self, NewTake};
+    use narrate_core::record::Finished;
+    use narrate_core::wav::{self, WavFormat};
+    let rate = device.device_rate;
+    let mut s = 977u32;
+    let mut room: Vec<f32> = (0..5 * rate)
+        .map(|_| {
+            s = s.wrapping_mul(1664525).wrapping_add(1013904223);
+            ((s >> 8) as f32 / (1u32 << 24) as f32 * 2.0 - 1.0) * level
+        })
+        .collect();
+    if hum {
+        add_hum(&mut room, rate, 7 * rate as usize);
+    }
+    let (take, path) = takes::begin(p, NewTake { kind: TakeKind::RoomTone, section: None, device: device.clone(), sample_rate: rate, bits: 24 })?;
+    wav::write_all(&path, WavFormat::pcm(rate, 1, 24), &room).map_err(|e| e.to_string())?;
+    takes::finish(p, &take, &Finished { frames: room.len() as u64, interrupted: None, overruns_at: vec![], overrun_frames: 0 })?;
+    p.apply(Op::SetRoomTone { take, setup: RoomToneSetup { microphone: "Generated audio".into(), gain: String::new(), position: String::new(), approved: true } })?;
+    p.save()
 }
 
 /// Where the issues are in Chapter One with `--issues` (seconds of its reading: phrases of two seconds from 1.0, 3.6,
@@ -664,6 +678,9 @@ fn long_book(folder: &str, hours: u32) -> Result<(), String> {
         total += frames;
         println!("  {heading}: {:.1} minutes", frames as f64 / RATE as f64 / 60.0);
     }
+    // Room tone with a mains buzz the chapters do not have, so every mastering stage has something to learn from and
+    // runs when timed (checklist 8.02, after phase 07b).
+    demo_room_tone(&mut p, &device, QUIET_ROOM, true)?;
     println!(
         "Made the long book in {} ({} sections, {:.2} hours of generated audio, {} passages) in {:.0} s.",
         p.root().display(),

@@ -65,9 +65,10 @@ pub const TAIL_PITCH_RATIO: f64 = 2.0;
 pub const SPEECH_SECONDS: f64 = 1.0;
 /// The span repaired reaches this far past the burst on each side.
 pub const MARGIN_SECONDS: f64 = 0.0005;
-/// The chapter is read in pieces this long (with a little overlap), so a long chapter needs little memory.
+/// The chapter is read in pieces this long, so a long chapter needs little memory, each with an overlap at both ends
+/// that holds the speech a click near its edge is measured against (`SPEECH_SECONDS` and a little more).
 const CHUNK_SECONDS: f64 = 10.0;
-const OVERLAP_SECONDS: f64 = 0.1;
+const OVERLAP_SECONDS: f64 = SPEECH_SECONDS + 0.1;
 /// Below this residual (about −100 dB) the audio is taken as silent and nothing is compared with it.
 const FLOOR: f64 = 1e-5;
 
@@ -102,28 +103,43 @@ pub fn loudness_words(db: f64) -> String {
 /// Finds the clicks in a section's edited audio, as it is heard.
 pub fn scan(root: &Path, m: &Manifest, section: &str) -> Result<Vec<Click>, String> {
     let tl = m.timeline(section).ok_or("this section has no edit yet")?;
-    let rate = tl.sample_rate;
-    let total = timeline::length(&tl.segments);
+    in_pieces(timeline::length(&tl.segments), tl.sample_rate, crate::par::threads(), |at, buf| Renderer::new(root, m, tl).render(at, buf))
+}
+
+/// The clicks in `total` frames that `read` gives from any place, searched `CHUNK_SECONDS` at a time on several cores
+/// (a half-hour chapter takes one core about 20 seconds). Each piece reads `OVERLAP_SECONDS` more at both ends, so
+/// where the pieces meet makes no difference, and they come back in order.
+fn in_pieces(total: u64, rate: u32, threads: usize, read: impl Fn(u64, &mut [f32]) -> Result<(), String> + Sync) -> Result<Vec<Click>, String> {
     let chunk = (CHUNK_SECONDS * rate as f64) as u64;
     let overlap = (OVERLAP_SECONDS * rate as f64) as u64;
-    let mut r = Renderer::new(root, m, tl);
-    let mut found = Vec::new();
-    let mut pos = 0;
-    while pos < total {
+    let starts: Vec<u64> = (0..total).step_by(chunk as usize).collect();
+    let pieces = crate::par::map(&starts, threads, |_, &pos| -> Result<Vec<Click>, String> {
         let a = pos.saturating_sub(overlap);
         let end = (pos + chunk).min(total);
         let b = (end + overlap).min(total);
         let mut buf = vec![0f32; (b - a) as usize];
-        r.render(a, &mut buf)?;
+        read(a, &mut buf)?;
         let x: Vec<f64> = buf.iter().map(|&v| v as f64).collect();
-        for c in find(&x, rate, (pos - a) as usize, (end - a) as usize) {
-            let mut c = settle(&x, c, rate);
-            c.clear = clearer(&x, c.from as usize, c.to as usize, rate);
-            found.push(Click { from: c.from + a, to: (c.to + a).min(total), ..c });
-        }
-        pos = end;
+        Ok(find(&x, rate, (pos - a) as usize, (end - a) as usize)
+            .into_iter()
+            .map(|c| {
+                let mut c = settle(&x, c, rate);
+                c.clear = clearer(&x, c.from as usize, c.to as usize, rate);
+                Click { from: c.from + a, to: (c.to + a).min(total), ..c }
+            })
+            .collect())
+    });
+    let mut found = Vec::new();
+    for p in pieces {
+        found.extend(p?);
     }
     Ok(found)
+}
+
+/// The samples in a piece of the local level: one figure for whoever makes the pieces and whoever looks them up (rounded
+/// two ways, 220 and 221 samples at 44.1 kHz, the two drifted 45 ms apart over ten seconds).
+fn piece_len(rate: u32) -> usize {
+    ((PIECE_SECONDS * rate as f64) as usize).max(1)
 }
 
 /// The clicks in `x` whose burst peaks in `[lo, hi)`, with spans in samples of `x`.
@@ -132,7 +148,7 @@ pub fn find(x: &[f64], rate: u32, lo: usize, hi: usize) -> Vec<Click> {
     let ms = |s: f64| ((s * rate as f64).round() as usize).max(1);
     let e = residual(x, rate);
     let level = levels(&e, x, rate);
-    let piece = ms(PIECE_SECONDS);
+    let piece = piece_len(rate);
     let around = ms(AROUND_SECONDS);
     let gap = ms(0.0005);
     let edge = ms(0.001);
@@ -348,7 +364,7 @@ fn residual(x: &[f64], rate: u32) -> Vec<f64> {
 /// and never below `RELATIVE_FLOOR` of the audio's own level there (a voice is never predicted better than that,
 /// however quiet the room).
 fn levels(e: &[f64], x: &[f64], rate: u32) -> Vec<f64> {
-    let piece = ((PIECE_SECONDS * rate as f64) as usize).max(1);
+    let piece = piece_len(rate);
     let mean_abs = |v: &[f64]| -> Vec<f64> { v.chunks(piece).map(|c| c.iter().map(|v| v.abs()).sum::<f64>() / c.len() as f64).collect() };
     let (res, sig) = (mean_abs(e), mean_abs(x));
     let w = ((AROUND_SECONDS / PIECE_SECONDS).round() as usize).max(1);
@@ -547,6 +563,52 @@ pub(crate) mod tests {
             let all: Vec<f64> = found.iter().map(|f| f.loudness_db).collect();
             assert_eq!(loudness(1.65), all.iter().cloned().fold(f64::MIN, f64::max), "{rate} Hz: {found:?}");
             assert_eq!(loudness(1.15), all.iter().cloned().fold(f64::MAX, f64::min), "{rate} Hz: {found:?}");
+        }
+    }
+
+    #[test]
+    fn where_the_pieces_meet_makes_no_difference() {
+        // A click just past the ten-second seam whose only speech nearby is before the seam, and one just before it whose
+        // only speech is after: each is measured against that speech, not against the bit of pause its piece has.
+        for rate in [44100u32, 48000] {
+            for (click, speech) in [(10.15, 8.1), (9.85, 10.3)] {
+                let r = rate as f64;
+                let mut noise = Noise::new(11);
+                let mut x: Vec<f64> = (0..(13.0 * r) as usize).map(|_| noise.next() * 1e-4).collect();
+                for (i, v) in vowel((1.5 * r) as usize, r, 120.0, 0.3).into_iter().enumerate() {
+                    x[(speech * r) as usize + i] += v;
+                }
+                x[(click * r) as usize] += 0.02;
+                let read = |at: u64, buf: &mut [f32]| {
+                    for (i, b) in buf.iter_mut().enumerate() {
+                        *b = x[at as usize + i] as f32;
+                    }
+                    Ok(())
+                };
+                let near = |found: Vec<Click>| found.into_iter().find(|c| (c.from as f64 / r - click).abs() < 0.01).expect("the click is found");
+                let whole = near(find(&x, rate, 0, x.len()));
+                assert!(whole.loudness_db < 0.0, "well under the speech: {}", whole.loudness_db);
+                let one = in_pieces(x.len() as u64, rate, 1, read).unwrap();
+                assert_eq!(one, in_pieces(x.len() as u64, rate, 4, read).unwrap(), "one core or several find the same");
+                let one = near(one);
+                assert!((one.loudness_db - whole.loudness_db).abs() < 0.1, "{rate}, {click} s: {} in pieces, {} whole", one.loudness_db, whole.loudness_db);
+            }
+        }
+    }
+
+    #[test]
+    fn a_click_is_judged_by_the_sound_around_it_however_late_in_a_piece() {
+        // A faint click in the quiet 35 ms after a hiss stops, nine seconds in: judged by the hiss, it would be missed.
+        // (At 44.1 kHz the level once looked up here was the hiss's, 40 ms earlier.)
+        for rate in [44100u32, 48000, 96000] {
+            let r = rate as f64;
+            let mut noise = Noise::new(5);
+            let hiss = (9.0 * r) as usize..(9.3 * r) as usize;
+            let mut x: Vec<f64> = (0..(10.0 * r) as usize).map(|i| noise.next() * if hiss.contains(&i) { 0.1 } else { 2e-4 }).collect();
+            let at = (9.335 * r) as usize;
+            x[at] += 0.01;
+            let found = find(&x, rate, 0, x.len());
+            assert!(found.iter().any(|c| c.from <= at as u64 && at as u64 <= c.to), "{rate}: {found:?}");
         }
     }
 

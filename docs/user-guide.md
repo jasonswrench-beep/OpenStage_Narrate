@@ -383,13 +383,13 @@ in or use another repair. **Repair it** rebuilds just that click, as its own edi
 click can be heard before and after, and **Take it back** puts that one click back as it was, keeping every other
 repair and edit, even ones made later. **Undo** also works, newest first.
 
-If you edit the chapter after a search, the list says so: press **Find them again**. The search takes about a third
-of a second per minute of audio. What it finds still wants your ears: it never repairs anything by itself.
+If you edit the chapter after a search, the list says so: press **Find them again**. The search takes a few
+seconds for a half-hour chapter. What it finds still wants your ears: it never repairs anything by itself.
 
 ### Plosives
 
 A p or b can send a puff of breath at the microphone, heard as a thump. Under **Plosives**, press **Find plosives**.
-The program lists each thump it finds: where it is, how long, how far its low end stands over the sound around it,
+The program lists each thump it finds (the 200 strongest, if there are more): where it is, how long, how far its low end stands over the sound around it,
 and how far softening would turn it down. A deep voice starting a word is not listed: its low end carries on into
 the word, where a thump's dies away.
 
@@ -528,6 +528,11 @@ Nothing is changed until you decide. Listen to each (**Go and listen**), then:
   softened, a breath lowered by 6 dB, a noise turned down to the room, or a long pause shortened to 2 seconds. It is
   then placed: listen, and **Verify** it. An abrupt cut has no repair here.
 - **Dismiss...**, with a reason, when it is not a problem. Scanning again does not suggest it again.
+
+At most 20 clicks (the loudest against the speech) and 20 plosives (the strongest) are suggested at a time, because a
+chapter can have hundreds, most too quiet to notice. The page says how many were left out. To see more, press **Find
+mouth clicks** or **Find plosives** in the editor, or scan again after repairing some: the next loudest take their
+places. The other kinds are all suggested, however many there are.
 
 Scanning again only adds what is new. A chapter is not approved while a suggestion waits to be reviewed. The scan
 finding nothing does not mean the chapter is clean: it still needs listening. The **Status** list has **Review
@@ -697,6 +702,8 @@ The **Keeping a book safe** guide, installed with the program, says more.
   was.
 - **The microphone was unplugged, or stopped.** The take ends and keeps everything up to that moment. Open the input
   again under **Input, output and keys** and carry on.
+- **A very long take.** One take can hold 4 GB: about 8 hours at 48 kHz, or 2 hours at 192 kHz. The booth warns in the
+  last ten minutes. A take that reaches the limit stops and keeps everything; start another to go on.
 - **The disk is filling up.** The book's page and the booth warn when there is less than an hour of recording left,
   and again under ten minutes. A take that reaches a full disk stops and keeps what it recorded. Changes not saved yet
   are kept and saved once there is room. Mastering and the package say beforehand if they will not fit, and stop

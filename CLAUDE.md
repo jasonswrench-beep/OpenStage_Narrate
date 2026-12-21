@@ -69,12 +69,15 @@ on `ROADMAP.md` is agreed with the owner first. The product proposal is `docs/so
   Pickups and sessions group and the preset's equalisation. `core/src/suggest.rs` scans a chapter for issues to
   listen to (7b.09: clicks, plosives and loud breaths from their finders; noises in pauses, clipping, long pauses and
   cuts inside a sound found here) and works out each one's repair; `proof::suggest` sends them to the pickup queue as
-  pickups marked review required (`Pickup.suggested`), leaving out any already suggested, dismissed ones included;
+  pickups marked review required (`Pickup.suggested`), leaving out any already suggested, dismissed ones included, and
+  at most the 20 loudest clicks and 20 strongest plosives a scan (`scan_all` leaves none out);
   `Op::AcceptSuggestion` and `Op::RepairSuggestion` (the repair and the pickup placed in one journal line).
   `core/tests/suggesting.rs` tests it; `demo-book FOLDER --issues` puts one of each in Chapter One, and
-  `drive-issues.mjs` drives the proof window's Suggest issues to listen to. `core/tests/repairs.rs` (7b.11, the
+  `drive-issues.mjs` drives the proof window's Suggest issues to listen to (`--many`, on `demo-book FOLDER --many`:
+  more clicks than a scan suggests). `core/tests/repairs.rs` (7b.11, the
   generated half) tries every repair on a known defect and measures the result against the clean original, with
-  the expected results as working values (`REPAIRS_MEASURE=1` prints every measure instead of stopping). `core/examples/listening_kit.rs` runs every finder, repair and mastering stage on one real recording and writes
+  the expected results as working values (`REPAIRS_MEASURE=1` prints every measure instead of stopping). `core/examples/sustained_take.rs` records a
+  very long take from a generated input and checks every sample (8.02). `core/examples/listening_kit.rs` runs every finder, repair and mastering stage on one real recording and writes
   a listening kit (before and after clips, a report) into `fixtures/private/listening-kit/`.
   `core/tests/editing.rs` is the gate's engine half. The editor window:
   `app/src/editor.ts` (with `editview.ts` for its words, places and keys, tested under Node) and

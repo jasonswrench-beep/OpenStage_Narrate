@@ -80,7 +80,8 @@ pub struct BoothView {
     /// The input was lost while nothing was being recorded, and has been closed: why, once.
     input_lost: Option<String>,
     settings: Settings,
-    /// The recording time left on the project's disk at the input's rate and the takes' bits, while armed.
+    /// The recording time left on the project's disk at the input's rate and the takes' bits, while armed; or left in
+    /// the take being recorded, when that is nearly as long as one file can be.
     room: Option<Room>,
 }
 
@@ -470,7 +471,10 @@ impl Booth {
     }
 
     pub fn view(&mut self) -> BoothView {
-        let room = self.room();
+        let mut room = self.room();
+        if let (Some((_, recorded)), Some(rate)) = (self.take_position(), self.input_rate()) {
+            room = room.map(|r| space::room_in_take(r, recorded, rate, self.settings.bits));
+        }
         BoothView {
             room,
             armed: self.live.as_ref().map(|l| l.info.clone()),

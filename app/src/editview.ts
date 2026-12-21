@@ -405,12 +405,19 @@ export function plosiveWords(p: Plosive, index: number, rate: number, softened: 
   return `Plosive ${index + 1} at ${fineClock(p.from, rate)}, ${ms} ms, its low end ${Math.round(p.strengthDb)} dB over the sound around it; softening turns it down by ${Math.round(p.cutDb)} dB. ${softened ? "Softened." : "Not softened."}`;
 }
 
+/** The plosives the list shows, in the chapter's order: all of them, or the strongest when there are more than it
+ * lists. */
+export function plosivesListed(plosives: Plosive[]): Plosive[] {
+  if (plosives.length <= CLICKS_SHOWN) return plosives;
+  return [...plosives].sort((a, b) => b.strengthDb - a.strengthDb || a.from - b.from).slice(0, CLICKS_SHOWN).sort((a, b) => a.from - b.from);
+}
+
 /** What a search found, and how many are softened now. */
 export function plosiveSummary(scan: PlosiveScan, segments: SegmentView[]): string {
   const n = scan.plosives.length;
   if (n === 0) return "No plosives found in this chapter.";
   const done = scan.plosives.filter((p) => plosiveSoftened(p, segments)).length;
-  const shown = n > CLICKS_SHOWN ? ` The first ${CLICKS_SHOWN} are listed.` : "";
+  const shown = n > CLICKS_SHOWN ? ` The ${CLICKS_SHOWN} strongest are listed.` : "";
   return `Found ${n} ${n === 1 ? "plosive" : "plosives"}: listen to each before and after. ${done} softened.${shown}`;
 }
 

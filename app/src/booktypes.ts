@@ -369,6 +369,11 @@ export interface SuggestDone {
   added: number;
   already: number;
   dismissed: number;
+  /** Found but not sent, past the most of each one scan sends. */
+  clicksLeft: number;
+  plosivesLeft: number;
+  clicksSent: number;
+  plosivesSent: number;
 }
 export interface PickupPlace {
   position: number | null;

@@ -74,22 +74,30 @@ const CLIPPED: (f64, f64) = (12.6, 0.006); // inside the sixth
 const LONG_PAUSE: (f64, f64) = (17.9, 22.0); // after the eighth
 const CUT: (f64, f64) = (24.8, 25.05); // inside the tenth: deleted, so the join is inside a sound
 
-fn with_issues(x: &mut [f64]) {
-    // A click: a ring at 4 kHz dying away in under a millisecond.
-    let s = at(CLICK);
+fn add_click(x: &mut [f64], seconds: f64, amp: f64) {
+    let s = at(seconds);
     for i in 0..at(0.0008) {
         let t = i as f64;
-        x[s + i] += 0.03 * (-t / (at(0.0008) as f64 / 3.0)).exp() * (std::f64::consts::TAU * 4000.0 * t / RATE as f64).sin();
+        x[s + i] += amp * (-t / (at(0.0008) as f64 / 3.0)).exp() * (std::f64::consts::TAU * 4000.0 * t / RATE as f64).sin();
     }
-    // A plosive: a 60 Hz pulse of breath rising and dying away over 50 ms.
-    let s = at(PLOSIVE);
+}
+
+fn add_plosive(x: &mut [f64], seconds: f64, amp: f64) {
+    let s = at(seconds);
     let n = at(0.05);
     for i in 0..n {
         let u = i as f64 / n as f64;
         let t = 5.0 * u;
         let fade = if u > 0.7 { 0.5 * (1.0 + (std::f64::consts::PI * (u - 0.7) / 0.3).cos()) } else { 1.0 };
-        x[s + i] += 0.12 * t * t * (2.0 * (1.0 - t)).exp() * fade * (std::f64::consts::TAU * 60.0 * i as f64 / RATE as f64).cos();
+        x[s + i] += amp * t * t * (2.0 * (1.0 - t)).exp() * fade * (std::f64::consts::TAU * 60.0 * i as f64 / RATE as f64).cos();
     }
+}
+
+fn with_issues(x: &mut [f64]) {
+    // A click: a ring at 4 kHz dying away in under a millisecond.
+    add_click(x, CLICK, 0.03);
+    // A plosive: a 60 Hz pulse of breath rising and dying away over 50 ms.
+    add_plosive(x, PLOSIVE, 0.12);
     // A breath louder than the speech: noise through two broad resonances, rising and falling.
     let (s, n) = (at(BREATH.0), at(BREATH.1));
     let mut w = noise(4242);
@@ -300,4 +308,54 @@ fn a_clean_reading_suggests_nothing() {
     let s = scan_and_send(&mut p, "s-2");
     assert!(s.found.is_empty(), "{:?}", s.found);
     assert!(suggestions(&p).is_empty());
+}
+
+/// A chapter with more clicks and plosives than one scan suggests: the loudest and strongest are sent, the rest are
+/// counted, every other kind is sent whatever there is, and the next scan offers the next ones once some are repaired.
+#[test]
+fn only_the_loudest_clicks_and_strongest_plosives_are_suggested() {
+    let root = dir("too-many");
+    let mut p = book(&root);
+    // 25 phrases, a click in each pause and a plosive as each phrase starts, each a little louder than the last in an
+    // order of its own, so the loudest are spread over the chapter.
+    let n = 25;
+    let mut x = reading(n, false, 3);
+    for (k, &s) in phrase_starts(n, false).iter().enumerate() {
+        add_click(&mut x, s + 1.9, 0.02 * 1.12f64.powi((k * 7 % n) as i32));
+        add_plosive(&mut x, s, 0.1 * 1.06f64.powi((k * 11 % n) as i32));
+    }
+    let t = take(&mut p, "s-2", &x);
+    let end = timeline::length(&p.manifest.timeline("s-2").unwrap().segments);
+    p.apply(Op::Edit { section: "s-2".into(), edit: Edit::Replace { from: 0, to: end, take: t, start: 0, len: x.len() as u64, crossfade: 0 } }).unwrap();
+
+    let of = |s: &suggest::Scan, issue: Issue| s.found.iter().filter(|f| f.issue == issue).map(|f| f.from).collect::<Vec<_>>();
+    let all = suggest::scan_all(p.root(), &p.manifest, "s-2").unwrap();
+    assert_eq!((all.clicks_left, all.plosives_left), (0, 0));
+    assert_eq!((of(&all, Issue::Click).len(), of(&all, Issue::Plosive).len()), (n, n), "each one made is found");
+
+    let s = scan_and_send(&mut p, "s-2");
+    assert_eq!((of(&s, Issue::Click).len(), s.clicks_left), (suggest::CLICKS_SENT, n - suggest::CLICKS_SENT));
+    assert_eq!((of(&s, Issue::Plosive).len(), s.plosives_left), (suggest::PLOSIVES_SENT, n - suggest::PLOSIVES_SENT));
+    assert_eq!(suggestions(&p).len(), s.found.len());
+    // Nothing left out is louder (or stronger) than anything sent, by the number in the scan's own words; and the
+    // quietest made is left out while the loudest made is sent.
+    let measured = |f: &Suggestion| -> i32 {
+        let number: i32 = f.words.split_whitespace().find_map(|w| w.parse().ok()).unwrap();
+        if f.words.contains(" under ") { -number } else { number }
+    };
+    for (issue, step) in [(Issue::Click, 7), (Issue::Plosive, 11)] {
+        let (sent, left): (Vec<&Suggestion>, Vec<&Suggestion>) = all.found.iter().filter(|f| f.issue == issue).partition(|f| s.found.contains(f));
+        let made = |f: &&Suggestion| ((f.from as f64 / RATE as f64 - 0.95) / 2.2) as usize * step % n;
+        assert!(left.iter().map(|f| measured(f)).max() <= sent.iter().map(|f| measured(f)).min(), "{issue:?}");
+        assert!(left.iter().any(|f| made(f) == 0) && sent.iter().any(|f| made(f) == n - 1), "{issue:?}");
+    }
+
+    // Scanning again sends nothing more while those wait.
+    scan_and_send(&mut p, "s-2");
+    assert_eq!(suggestions(&p).len(), s.found.len());
+    // One repaired: the next scan offers the next loudest in its place.
+    repair(&mut p, Issue::Click).unwrap();
+    let again = scan_and_send(&mut p, "s-2");
+    assert_eq!((of(&again, Issue::Click).len(), again.clicks_left), (suggest::CLICKS_SENT, n - suggest::CLICKS_SENT - 1));
+    assert_eq!(suggestions(&p).iter().filter(|x| x.0 == Issue::Click).count(), suggest::CLICKS_SENT + 1);
 }
