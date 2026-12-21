@@ -205,9 +205,44 @@ checked). No machine check fails on the MP3. The decoded MP3 lines up with the m
 is honoured), and around the join every 10 ms window above -50 dB is within 1 dB of the master's. Checking the MP3
 again gives the same values and findings.
 
-**Not done: a real voice.** The gate asks for a real take. The test runs one when `NARRATE_REAL_TAKE` names a mono WAV
-(for example one of the owner's private recordings in `fixtures/private/`, which stay out of git); it was not run,
-because that needs the owner's go-ahead. Until then 7.10 is verified with generated audio only.
+**A real voice (2026-12-21), with the owner's go-ahead.** `a_real_voice_take_when_one_is_named` was run on three of
+the owner's private recordings (in `fixtures/private/`, never committed): Recording A (mono, 48 kHz, 16-bit, 14.8
+minutes) as it is, and Recordings B (14.8 minutes) and D (21.5 minutes) through mono copies made in a scratch folder.
+B and D are stereo 32-bit float with the two channels identical sample for sample, so the copies lose nothing. Each
+went in as a take and through the Delivery preset at the suggested level to a WAV master and an MP3 from the built
+LAME DLL. Each MP3 was then checked as the file to upload. Release build, 25 to 36 s each. All three passed.
+
+| | Trim / limiting | Master RMS | MP3 RMS | Master peak | MP3 peak | Room tone master / MP3 | Head / tail |
+|---|---|---|---|---|---|---|---|
+| A | 7.09 / 5.97 dB | −20.238 dB | −20.502 dB | −4.001 dBFS | −4.180 dBFS | −73.50 / −73.85 dB | 0.43 / 1.26 s |
+| B | 14.46 / 6.74 dB | −20.624 dB | −20.888 dB | −4.001 dBFS | −3.948 dBFS | −91.86 / −96.26 dB | 0.45 / 1.07 s |
+| D | 12.91 / 7.71 dB | −21.036 dB | −21.301 dB | −4.001 dBFS | −3.453 dBFS | −71.35 / −71.69 dB | 1.10 / 1.66 s |
+
+- **Level:** each MP3 is 0.265 dB quieter than its master, as phase 00 measured and as the generated take showed.
+  All three are inside ACX's −23 to −18 dB.
+- **Peaks:** encoding raised B's peak by 0.05 dB and D's by 0.55 dB. D's MP3 is at −3.45 dBFS, under the −3 dBFS limit
+  but with only 0.45 dB to spare. The limiter's 1 dB margin under −3 dBFS held on all three, though D used more than
+  half of it. This is why the MP3, not the master, is what is checked.
+- **Room tone:** within 0.4 dB for A and D. B's is very quiet (−92 dB, the recording's gaps are close to digital
+  silence) and the MP3 measures 4.4 dB lower there, far under ACX's −60 dB either way.
+- **Spacing:** head and tail are the same to the sample in master and MP3. A's and B's heads (0.43 and 0.45 s) are
+  under ACX's 0.5 s, so the MP3 check warns. That is the recordings' own spacing, which this test does not edit.
+- **Needs listening:** B and D needed more than 6 dB of limiting, and the plan says so ("the loudest moments would be
+  turned down by 6.7 dB, which may be heard"). Whether that is audible is for a listener.
+- **A join on a real voice (added the same day).** The test now takes a phrase out the way a narrator would: from
+  the middle of the first pause (0.3 s or longer) after a third of the take to the middle of the first one at least 8 s
+  later, with a 10 ms crossfade. The cuts took out 16.68 s of A (at 301.12 s), 19.27 s of B (at 304.84 s) and 12.84 s
+  of D (at 444.15 s). Within a second of each join the decoded MP3 is within 0.30, 0.30 and 0.31 dB of the master in
+  every 10 ms window above −50 dB (120, 161 and 109 windows). The largest jump between neighbouring samples within
+  25 ms of the join is 0.00104, 0.00190 and 0.00078. Within a second of it, the speech jumps by more than that one time
+  in 1000: 0.067, 0.054 and 0.088. So no click was added, and the test now checks this. The 0.1 s at each join is 9 to
+  34 dB above the quietest window nearby. Compared with the take on both sides of the cut, that is the pause's own
+  breath and word endings: in B and D the master follows the take within about 2 dB window by window. In A the
+  high-pass filter changes the pause too much for that comparison, but there is no step at the join. Level, peaks,
+  room tone and spacing came out as in the table, within 0.2 dB. Each recording's run took 25 to 40 s.
+- **Not covered:** these are finished files exported from another program, not takes recorded through this program's
+  booth. So 7.10 is verified on real voices, joins included, but not on audio recorded through the program. Whether a
+  join sounds natural is for a listener.
 
 ## Stage 2: the window (2026-11-30): implemented, partly checked
 

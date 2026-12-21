@@ -118,9 +118,9 @@ ears.
       matched, each stage bypassed in turn. Is anything audibly changed that should not be?
 - [ ] **The suggested level on a real chapter**: does the trim land the file near −20 dB RMS, and are the program's
       working values right (the limiter 1 dB under ACX's −3 dBFS; more than 6 dB of limiting flagged as audible)?
-- [ ] **A real voice round trip (7.10)**: with your go-ahead, run
-      `set NARRATE_REAL_TAKE=<a mono WAV from fixtures/private>` then `cargo test --release -p narrate-core --test roundtrip -- --nocapture`,
-      and compare the printed master and MP3 levels.
+- [x] **A real voice round trip (7.10)**: run on 2026-12-21 on Recordings A, B and D with your go-ahead; all three
+      passed, a cut between two pauses included (`docs/phase-07-evidence.md`). Left for you: B and D needed 6.7 and 7.7 dB of limiting, which the program
+      flags as possibly audible. Listen to their loudest moments as mastered.
 - [ ] **ACX's cover page**: read https://help.acx.com/s/article/what-are-the-specifications-for-creating-the-cover-art-associated-to-my-audiobook
       and confirm the cover rules in `core/profiles/acx.json` (then set `verified`, make them fail rather than warn, and
       raise the profile's version).

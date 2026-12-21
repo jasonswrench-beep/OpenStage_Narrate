@@ -4,8 +4,8 @@
 //! the same result.
 //!
 //! The take is generated: nobody is recorded. A real voice take is used only when NARRATE_REAL_TAKE names a mono WAV
-//! (the owner's private recordings, never committed); otherwise that test says so and does nothing. Needs
-//! `libmp3lame.dll` (tools/build-lame-dll.ps1).
+//! (the owner's private recordings, never committed): it takes a phrase out between two pauses and checks the join
+//! too. Otherwise that test says so and does nothing. Needs `libmp3lame.dll` (tools/build-lame-dll.ps1).
 
 use narrate_core::check::{self, CheckOptions};
 use narrate_core::encode::{self, Lame, Mp3Settings};
@@ -163,6 +163,31 @@ fn a_take_through_editing_mastering_and_encoding_keeps_its_level_joins_room_tone
     assert_eq!(again.findings.iter().map(|f| (&f.rule_id, f.status, &f.measured)).collect::<Vec<_>>(), mp3_r.findings.iter().map(|f| (&f.rule_id, f.status, &f.measured)).collect::<Vec<_>>());
 }
 
+/// Where a real take pauses: runs of 10 ms windows within 6 dB of its quietest tenth, at least 0.3 s long, as
+/// (start, end) in frames.
+fn pauses(x: &[f32], rate: u32) -> Vec<(usize, usize)> {
+    let w = (rate / 100) as usize;
+    let lv = levels(x, rate);
+    let mut sorted = lv.clone();
+    sorted.sort_by(f64::total_cmp);
+    let quiet = sorted[sorted.len() / 10] + 6.0;
+    let mut out = Vec::new();
+    let mut start = None;
+    for (i, &l) in lv.iter().chain(std::iter::once(&f64::INFINITY)).enumerate() {
+        match (l <= quiet, start) {
+            (true, None) => start = Some(i),
+            (false, Some(s)) => {
+                if i - s >= 30 {
+                    out.push((s * w, i * w));
+                }
+                start = None;
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
 #[test]
 fn a_real_voice_take_when_one_is_named() {
     let Some(path) = std::env::var_os("NARRATE_REAL_TAKE").map(PathBuf::from) else {
@@ -170,12 +195,49 @@ fn a_real_voice_take_when_one_is_named() {
         return;
     };
     let (rate, samples) = read_all(&path);
-    let root = dir("real");
-    let (wav_r, mp3_r, _, _) = round_trip(&root, &samples, rate, None);
+    // The edit a narrator makes most: a phrase taken out, cut from the middle of one pause to the middle of a later
+    // one. The first pause after a third of the take, the second the first at least 8 s after it.
+    let ps = pauses(&samples, rate);
+    let mid = |p: &(usize, usize)| (p.0 + p.1) / 2;
+    let first = ps.iter().find(|p| mid(p) >= samples.len() / 3).expect("a pause after a third of the take");
+    let second = ps.iter().find(|p| mid(p) >= mid(first) + 8 * rate as usize).expect("a pause 8 s later");
+    let cut = (mid(first) as u64, mid(second) as u64);
+    println!("cut {:.2} s to {:.2} s ({:.2} s taken out; pauses {:.2} s and {:.2} s long)", cut.0 as f64 / rate as f64, cut.1 as f64 / rate as f64, (cut.1 - cut.0) as f64 / rate as f64, (first.1 - first.0) as f64 / rate as f64, (second.1 - second.0) as f64 / rate as f64);
+    // A folder per take, so several can run at once.
+    let root = dir(&format!("real-{}", path.file_stem().unwrap().to_string_lossy()));
+    let (wav_r, mp3_r, master, mp3) = round_trip(&root, &samples, rate, Some(cut));
     println!("master: RMS {:?} peak {:?} floor {:?} head {:?} tail {:?}", wav_r.rms_db, wav_r.sample_peak_db, wav_r.noise_floor_db, wav_r.head_seconds, wav_r.tail_seconds);
     println!("MP3:    RMS {:?} peak {:?} floor {:?} head {:?} tail {:?}", mp3_r.rms_db, mp3_r.sample_peak_db, mp3_r.noise_floor_db, mp3_r.head_seconds, mp3_r.tail_seconds);
     for f in mp3_r.findings.iter().filter(|f| f.status != Status::Pass) {
         println!("{:?} {}: {:?}", f.status, f.rule_id, f.measured);
     }
     assert!((wav_r.rms_db.unwrap() - mp3_r.rms_db.unwrap()).abs() < 0.5);
+    assert!(mp3_r.sample_peak_db.unwrap() <= -3.0);
+
+    // The join, a second either side: the decoded MP3 lined up with the master at 44.1 kHz, window by window. The
+    // levels at the join are printed beside the room's: a short pause carries breath and word endings, so they are
+    // not compared.
+    let (mrate, m) = read_all(&master);
+    let m44 = resample::resample(&m, 1, mrate, 44100).unwrap();
+    let dec = mp3::decode(&mp3).unwrap().samples;
+    let d = delay(&m44, &dec);
+    let join = (cut.0 as f64 * 44100.0 / rate as f64) as usize;
+    let (lm, ld) = (levels(&m44[join - 44100..join + 44100], 44100), levels(&dec[join - 44100 + d..join + 44100 + d], 44100));
+    let speech: Vec<_> = lm.iter().zip(&ld).filter(|(x, _)| **x > -50.0).collect();
+    let worst = speech.iter().map(|(x, y)| (*x - *y).abs()).fold(0.0, f64::max);
+    let at = &lm[95..105];
+    let around = lm[..90].iter().chain(&lm[110..]).copied().fold(f64::INFINITY, f64::min);
+    println!("encoder delay {d} samples; {} windows of speech within a second of the join, MP3 against master up to {worst:.2} dB; at the join {:.1} to {:.1} dB, the quietest window around it {around:.1} dB", speech.len(), at.iter().copied().fold(f64::INFINITY, f64::min), at.iter().copied().fold(f64::NEG_INFINITY, f64::max));
+    assert!(worst < 1.0, "levels around the join differ by up to {worst:.2} dB");
+
+    // No click: in the master, no jump between neighbouring samples within 25 ms of the join is larger than the
+    // speech within a second of it makes 999 times in 1000.
+    let j = (cut.0 as f64 * mrate as f64 / rate as f64) as usize;
+    let steps = |a: usize, b: usize| m[a..b].windows(2).map(|w| (w[1] - w[0]).abs()).collect::<Vec<f32>>();
+    let at_join = steps(j - mrate as usize / 40, j + mrate as usize / 40).into_iter().fold(0.0, f32::max);
+    let mut all = steps(j - mrate as usize, j + mrate as usize);
+    all.sort_by(f32::total_cmp);
+    let usual = all[all.len() * 999 / 1000];
+    println!("largest step within 25 ms of the join {at_join:.5}; the speech around it {usual:.5} (999 in 1000)");
+    assert!(at_join <= usual, "a step of {at_join} at the join, against {usual} in the speech around it");
 }
