@@ -497,6 +497,8 @@ export interface Click {
   from: number;
   to: number;
   strengthDb: number;
+  /** How loud it is against the speech around it (dB, negative under it): the list is ranked by it. */
+  loudnessDb: number;
   clear: boolean;
 }
 

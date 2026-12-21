@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bandAt, bleedWords, follow, freqTicks, freqY, issueWords, joinAfter, joinBefore, joinNear, joins, lengthChangeWords, linkSummary, moveFor, nearestPause, passageAt, placeWords, parseSpectrogram, rippleWords, segmentAt, shade, snapSelection, spectroWords, zoom, MAX_REBUILD_SECONDS, REPAIR_KINDS, repairListenRange, repairRefusal, repairStillFits, clickListenRange, clickRepair, clickSummary, clicksToRepair, clickWords, CLICKS_SHOWN, plosiveSoftened, plosiveSummary, plosivesToSoften, plosiveWords, breathLowerAmount, breathLowered, breathsToLower, breathSummary, breathWords } from "./editview.ts";
+import { bandAt, bleedWords, follow, freqTicks, freqY, issueWords, joinAfter, joinBefore, joinNear, joins, lengthChangeWords, linkSummary, moveFor, nearestPause, passageAt, placeWords, parseSpectrogram, rippleWords, segmentAt, shade, snapSelection, spectroWords, zoom, MAX_REBUILD_SECONDS, REPAIR_KINDS, repairListenRange, repairRefusal, repairStillFits, clickListenRange, clicksByLoudness, loudnessWords, clickRepair, clickSummary, clicksToRepair, clickWords, CLICKS_SHOWN, plosiveSoftened, plosiveSummary, plosivesToSoften, plosiveWords, breathLowerAmount, breathLowered, breathsToLower, breathSummary, breathWords } from "./editview.ts";
 import type { Breath, BreathScan, Click, ClickScan, EditView, Plosive, PlosiveScan, SegmentView } from "./booktypes.ts";
 
 const seg = (id: string, start: number, len: number, take: string | null, sourceStart: number, gainDb = 0): SegmentView => ({ id, start, len, take, sourceStart, roomTone: false, repair: false, softened: false, loweredDb: null, gainDb, fadeIn: 0, fadeOut: 0, crossfade: 0 });
@@ -135,7 +135,7 @@ test("a repair: what can be tried on a selection, where it is heard, and when a 
 
 test("mouth clicks: in words, which are repaired, which a repair-all repairs, and where each is heard", () => {
   const r = 48_000;
-  const c = (from: number, len: number, clear: boolean): Click => ({ from, to: from + len, strengthDb: 27.4, clear });
+  const c = (from: number, len: number, clear: boolean, loudnessDb = -27.4): Click => ({ from, to: from + len, strengthDb: 27.4, loudnessDb, clear });
   const [c1, c2, c3] = [c(80_160, 115, true), c(96_000, 70, false), c(200_000, 90, true)];
   const clicks = [c1, c2, c3];
   const scan: ClickScan = { revision: 7, clicks };
@@ -143,12 +143,17 @@ test("mouth clicks: in words, which are repaired, which a repair-all repairs, an
   const segments = [seg("g-1", 0, 80_160, "t-1", 0), rebuilt, seg("g-2", 80_275, 300_000, "t-1", 80_275)];
   assert.equal(clickRepair(c1, segments)?.id, "g-9");
   assert.equal(clickRepair(c2, segments), null);
-  assert.equal(clickWords(c1, 0, r, true), "Click 1 at 0:01.67, 2.4 ms, 27 dB over the sound around it; a rebuild is clearly cleaner. Repaired.");
-  assert.equal(clickWords(c2, 1, r, false), "Click 2 at 0:02.00, 1.5 ms, 27 dB over the sound around it; a rebuild may not be cleaner here, so listen before keeping one. Not repaired.");
+  assert.equal(clickWords(c1, 0, r, true), "Click 1 at 0:01.67, 2.4 ms, 27 dB under the speech around it; a rebuild is clearly cleaner. Repaired.");
+  assert.equal(clickWords(c2, 1, r, false), "Click 2 at 0:02.00, 1.5 ms, 27 dB under the speech around it; a rebuild may not be cleaner here, so listen before keeping one. Not repaired.");
   assert.equal(clickSummary(scan, segments), "Found 3 clicks: 2 marked clearly cleaner, 1 to be judged by listening. 1 repaired.");
   assert.equal(clickSummary({ revision: 1, clicks: [] }, segments), "No mouth clicks found in this chapter.");
   assert.equal(clickSummary({ revision: 1, clicks: [c1] }, []), "Found 1 click: a rebuild is clearly cleaner for each. 0 repaired.");
-  assert.match(clickSummary({ revision: 1, clicks: Array.from({ length: CLICKS_SHOWN + 1 }, (_, i) => c(i * 1000, 50, false)) }, []), /each to be judged by listening\. 0 repaired\. The first 200 are listed\.$/);
+  assert.match(clickSummary({ revision: 1, clicks: Array.from({ length: CLICKS_SHOWN + 1 }, (_, i) => c(i * 1000, 50, false)) }, []), /each to be judged by listening\. 0 repaired\. The 200 loudest are listed\.$/);
+  // Loudest first, then by place; the engine's words for loudness.
+  const ranked = clicksByLoudness([c(10, 50, true, -40), c(20, 50, true, -6), c(5, 50, true, -6)]);
+  assert.deepEqual(ranked.map((k) => k.from), [5, 20, 10]);
+  assert.equal(loudnessWords(3.6), "4 dB over the speech around it");
+  assert.equal(loudnessWords(-0.2), "as loud as the speech around it");
   // Repair-all takes only the clearly cleaner ones not yet repaired.
   assert.deepEqual(clicksToRepair(scan, segments), [c3]);
   assert.deepEqual(clickListenRange(c1, r, 300_000), [32_160, 128_275]);
@@ -165,7 +170,7 @@ test("plosives: in words, which are softened, which soften-all softens; a soften
   assert.equal(plosiveSoftened(p1, segments)?.id, "g-9");
   assert.equal(plosiveSoftened(p2, segments), null);
   // A softened piece is not taken for a click's repair, nor a rebuilt one for a softening.
-  assert.equal(clickRepair({ from: 48_000, to: 48_100, strengthDb: 20, clear: true }, segments), null);
+  assert.equal(clickRepair({ from: 48_000, to: 48_100, strengthDb: 20, loudnessDb: -30, clear: true }, segments), null);
   assert.equal(plosiveSoftened(p1, [{ ...softened, softened: false }]), null);
   assert.equal(plosiveWords(p1, 0, r, true), "Plosive 1 at 0:00.99, 73 ms, its low end 26 dB over the sound around it; softening turns it down by 22 dB. Softened.");
   assert.equal(plosiveWords(p2, 1, r, false), "Plosive 2 at 0:03.59, 93 ms, its low end 26 dB over the sound around it; softening turns it down by 22 dB. Not softened.");

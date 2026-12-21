@@ -140,8 +140,14 @@ await clickKey("clicks-find");
 check("Find searches the chapter and lists the five clicks", await until(`document.querySelectorAll("#clicks-list li").length === 5`, 30000), String(await ev(`document.querySelectorAll("#clicks-list li").length`)));
 const found = await items();
 const times = found.map((t) => /at (\d:\d\d\.\d\d)/.exec(t)?.[1]);
-check("at the places the clicks were put (0.95, 3.3, 4.5, 5.9 and 9.4 s)", JSON.stringify(times) === JSON.stringify(["0:00.95", "0:03.30", "0:04.50", "0:05.90", "0:09.40"]), JSON.stringify(times));
-check("each in words, marked clearly cleaner, not repaired", found.every((t) => /^Click \d at \d:\d\d\.\d\d, \d+\.\d ms, \d+ dB over the sound around it; a rebuild is clearly cleaner\. Not repaired\.$/.test(t)), found[0]);
+check("at the places the clicks were put (0.95, 3.3, 4.5, 5.9 and 9.4 s)", JSON.stringify([...times].sort()) === JSON.stringify(["0:00.95", "0:03.30", "0:04.50", "0:05.90", "0:09.40"]), JSON.stringify(times));
+// Loudest against the speech first (7b.11): "N dB over" counts as +N, "as loud as" 0, "N dB under" −N.
+const loudness = found.map((t) => { const m = /(\d+) dB (under|over) the speech/.exec(t); return m ? (m[2] === "under" ? -1 : 1) * Number(m[1]) : 0; });
+check("listed loudest first", loudness.every((v, i) => i === 0 || v <= loudness[i - 1]), JSON.stringify(loudness));
+// Where the third and fourth listed are, to one decimal ("0:04.5") and to the second ("0:05").
+const third = times[2].slice(0, -1);
+const fourth = times[3].slice(0, 4);
+check("each in words, marked clearly cleaner, not repaired", found.every((t) => /^Click \d at \d:\d\d\.\d\d, \d+\.\d ms, (\d+ dB (under|over)|as loud as) the speech around it; a rebuild is clearly cleaner\. Not repaired\.$/.test(t)), found[0]);
 // (The status line is written a moment after it is cleared, so a screen reader says it again.)
 check("the summary says so, and the status line too", (await summary()) === "Found 5 clicks: a rebuild is clearly cleaner for each. 0 repaired." && (await until(`document.getElementById("status").textContent === document.getElementById("clicks-summary")?.textContent`, 3000)), `${await summary()} / ${await status()}`);
 check("finding changes nothing in the chapter", (await view(one.id)).revision === v0.revision);
@@ -179,7 +185,7 @@ await until(`/4 repaired\\.$/.test(document.getElementById("clicks-summary")?.te
 const v3 = await view(one.id);
 const states = (await items()).map((t) => (/Repaired\.$/.test(t) ? "R" : "N")).join("");
 check("click 3 is not repaired; the other four are", states === "RRNRR" && repairs(v3).length === 4, states);
-check("as one more edit, named", v3.undoCount === v2.undoCount + 1 && /^Undo: Take back the rebuild of \d+ ms at 0:04\.5$/.test(await ev(`document.querySelector('[data-key="undo"]').textContent`)), await ev(`document.querySelector('[data-key="undo"]').textContent`));
+check("as one more edit, named", v3.undoCount === v2.undoCount + 1 && new RegExp(`^Undo: Take back the rebuild of \\d+ ms at ${third.replace(".", "\\.")}$`).test(await ev(`document.querySelector('[data-key="undo"]').textContent`)), await ev(`document.querySelector('[data-key="undo"]').textContent`));
 await clickKey("click-1-before");
 await wait(400);
 check("Before on a repaired click plays it as it was", /^Listening before: click 1, a second either side, as it was\.$/.test(await status()), await status());
@@ -191,7 +197,7 @@ check("After plays it repaired", /^Listening after: click 1, a second either sid
 await ev(`document.querySelector('[aria-label="Select click 4"]').click()`);
 await wait(600);
 const vt = await ev(`document.getElementById("wave").getAttribute("aria-valuetext")`);
-check("Select it selects click 4 in the waveform, in hundredths, with the focus there", /Selected 0:05\.\d\d to 0:05\.\d\d \(\d ms\)\./.test(vt) && (await ev(`document.activeElement?.id === "wave"`)), vt);
+check("Select it selects click 4 in the waveform, in hundredths, with the focus there", new RegExp(`Selected ${fourth}\\.\\d\\d to ${fourth}\\.\\d\\d \\(\\d ms\\)\\.`).test(vt) && (await ev(`document.activeElement?.id === "wave"`)), vt);
 
 // Another change makes the list stale; undo it, then all five are repaired again (undo brought back the take-back's
 // repair) and a new search finds none.

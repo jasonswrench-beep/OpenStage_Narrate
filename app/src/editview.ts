@@ -352,11 +352,23 @@ export function clickRepair(c: Click, segments: SegmentView[]): SegmentView | nu
   return segments.find((s) => s.repair && !s.softened && s.start < c.to && s.start + s.len > c.from) ?? null;
 }
 
-/** A click in words: where, how long, how far it stands out, whether a rebuild is clearly cleaner, and its state. */
+/** A click's loudness against the speech in words, as the engine says it (`declick::loudness_words`). */
+export function loudnessWords(db: number): string {
+  const n = Math.round(Math.abs(db));
+  return n === 0 ? "as loud as the speech around it" : `${n} dB ${db < 0 ? "under" : "over"} the speech around it`;
+}
+
+/** The clicks loudest first, as the list shows them: the ones a listener meets first are reviewed first. */
+export function clicksByLoudness(clicks: Click[]): Click[] {
+  return [...clicks].sort((a, b) => b.loudnessDb - a.loudnessDb || a.from - b.from);
+}
+
+/** A click in words: where, how long, how loud against the speech, whether a rebuild is clearly cleaner, and its
+ * state. */
 export function clickWords(c: Click, index: number, rate: number, repaired: boolean): string {
   const ms = (((c.to - c.from) / rate) * 1000).toFixed(1);
   const judged = c.clear ? "a rebuild is clearly cleaner" : "a rebuild may not be cleaner here, so listen before keeping one";
-  return `Click ${index + 1} at ${fineClock(c.from, rate)}, ${ms} ms, ${Math.round(c.strengthDb)} dB over the sound around it; ${judged}. ${repaired ? "Repaired." : "Not repaired."}`;
+  return `Click ${index + 1} at ${fineClock(c.from, rate)}, ${ms} ms, ${loudnessWords(c.loudnessDb)}; ${judged}. ${repaired ? "Repaired." : "Not repaired."}`;
 }
 
 /** What a search found, and how many are repaired now. */
@@ -366,7 +378,7 @@ export function clickSummary(scan: ClickScan, segments: SegmentView[]): string {
   const clear = scan.clicks.filter((c) => c.clear).length;
   const repaired = scan.clicks.filter((c) => clickRepair(c, segments)).length;
   const kinds = clear === n ? "a rebuild is clearly cleaner for each" : clear === 0 ? "each to be judged by listening" : `${clear} marked clearly cleaner, ${n - clear} to be judged by listening`;
-  const shown = n > CLICKS_SHOWN ? ` The first ${CLICKS_SHOWN} are listed.` : "";
+  const shown = n > CLICKS_SHOWN ? ` The ${CLICKS_SHOWN} loudest are listed.` : "";
   return `Found ${n} ${n === 1 ? "click" : "clicks"}: ${kinds}. ${repaired} repaired.${shown}`;
 }
 

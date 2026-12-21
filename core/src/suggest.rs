@@ -312,7 +312,7 @@ pub fn scan(root: &Path, m: &Manifest, section: &str) -> Result<Scan, String> {
         .collect();
     let clicks: Vec<Suggestion> = declick::scan(root, m, section)?
         .into_iter()
-        .map(|c| Suggestion { issue: Issue::Click, from: c.from, to: c.to, words: format!("A click {:.0} dB over the audio around it", c.strength_db) })
+        .map(|c| Suggestion { issue: Issue::Click, from: c.from, to: c.to, words: format!("A click {}", crate::declick::loudness_words(c.loudness_db)) })
         .collect();
 
     // Overlapping findings: the first kind in this order is kept.

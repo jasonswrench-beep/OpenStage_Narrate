@@ -445,11 +445,13 @@ fn main() {
         .filter_map(|k| k.suggested.as_ref().map(|g| (k.id.clone(), g.issue, 0)))
         .collect();
     // Which of each kind get a clip: across the range of how strongly each stood out (the first number in the scan's
-    // words, "21 dB over ..."), weakest to strongest, so listening shows where a finder's threshold belongs. Clip 1 is
-    // the weakest.
+    // words, "21 dB over ..."; for a click, its loudness against the speech), weakest to strongest, so listening
+    // shows where a finder's threshold belongs. Clip 1 is the weakest.
     let strength = |id: &str| -> f64 {
         let note = &p.manifest.pickup(id).unwrap().note;
-        note.split_whitespace().find_map(|w| w.parse::<f64>().ok()).unwrap_or(0.0)
+        // A click's words give its loudness against the speech, under it or over it.
+        let n = note.split_whitespace().find_map(|w| w.parse::<f64>().ok()).unwrap_or(0.0);
+        if note.contains(" under the speech") { -n } else { n }
     };
     let mut by_kind: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
     for (i, (_, issue, _)) in pickups.iter().enumerate() {

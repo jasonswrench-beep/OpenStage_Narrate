@@ -60,6 +60,9 @@ pub const CLEARER: f64 = 2.0;
 /// In a voice, a click's tail is followed while the audio differs from itself one period earlier by this many times
 /// the most it did over any quarter of a millisecond of the two periods before the click.
 pub const TAIL_PITCH_RATIO: f64 = 2.0;
+/// The speech a click's loudness is measured against: this far either side of it, the level that a tenth of its
+/// 20 ms blocks reach (so the pauses in it do not pull the level down).
+pub const SPEECH_SECONDS: f64 = 1.0;
 /// The span repaired reaches this far past the burst on each side.
 pub const MARGIN_SECONDS: f64 = 0.0005;
 /// The chapter is read in pieces this long (with a little overlap), so a long chapter needs little memory.
@@ -74,12 +77,26 @@ const FLOOR: f64 = 1e-5;
 pub struct Click {
     pub from: u64,
     pub to: u64,
-    /// The burst's residual over the level around it, in dB.
+    /// The burst's residual over the level around it, in dB: how sure the finder is that it is a click.
     pub strength_db: f64,
+    /// How loud the click is against the speech around it (`SPEECH_SECONDS` either side): its burst's peak over the
+    /// speech's level there, in dB (negative when under it). What a listener meets, so the list is ranked by it: a
+    /// click can stand far out of a near-silent pause and still be very quiet (7b.11).
+    pub loudness_db: f64,
     /// Whether rebuilding it is clearly cleaner than leaving it: what the rebuild takes out is at least `CLEARER`
     /// times what a rebuild of the same length gets wrong on the audio just before it. A faint click inside a voice
     /// may not be, and is left for listening.
     pub clear: bool,
+}
+
+/// A click's loudness against the speech in words: "27 dB under the speech around it".
+pub fn loudness_words(db: f64) -> String {
+    let n = db.abs().round();
+    if n == 0.0 {
+        "as loud as the speech around it".into()
+    } else {
+        format!("{n:.0} dB {} the speech around it", if db < 0.0 { "under" } else { "over" })
+    }
 }
 
 /// Finds the clicks in a section's edited audio, as it is heard.
@@ -122,6 +139,14 @@ pub fn find(x: &[f64], rate: u32, lo: usize, hi: usize) -> Vec<Click> {
     let look = ms(0.005);
     let longest = ms(MAX_CLICK_SECONDS);
     let margin = ms(MARGIN_SECONDS);
+    let block = ms(0.02);
+    let blocks: Vec<f64> = x.chunks(block).map(|b| (b.iter().map(|v| v * v).sum::<f64>() / b.len() as f64).sqrt()).collect();
+    let speech_near = |at: usize| {
+        let reach = ms(SPEECH_SECONDS) / block;
+        let mut v = blocks[(at / block).saturating_sub(reach)..(at / block + reach + 1).min(blocks.len())].to_vec();
+        v.sort_by(|a, b| a.total_cmp(b));
+        v[(v.len() - 1) * 9 / 10].max(FLOOR)
+    };
     let mean = |a: usize, b: usize| if b > a { e[a..b].iter().map(|v| v.abs()).sum::<f64>() / (b - a) as f64 } else { 0.0 };
     let mut out: Vec<Click> = Vec::new();
     // Where the last click found ended: a burst never reaches back into it (a click's later ringing is not another).
@@ -196,12 +221,13 @@ pub fn find(x: &[f64], rate: u32, lo: usize, hi: usize) -> Vec<Click> {
         let end = tail;
         i = end + 1;
         floor = i;
-        let c = Click { from: start.saturating_sub(margin) as u64, to: (end + 1 + margin).min(n) as u64, strength_db: 20.0 * (peak / scale).log10(), clear: false };
+        let c = Click { from: start.saturating_sub(margin) as u64, to: (end + 1 + margin).min(n) as u64, strength_db: 20.0 * (peak / scale).log10(), loudness_db: 20.0 * (peak / speech_near(peak_at)).log10(), clear: false };
         // Spans that touch once their margins are added are one repair.
         match out.last_mut() {
             Some(last) if c.from <= last.to => {
                 last.to = last.to.max(c.to);
                 last.strength_db = last.strength_db.max(c.strength_db);
+                last.loudness_db = last.loudness_db.max(c.loudness_db);
             }
             _ => out.push(c),
         }
@@ -515,7 +541,20 @@ pub(crate) mod tests {
                 assert!(f.to - f.from <= (r * (MAX_CLICK_SECONDS + 2.0 * MARGIN_SECONDS)) as u64 + 2, "{f:?} is short");
                 assert!(!read.consonants.iter().any(|&(a, b)| (f.from as usize) < b && (f.to as usize) > a), "{f:?} touches a consonant");
             }
+            // Loudness against the speech follows each click's own size, wherever it sits (in a pause or a word):
+            // the loudest made (0.1) is the loudest measured, the quietest (0.02) the quietest.
+            let loudness = |s: f64| found.iter().find(|f| (f.from as f64 - s * r).abs() < 0.01 * r).map(|f| f.loudness_db).unwrap();
+            let all: Vec<f64> = found.iter().map(|f| f.loudness_db).collect();
+            assert_eq!(loudness(1.65), all.iter().cloned().fold(f64::MIN, f64::max), "{rate} Hz: {found:?}");
+            assert_eq!(loudness(1.15), all.iter().cloned().fold(f64::MAX, f64::min), "{rate} Hz: {found:?}");
         }
+    }
+
+    #[test]
+    fn loudness_in_words() {
+        assert_eq!(loudness_words(-27.4), "27 dB under the speech around it");
+        assert_eq!(loudness_words(3.6), "4 dB over the speech around it");
+        assert_eq!(loudness_words(0.2), "as loud as the speech around it");
     }
 
     #[test]

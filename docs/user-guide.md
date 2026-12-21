@@ -364,8 +364,9 @@ changed.
 ### Mouth clicks
 
 Under **Mouth clicks**, press **Find mouth clicks**. The program searches the whole chapter as it is edited and lists
-each short click or lip smack it finds: where it is, how long, and how far it stands out from the sound around it.
-The start of a consonant ("t", "k", "p") is never listed; nor is a sound longer than 4 ms.
+each short click or lip smack it finds, loudest first: where it is, how long, and how loud it is against the speech
+around it ("27 dB under the speech around it"). A click can stand out sharply in a silent pause and still be far too
+quiet to hear, so the list starts with the ones a listener is likeliest to notice. The start of a consonant ("t", "k", "p") is never listed; nor is a sound longer than 4 ms.
 
 Each click is marked one of two ways:
 

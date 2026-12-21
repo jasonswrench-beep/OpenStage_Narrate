@@ -1114,3 +1114,21 @@ above). `hum::detect` now measures each line's level (`Line.level_db`, within 1.
 notches run only when all the lines together reach `REMOVE_FROM_DB`, −75 dBFS: 15 dB under ACX's −60 dB floor, where
 hum would add a tenth of a dB to a floor at the limit (a working value). With D and F the program now removes
 nothing. The delivery panel says "No mains hum loud enough to matter was found in the room tone".
+
+**Clicks ranked by loudness against the speech (2026-12-21).** The click finder's strength (a burst over the
+residual right around it) measures how sure it is that a burst is a click, not how loud the click is: the owner's
+"strongest" click sat in a near-silent gap and could not be heard. Each click now also carries `loudness_db`, its
+burst's peak over the speech around it (within `SPEECH_SECONDS`, 1 s either side, the level a tenth of the 20 ms blocks
+reach), said as "27 dB under the speech around it". The editor lists clicks loudest first (the 200 loudest when there
+are more), the suggestions say it, and the listening kit picks its clips by it. Nothing is found or left out
+differently: the finder's thresholds are unchanged.
+
+- Tested: on generated speech with nine clicks of five sizes in pauses and in words, the largest made is the loudest
+  measured and the smallest the quietest, at 44.1 and 48 kHz (`clicks_are_found_and_speech_is_not`); the words and
+  the order in `editview.test.ts`.
+- In the window: `drive-clicks.mjs` now checks the list is loudest first and finds each click by its place in it
+  (28 steps). Of eight runs, seven passed every step; one counted 27 passes and its output was not kept, and the
+  next six runs all passed.
+- On Recording F: 461 clicks, from 63 to 15 dB under the speech (quartiles 41, 35, 30 dB under). None is as loud
+  as the speech. The loudest is now `listen-first/15-click-loudest-against-speech.wav` (13:38.5), for the owner or a
+  second listener.
