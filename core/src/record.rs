@@ -669,13 +669,19 @@ mod tests {
         rec.start(dir.path("over.wav"), 16).unwrap();
         feed(&mut input, 0, 300, 100);
         settle();
-        // More than the ring holds, faster than the writer drains it.
-        input.process(&vec![0.1f32; 5000], |x| x);
+        // More than the ring holds, faster than the writer drains it. No two of its samples are alike, so the file shows
+        // which were kept: how many depends on how much the writer drains meanwhile, which differs between computers.
+        let burst: Vec<f32> = (0..5000).map(|i| 0.1 + i as f32 / 10000.0).collect();
+        input.process(&burst, |x| x);
         settle();
         feed(&mut input, 0, 100, 100);
         let f = rec.stop().unwrap();
         assert!(f.overrun_frames > 0, "{f:?}");
-        assert_eq!(f.overruns_at.first(), Some(&1300), "the loss is placed where it happened: {f:?}");
+        let w = wav::read(&dir.path("over.wav")).unwrap();
+        let step = wav::quantisation_step(w.format);
+        let kept = w.samples[300..].iter().zip(&burst).take_while(|(x, b)| (*x - *b).abs() <= step).count() as u64;
+        assert!(300 + kept >= 1000, "nothing is lost before the ring is full: {f:?}");
+        assert_eq!(f.overruns_at.first(), Some(&(300 + kept)), "the loss is placed where it happened: {f:?}");
         assert_eq!(f.frames + f.overrun_frames, 300 + 5000 + 100, "every frame is either in the file or counted as lost");
     }
 
