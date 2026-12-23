@@ -217,7 +217,7 @@ copyright {}", m.copyright));
 
 const CHECKS: &[(AssetCheck, &str)] = &[
     (AssetCheck::Credits, "Listen to the opening and closing credits: the title, author and narrator are said as the retailer will show them, and the closing credits make clear the book has ended."),
-    (AssetCheck::Cover, "The cover shows the same title, author and narrator."),
+    (AssetCheck::Cover, "Look at the cover: it shows the same title and author, and nothing listed under Look above is wrong with it."),
     (AssetCheck::FileNames, "The file names and titles are right, and in listening order."),
     (AssetCheck::SampleContent, "Listen to the whole retail sample: it is from the book and has no explicit material."),
     (AssetCheck::ContinuationHeadings, "Listen to the start of each part after a split: it begins with its continuation heading."),

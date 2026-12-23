@@ -8,7 +8,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { AssetCheck, BookView, DeliverFinished, DeliverView, MasterRow, Op, Plan, Preset, PresetChoice, ProjectView, SplitSuggestion, Stage } from "./booktypes.ts";
 import { button, el, inputValue, say, type Child } from "./dom.ts";
-import { clock, db, deliveryPreset, EQ_BANDS, EQ_SHAPE_WORDS, eqFromFields, parseClock, issueWords, measuredWords, planWords, presetStages, presetWords, progressWords, readyWords, STAGE_WORDS, stateWords } from "./deliverview.ts";
+import { clock, coverWords, db, deliveryPreset, EQ_BANDS, EQ_SHAPE_WORDS, eqFromFields, parseClock, issueWords, measuredWords, planWords, presetStages, presetWords, progressWords, readyWords, STAGE_WORDS, stateWords } from "./deliverview.ts";
 
 export interface DeliverHooks {
   setView(v: BookView): void;
@@ -389,8 +389,8 @@ function packageBlock(v: DeliverView): HTMLElement {
         say("Cover added.");
         hooks.render();
       }
-    }), { class: "button button--small" })),
-    l.cover.length > 0 && el("ul", {}, ...l.cover.map((c) => el("li", {}, `${c.status === "pass" ? "Passes" : c.status === "review_required" ? "Look" : "Warning"}: ${c.words.replace(/^look: /, "")}`))),
+    }), { class: "button button--small" }), v.cover && " ", v.cover && button("Leave the cover out", () => void apply({ op: "set_cover", cover: null }, "The package has no cover now. The picture stays in the project's references folder."), { class: "button button--small" })),
+    l.cover.length > 0 && el("ul", {}, ...l.cover.map((c) => el("li", {}, coverWords(c)))),
     el("h4", {}, "What you confirm"),
     nameField(),
     el(

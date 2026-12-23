@@ -9,6 +9,12 @@ export function db(x: number, unit = "dB"): string {
   return `${x > 0.05 ? "+" : ""}${s} ${unit}`;
 }
 
+/** One line about the cover: what it is, in a word, and the words themselves. */
+export function coverWords(c: AssetList["cover"][number]): string {
+  const word = { pass: "Passes", fail: "Fails", warning: "Warning", review_required: "Look", not_applicable: "Not applicable" }[c.status];
+  return `${word}: ${c.words.replace(/^look: /, "")}`;
+}
+
 /** A length as minutes and seconds ("4:07"), or hours ("1:02:30"). */
 export function clock(seconds: number): string {
   const s = Math.round(seconds);

@@ -154,11 +154,18 @@ await click("Stop", ".deliver-row:nth-child(2)");
 
 // The cover (from a path, as the drive script cannot use the file dialog) and the confirmations.
 const cover = join(shots, "..", "drive-cover.jpg");
-const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 8, 0x0b, 0xb8, 0x0b, 0xb8, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-writeFileSync(cover, jpeg);
+const jpegOf = (w) => Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1, 2, 1, 0x01, 0x2c, 0x01, 0x2c, 0, 0, 0xff, 0xc0, 0x00, 0x11, 8, 0x0b, 0xb8, w >> 8, w & 0xff, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+// First one that is not square: it stops the package, until it is left out.
+writeFileSync(cover, jpegOf(2000));
+check("a cover that is not square is added", !(await inv("dev_deliver_cover_path", { path: cover })).startsWith("ERROR"));
+await reopen();
+check("it fails, and is said to stop the package", (await text()).includes("Fails: 2000 × 3000 pixels is not square") && (await text()).includes("cover: 2000 × 3000 pixels is not square") && (await text()).includes("stop the package from being made"));
+check("Leave the cover out", (await click("Leave the cover out")) && (await until(`document.body.textContent.includes("No cover picture yet.")`, 5000)));
+check("then the cover no longer stops it", !(await text()).includes("is not square"));
+writeFileSync(cover, jpegOf(3000));
 check("the cover is added", !(await inv("dev_deliver_cover_path", { path: cover })).startsWith("ERROR"));
 await reopen();
-check("the cover's checks pass and its looks are listed", (await text()).includes("Passes: square, 3000 × 3000 pixels") && (await text()).includes("Look: The cover shows"));
+check("the cover's checks pass and its looks are listed", (await text()).includes("Passes: square, 3000 × 3000 pixels") && (await text()).includes("Passes: 300 dpi") && (await text()).includes("Look: The cover shows"));
 check("a confirmation without a name asks for one", (await click("I listened to the credits")) && (await until(`document.getElementById("status").textContent.startsWith("Write your name")`, 3000)));
 check("the name is written in the panel", await setValue("#dl-name", "Drive script"));
 let confirmed = 0;

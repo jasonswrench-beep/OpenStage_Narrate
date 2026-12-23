@@ -599,7 +599,9 @@ package, and what is worth fixing.
 - **A section over 120 minutes** is too long for one file. **Suggest where to split** proposes pauses to split at;
   each part after the first needs a spoken heading recorded for it ("Chapter 12, part 2").
 - **The cover**: **Choose the cover...** (JPEG, PNG or TIFF). It is checked: square, at least 2400 by 2400 pixels,
-  24-bit colour, at most 8 MB.
+  RGB colour of at least 24 bits (not CMYK), at least 72 dpi, at most 8 MB. A line that says **Fails** stops the
+  package. **Warning** does not: the picture has transparency, or does not say its dpi. **Look** lines are for you to
+  judge. **Leave the cover out** makes the package without one; the picture stays in the project.
 - **What you confirm**: your name, then that you listened to the credits, looked at the cover, checked the names,
   listened to the sample, and listened to each part's start. A confirmation goes out of date when what it covered
   changes.
@@ -647,8 +649,8 @@ offers **Check again**, and does not save a report of the old results.
 
 ## ACX's requirements, as the program checks them
 
-These come from ACX's published requirements, read on 27 November 2026, and are kept in the program as a versioned
-profile (2026.12.20). Every report names the profile and the measurement version it used.
+These come from ACX's published requirements, read on 27 November 2026 (the cover's on 22 December), and are kept in
+the program as a versioned profile (2026.12.22). Every report names the profile and the measurement version it used.
 
 | What | ACX asks |
 |---|---|
@@ -664,7 +666,7 @@ profile (2026.12.20). Every report names the profile and the measurement version
 | Channels | All mono or all stereo |
 | Credits | Opening and closing credits, each a file of its own |
 | Retail sample | 5 minutes at most |
-| Cover | Square, at least 2400 by 2400 pixels |
+| Cover | Square, at least 2400 by 2400 pixels and 72 dpi, RGB of 24 bits or more, JPG, PNG or TIF, at most 8 MB |
 
 Some checks need a person: that the spoken headings match, that the credits are right, that the sample is suitable,
 that the sound is clean. The program marks them Review required, never Pass. `docs/checks.md` lists every rule.
@@ -741,7 +743,7 @@ Built and tested by the program's own tests with generated audio, but **not yet 
 
 - Recording with real microphones and audio interfaces, monitoring, a foot pedal, and room tone in a real room.
 - Punch and roll and pickups on a real reading, and proof-listening by a second listener.
-- A real voice from recording through mastering to the package, and the cover rules against ACX's own.
+- A real voice from recording through mastering to the package, and a cover through ACX's own upload.
 - The program's measurements, checked against files ACX has accepted.
 - Windows 10, a clean install on a standard account, a screen reader, high contrast and large Windows text sizes, and
   an unplugged real microphone.

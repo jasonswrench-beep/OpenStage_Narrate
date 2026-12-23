@@ -333,3 +333,31 @@ drive run also caught the script giving the two-hour level suggestion only 8 s; 
 
 Screenshots (taken before that fix, so the suggestions are still open in them): `docs/evidence/phase-07-split.png`
 (ready, split set), `phase-07-split-package.png` (delivered, incomplete for the short tail).
+
+## 2026-12-22: the cover rules against ACX's own page (7.09)
+
+**State: the page read; the rules implemented, verified in tests and in a development build (`drive-deliver.mjs`, all 32 checks). Not yet: a real
+cover, or ACX's own upload.**
+
+ACX's page is now https://www.acx.com/help/article/cover-art-requirements (the old help.acx.com address redirects
+there). Read on 2026-12-22 and compared with the profile rule by rule. Profile version 2026.12.22; `verified` set;
+`docs/checks.md` regenerated.
+
+| Rule | Before | Now |
+|---|---|---|
+| Outside a measured requirement | Warning (source not confirmed) | Fail: it stops the package |
+| Colour | Exactly 24-bit RGB | RGB of 24 bits or more, as the page says "minimum". Transparency, which the page does not mention, is a warning. CMYK, greyscale and 256-colour pictures fail |
+| Resolution | Not checked | Under 72 dpi fails; a file that does not say is a warning |
+| For a person to look at | Three lines | Eight, and one piece of advice: keep clear of the "Only from Audible" corner |
+| The confirmation | Title, author and narrator | Title and author: the page does not ask for the narrator |
+
+- Resolution is read from a JPEG's JFIF header or Exif data, a PNG's `pHYs` and a TIFF's tags. 72 dpi stored as a whole
+  number a centimetre (28) or a metre (2834 or 2835) counts as 72.
+- The page does not say how it counts a megabyte; 8 MB stays 8,000,000 bytes, the stricter reading.
+- **Leave the cover out** is new in the panel: a failing cover now stops the package, and there was no way to take one
+  out. The picture stays in the project.
+- A cover added before this keeps its earlier confirmation, and is asked to be chosen again, as its resolution was not
+  read then.
+- Fixed on the way: a TIFF with two channels had its bits per channel read from the wrong place.
+- Tests: `cover.rs` (6), `core/tests/assets.rs` (a failing cover stops the package; left out, it does not),
+  `deliverview.test.ts` ("Fails" in words).

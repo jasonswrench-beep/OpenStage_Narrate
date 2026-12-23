@@ -69,8 +69,7 @@ From `TESTING-TODO.md`, grouped by what each unblocks.
 
 - **Phase 07 gate:** look at the Deliver panel by keyboard and NVDA; listen to the Delivery preset on a real voice,
   stage by stage; judge the working values (the limiter 1 dB under −3 dBFS; more than 6 dB of limiting flagged); a
-  real voice round trip (`NARRATE_REAL_TAKE`, 7.10); read ACX's cover page and confirm the cover rules in
-  `core/profiles/acx.json` (then raise the profile's version); a proof-listener approving a two-chapter package that
+  real voice round trip (`NARRATE_REAL_TAKE`, 7.10); a proof-listener approving a two-chapter package that
   then passes ACX's own upload checks. When these pass, tick 7.01 to 7.10.
 - **8.01, the pilot:** two narrators (a first-time author-narrator and a working narrator) make the same two-chapter
   package on different microphone paths.

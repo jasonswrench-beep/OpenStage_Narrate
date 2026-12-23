@@ -28,12 +28,14 @@ The **Master and deliver** button appears only after you have imported the book'
    project, in its `references` folder. The original picture is not changed or moved.
 9. Read the lines under **The cover**:
    - **Passes**: a check the picture meets.
-   - **Warning**: something to fix, for example it is smaller than 2400 by 2400 pixels, not square, not 24-bit RGB, or
-     over 8 MB.
-   - **Look**: things only a person can judge: that it shows the title and the author's name, matching the credits;
-     that it has no Audible logo, barcode, QR code or picture of a book jacket; and that the text is sharp.
+   - **Fails** (after 0.0.4; a warning before): something ACX refuses, for example it is smaller than 2400 by 2400
+     pixels, not square, CMYK, under 72 dpi, or over 8 MB. The package cannot be made until you choose another picture
+     or click **Leave the cover out**.
+   - **Warning**: worth fixing, but it does not stop the package: the picture has transparency, or does not say its dpi.
+   - **Look**: things only a person can judge, such as that it shows the title and the author's name, matching the
+     credits; that the text is sharp; and that it has no Audible logo, barcode, website, price or watermark.
 10. Under **What you confirm**, type your name in **Your name, for what you confirm** (only needed once).
-11. Beside "The cover shows the same title, author and narrator.", click **I looked at the cover**. It then says
+11. Beside "Look at the cover: ...", click **I looked at the cover**. It then says
     "Confirmed by" and your name.
 
 To change the cover later, repeat steps 4 to 11 and click **Choose another cover...**. A new cover undoes the earlier

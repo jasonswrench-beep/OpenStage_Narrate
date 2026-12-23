@@ -121,9 +121,8 @@ ears.
 - [x] **A real voice round trip (7.10)**: run on 2026-12-21 on Recordings A, B and D with your go-ahead; all three
       passed, a cut between two pauses included (`docs/phase-07-evidence.md`). Left for you: B and D needed 6.7 and 7.7 dB of limiting, which the program
       flags as possibly audible. Listen to their loudest moments as mastered.
-- [ ] **ACX's cover page**: read https://help.acx.com/s/article/what-are-the-specifications-for-creating-the-cover-art-associated-to-my-audiobook
-      and confirm the cover rules in `core/profiles/acx.json` (then set `verified`, make them fail rather than warn, and
-      raise the profile's version).
+- [x] **ACX's cover page**: read on 2026-12-22 (https://www.acx.com/help/article/cover-art-requirements) and the cover
+      rules brought into line with it; the measured ones now fail (`docs/phase-07-evidence.md`).
 - [ ] **The phase 07 gate**: a two-chapter package with separate credits and a retail sample; a proof-listener
       approves it; one chapter replaced without disturbing the rest; the package through ACX's own upload checks.
 

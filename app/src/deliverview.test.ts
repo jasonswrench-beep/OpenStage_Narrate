@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clock, db, hzWords, humWords, parseClock, deliveryPreset, roomStageWords, issueWords, measuredWords, planWords, presetStages, presetWords, progressWords, readyWords, stateWords } from "./deliverview.ts";
+import { clock, coverWords, db, hzWords, humWords, parseClock, deliveryPreset, roomStageWords, issueWords, measuredWords, planWords, presetStages, presetWords, progressWords, readyWords, stateWords } from "./deliverview.ts";
 import type { AssetList, MasterRow } from "./booktypes.ts";
 
 const row = (extra: Partial<MasterRow> = {}): MasterRow => ({ section: "s-2", heading: "Chapter One", role: "chapter", state: "current", master: null, preset: "Delivery", choice: null, trimDb: 0, hasEdit: true, seconds: 600, rate: 48000, ...extra });
@@ -13,6 +13,13 @@ test("levels and lengths read as people say them", () => {
   assert.equal(db(-4, "dBFS"), "−4.0 dBFS");
   assert.equal(clock(247), "4:07");
   assert.equal(clock(3750), "1:02:30");
+});
+
+test("a cover that stops the package is said to fail, not to warn", () => {
+  assert.equal(coverWords({ status: "fail", words: "1600 × 2400 pixels is not square" }), "Fails: 1600 × 2400 pixels is not square");
+  assert.equal(coverWords({ status: "warning", words: "the file does not say" }), "Warning: the file does not say");
+  assert.equal(coverWords({ status: "review_required", words: "look: Text is sharp." }), "Look: Text is sharp.");
+  assert.equal(coverWords({ status: "pass", words: "300 dpi" }), "Passes: 300 dpi");
 });
 
 test("a master's state is said in words, never colour alone", () => {

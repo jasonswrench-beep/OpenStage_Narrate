@@ -58,7 +58,10 @@ fn render() -> String {
         let _ = writeln!(s, "- Format: {}", c.formats.join(", ").to_uppercase());
         let _ = writeln!(s, "- Size: at least {0} × {0} pixels{1}", c.min_pixels, if c.square { ", square" } else { "" });
         if c.rgb_24bit {
-            let _ = writeln!(s, "- Colour: 24-bit RGB (not CMYK or greyscale)");
+            let _ = writeln!(s, "- Colour: RGB of at least 24 bits (not CMYK or greyscale); a warning if it has transparency");
+        }
+        if let Some(d) = c.min_dpi {
+            let _ = writeln!(s, "- Resolution: at least {d} dpi; a warning if the file does not say");
         }
         let _ = writeln!(s, "- File: at most {} MB", c.max_megabytes);
         let sev = match c.severity {

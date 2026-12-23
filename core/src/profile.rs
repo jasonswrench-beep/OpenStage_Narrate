@@ -101,8 +101,11 @@ pub struct CoverRules {
     pub formats: Vec<String>,
     pub min_pixels: u32,
     pub square: bool,
-    /// Three 8-bit colour channels (RGB, not CMYK or greyscale).
+    /// RGB of at least 24 bits: 8 or more each of red, green and blue (not CMYK or greyscale).
     pub rgb_24bit: bool,
+    /// The lowest resolution the file may give itself, if there is one.
+    #[serde(default)]
+    pub min_dpi: Option<u32>,
     pub max_megabytes: f64,
     /// What a person checks by looking.
     pub look: Vec<String>,
@@ -138,7 +141,7 @@ impl Profile {
         p
     }
 
-    /// How the profile is named in a report: "ACX (Audible) 2026.12.20", or with "custom: <label>".
+    /// How the profile is named in a report: "ACX (Audible) 2026.12.22", or with "custom: <label>".
     pub fn display_name(&self) -> String {
         match (&self.custom, &self.label) {
             (true, Some(l)) => format!("{} {} (custom: {l}, based on {})", self.name, self.version, self.based_on.as_deref().unwrap_or("?")),
@@ -174,7 +177,7 @@ mod tests {
     fn a_custom_copy_says_so() {
         let c = Profile::acx().custom_copy("Partner handoff");
         assert!(c.custom);
-        assert_eq!(c.based_on.as_deref(), Some("acx 2026.12.20"));
+        assert_eq!(c.based_on.as_deref(), Some("acx 2026.12.22"));
         assert!(c.display_name().contains("custom: Partner handoff"));
     }
 

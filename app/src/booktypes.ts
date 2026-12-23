@@ -171,6 +171,7 @@ export type Op =
   | { op: "choose_preset"; section: string | null; choice: PresetChoice }
   | { op: "set_trim"; section: string; trim_db: number }
   | { op: "set_split"; section: string; points: SplitPoint[] }
+  | { op: "set_cover"; cover: null }
   | { op: "confirm_asset"; item: AssetCheck; by: string; at: string };
 
 // ---- Mastering and delivery (phase 07) ----

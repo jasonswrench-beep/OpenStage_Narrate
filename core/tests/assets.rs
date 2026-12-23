@@ -218,7 +218,8 @@ fn a_cover_is_checked_from_its_bytes_and_its_confirmation_follows_it() {
     let acx = Profile::acx();
     let list = assets::build(&p.manifest, &acx).unwrap();
     assert!(list.warnings.iter().any(|w| w.contains("no cover picture")), "{:?}", list.warnings);
-    // A 1600 x 2400 CMYK JPEG: not square, too small, not RGB. Warnings while ACX's cover page is not confirmed.
+    // A 1600 x 2400 CMYK JPEG: not square, too small, not RGB. Each stops the package; that it
+    // does not say its resolution is a warning.
     let mut b = vec![0xFF, 0xD8, 0xFF, 0xC0, 0x00, 0x14, 8];
     b.extend(2400u16.to_be_bytes());
     b.extend(1600u16.to_be_bytes());
@@ -227,15 +228,16 @@ fn a_cover_is_checked_from_its_bytes_and_its_confirmation_follows_it() {
     assets::set_cover(&mut p, &b, "front.jpg").unwrap();
     assert_eq!(p.manifest.cover.as_ref().unwrap().file, "references/cover 1.jpg");
     let list = assets::build(&p.manifest, &acx).unwrap();
-    let w = list.warnings.join("\n");
-    assert!(w.contains("not square") && w.contains("smaller than 2400") && w.contains("CMYK") && w.contains("not yet confirmed"), "{w}");
-    assert!(list.problems.is_empty(), "{:?}", list.problems);
-    assert_eq!(list.cover.iter().filter(|f| f.status == narrate_core::report::Status::ReviewRequired).count(), 3);
+    let w = list.problems.join("\n");
+    assert!(list.problems.len() == 3 && w.contains("not square") && w.contains("smaller than 2400") && w.contains("CMYK"), "{w}");
+    assert!(list.warnings.len() == 1 && list.warnings[0].contains("does not say its resolution"), "{:?}", list.warnings);
+    assert!(!list.ready());
+    assert_eq!(list.cover.iter().filter(|f| f.status == narrate_core::report::Status::ReviewRequired).count(), acx.cover.as_ref().unwrap().look.len());
 
     // The cover confirmation stands for this picture only.
     p.apply(Op::ConfirmAsset { item: AssetCheck::Cover, by: "Rights holder".into(), at: "2026-11-30T12:00:00Z".into() }).unwrap();
     assert!(assets::build(&p.manifest, &acx).unwrap().confirmations.iter().any(|c| c.item == AssetCheck::Cover && c.by.is_some()));
-    let mut good = vec![0xFF, 0xD8, 0xFF, 0xC0, 0x00, 0x11, 8];
+    let mut good = b"\xFF\xD8\xFF\xE0\x00\x10JFIF\0\x01\x02\x01\x01\x2C\x01\x2C\0\0\xFF\xC0\x00\x11\x08".to_vec();
     good.extend(2400u16.to_be_bytes());
     good.extend(2400u16.to_be_bytes());
     good.push(3);
@@ -246,6 +248,13 @@ fn a_cover_is_checked_from_its_bytes_and_its_confirmation_follows_it() {
     let c = list.confirmations.iter().find(|c| c.item == AssetCheck::Cover).unwrap();
     assert!(c.by.is_none() && c.out_of_date);
     assert!(root.join("references/cover 1.jpg").exists(), "the first picture is kept");
+
+    // Taken out of the package, a cover no longer stops it; the picture stays in the project.
+    assert!(list.problems.is_empty(), "{:?}", list.problems);
+    p.apply(Op::SetCover { cover: None }).unwrap();
+    let list = assets::build(&p.manifest, &acx).unwrap();
+    assert!(list.cover.is_empty() && list.problems.is_empty() && list.warnings[0].contains("no cover picture"));
+    assert!(root.join("references/cover 2.jpg").exists());
 }
 
 #[test]

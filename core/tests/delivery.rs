@@ -105,7 +105,7 @@ fn book(root: &Path) -> Project {
 
 /// The start of a 3000 x 3000 RGB JPEG: enough for the cover check, which reads the frame header.
 fn cover_jpeg() -> Vec<u8> {
-    let mut b = vec![0xFF, 0xD8, 0xFF, 0xC0, 0x00, 0x11, 8];
+    let mut b = b"\xFF\xD8\xFF\xE0\x00\x10JFIF\0\x01\x02\x01\x01\x2C\x01\x2C\0\0\xFF\xC0\x00\x11\x08".to_vec();
     b.extend(3000u16.to_be_bytes());
     b.extend(3000u16.to_be_bytes());
     b.push(3);

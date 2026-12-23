@@ -978,7 +978,7 @@ pub struct DeliverySplit {
 pub enum AssetCheck {
     /// The spoken credits say the title, author and narrator as the retailer will show them.
     Credits,
-    /// The cover shows the same title, author and narrator.
+    /// The cover shows the same title and author, and nothing the retailer refuses.
     Cover,
     /// The file names and titles are right and in listening order.
     FileNames,

@@ -3,9 +3,10 @@
 OpenStage Narrate makes the files; you upload them to ACX yourself. The program never connects to ACX or to anything
 else. This page says what the package holds, what to check before uploading, and what to upload.
 
-ACX's requirements as the program checks them come from ACX's own pages, last read on 2026-11-27: the
-[audio submission requirements](https://www.acx.com/help/article/what-are-the-acx-audio-submission-requirements) and
-the [cover art specifications](https://help.acx.com/s/article/what-are-the-specifications-for-creating-the-cover-art-associated-to-my-audiobook).
+ACX's requirements as the program checks them come from ACX's own pages: the
+[audio submission requirements](https://www.acx.com/help/article/what-are-the-acx-audio-submission-requirements),
+read on 2026-11-27, and the [cover art requirements](https://www.acx.com/help/article/cover-art-requirements), read on
+2026-12-22.
 ACX can change them; if what ACX's site asks for differs from this page, ACX is right. Every rule the program checks,
 with its source, is listed in [checks.md](checks.md), in the `docs` folder of the program's source code.
 
@@ -52,7 +53,8 @@ heading you recorded.
   changed after; the credits and the sample, when you confirmed them in the panel.
 - Listen to the start and end of each file once more: the spoken heading at the start, room tone at both ends, and
   the closing credits making clear the book has ended.
-- The opening credits name the same title, author and narrator as ACX's title page and the cover.
+- The opening credits name the same title, author and narrator as ACX's title page. The cover shows the same title and author;
+  ACX does not ask for the narrator's name on it.
 - The retail sample is from the book, no longer than five minutes, and has no explicit material.
 - Optionally, run ACX's own checker on the title after uploading (ACX's
   [Audio Lab](https://www.acx.com/help/article/acx-audio-analysis-tool-faq-s)). OpenStage Narrate's measurements have
@@ -67,7 +69,8 @@ On ACX, upload to the title's production page:
    sections in the order of the file names, the closing credits last. ACX asks for each file to be uploaded
    individually and to hold one section.
 2. **The retail sample** where ACX asks for the sample.
-3. **The cover** where ACX asks for the cover art: square, at least 2400 by 2400 pixels, JPG, PNG or TIF.
+3. **The cover** where ACX asks for the cover art: square, at least 2400 by 2400 pixels and 72 dpi, RGB
+   colour, JPG, PNG or TIF, at most 8 MB.
 
 Upload the MP3s from the delivery folder exactly as they are. Do not open them in another program and save them
 again: that encodes them again and changes their level, and the checks no longer describe them. The masters in

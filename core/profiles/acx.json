@@ -1,6 +1,6 @@
 {
   "id": "acx",
-  "version": "2026.12.20",
+  "version": "2026.12.22",
   "name": "ACX (Audible)",
   "destination": "Audible through ACX",
   "custom": false,
@@ -21,20 +21,27 @@
   ],
   "cover": {
     "source": {
-      "url": "https://help.acx.com/s/article/what-are-the-specifications-for-creating-the-cover-art-associated-to-my-audiobook",
-      "quote": "Cover art must be squared, filling the entire 1:1 ratio; JPG, PNG or TIF; at least 2400 x 2400 pixels; 24-bit RGB.",
-      "verified": null
+      "url": "https://www.acx.com/help/article/cover-art-requirements",
+      "quote": "At least 2400 x 2400 pixels ... At least 72 dpi resolution ... 24-bit (True Color) minimum",
+      "verified": "2026-12-22"
     },
-    "severity": "warning",
+    "severity": "fail",
     "formats": ["jpeg", "png", "tiff"],
     "min_pixels": 2400,
     "square": true,
     "rgb_24bit": true,
+    "min_dpi": 72,
     "max_megabytes": 8.0,
     "look": [
       "The cover shows the audiobook's title and the author's name, matching the credits and the retail details.",
+      "The picture itself is square: no borders added to a rectangle to make it so.",
+      "Text is sharp, not pixelated or blurry.",
       "No Audible logo or badge, barcode, QR code, or picture of a book jacket.",
-      "Text is sharp, not pixelated or blurry."
+      "No picture or mention of CDs, other physical copies or other audio formats.",
+      "No mention of another shop, an outside website, the running time or the price.",
+      "No watermark, and no picture belonging to someone else.",
+      "Nothing pornographic or offensive.",
+      "Advice, not a rule: Audible may put an \"Only from Audible\" graphic on an exclusive title, reaching 41% of the way in from the lower right corner. Keep the title and names clear of it."
     ]
   },
   "rules": [
