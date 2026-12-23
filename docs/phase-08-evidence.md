@@ -821,3 +821,19 @@ SHA-256 `A2B89B17…329940E`, over the published signed 0.0.4. The tag is not pu
 - `target/lame/libmp3lame.dll` was from before `5f61fac` and was built again first; the delivery and MP3 tests pass
   with it. `build-installer.ps1` builds it only when it is missing.
 - Raw results: `docs/evidence/phase-08-update-005.json`.
+
+### And again with the uninstaller fixed
+
+**State: verified in a test on Windows 11, with the unsigned installer built from the local tag `v0.0.5`, moved to
+`df6a3a9` (never pushed), SHA-256 `38349E14…87A1944`.**
+
+- **The uninstall with its file held** (`drive-locked-uninstall.mjs`: deleting is denied, so there is no program to
+  close). 0.0.4: 4 of 7, the program file left behind, so the test shows the fault. 0.0.5: 7 of 7. Denied for 5 s,
+  everything goes after 8.0 s. Denied throughout, it gives up after 35.2 s with only that file left, and installing
+  again and uninstalling then removes it.
+- **The five updates from 0.0.4 again:** 25 of 25, 27 of 27, 26 of 26, 26 of 26 and 26 of 26, every uninstall clean.
+- Not seen: the message the uninstaller shows when it gives up while run through its pages.
+- The owner's 0.0.4 was put back, and matches what was recorded before.
+- Raw results: `docs/evidence/phase-08-update-005-fixed.json`.
+
+**Next, each on the owner's word:** push `main` and the tag; sign; fill in the release notes; publish.
