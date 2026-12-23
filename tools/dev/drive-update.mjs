@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { installByPages } from "./installer-pages.mjs";
+import { compareBooks } from "./same-book.mjs";
 
 // Test windows go on the second screen, or on the first with NARRATE_TEST_SCREEN=1 (when the second is in use).
 const SCREEN = process.env.NARRATE_TEST_SCREEN === "1" ? "100, 60" : "47, -1040";
@@ -271,7 +272,10 @@ try {
   const after = await openBook();
   const r = (await inv("book_view")).project.openReport;
   if (!open) {
-    check(`${newVersion}: the book opens with everything as it was (sections, passages, takes, edits)`, JSON.stringify(after) === JSON.stringify(saved), `${after.sections.length} sections, ${after.takes.length} takes`);
+    // The book's format may be newer: then it is upgraded as it opens, which may add fields but lose nothing.
+    const c = compareBooks({ ...saved, schema: 0 }, { ...after, schema: 0 });
+    const upgraded = after.schema > saved.schema;
+    check(`${newVersion}: the book opens with everything as it was (sections, passages, takes, edits)`, c.lost.length === 0 && after.schema >= saved.schema && (upgraded || c.added.length === 0), c.lost.length ? c.lost.join("; ") : `${after.sections.length} sections, ${after.takes.length} takes${upgraded ? `; format ${saved.schema} to ${after.schema}, new fields: ${c.added.join(", ") || "none"}` : ""}`);
     check(`${newVersion}: the note and the reading place made in ${oldVersion} are there`, after.notes.some((n) => n.text === NOTE) && JSON.stringify(after.reading) === JSON.stringify(place));
     check(`${newVersion}: nothing replayed, recovered or missing on opening`, !!r && r.replayed === 0 && r.recovered_takes.length === 0 && r.missing.length === 0 && !r.leftover_temp, JSON.stringify(r));
   } else {

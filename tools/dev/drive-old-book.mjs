@@ -2,6 +2,7 @@ import { spawn, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import { compareBooks } from "./same-book.mjs";
 
 // Checklist 8.06: a book made and mastered in an older version, opened in a newer one whose book format is newer. Runs
 // two copies of the program from folders of their own (each with libmp3lame.dll beside it), so nothing is installed and
@@ -107,21 +108,6 @@ async function quit() {
   } catch {}
   return proc.exitCode !== null;
 }
-/** Everything the older book holds is in the newer one with the same value; what the newer one added is listed. */
-const compare = (a, b, path = "", lost = [], added = []) => {
-  if (a && b && typeof a === "object" && typeof b === "object") {
-    for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
-      const p = path ? `${path}.${Array.isArray(a) ? "*" : k}` : k;
-      if (!(k in b)) lost.push(p);
-      else if (!(k in a)) added.push(p);
-      else compare(a[k], b[k], p, lost, added);
-    }
-  } else if (typeof a === "number" && typeof b === "number" && Math.abs(a - b) <= 1e-12 * Math.abs(a)) {
-    // Reading a decimal back can move its last digit (serde_json without float_roundtrip); nothing compares these.
-  } else if (a !== b) lost.push(`${path} (${JSON.stringify(a)} is now ${JSON.stringify(b)})`);
-  return { lost: [...new Set(lost)], added: [...new Set(added)] };
-};
-
 let oldVersion, newVersion;
 try {
   [oldVersion, newVersion] = [versionOf(oldExe), versionOf(newExe)];
@@ -154,7 +140,7 @@ try {
   check(`${newVersion}: closes`, await quit());
   const now = saved();
   const strip = ({ schema, generation, modified, next_id, ...x }) => ({ ...x, notes: x.notes.filter((n) => n.text !== "Added in the newer version.") });
-  const c = compare(strip(old), strip(now));
+  const c = compareBooks(strip(old), strip(now));
   check(`${newVersion}: nothing in the book was lost or changed`, c.lost.length === 0, c.lost.length ? c.lost.join("; ") : `format ${old.schema} to ${now.schema}; new fields: ${c.added.join(", ") || "none"}`);
   check(`${newVersion}: the book is saved in a newer format`, now.schema > old.schema, `${old.schema} to ${now.schema}`);
   const filesNew = hashes(project);

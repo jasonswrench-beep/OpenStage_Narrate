@@ -70,3 +70,51 @@ Var NarrateVersionBefore
     Abort
   narrate_version_ok:
 !macroend
+
+; After an uninstall, nothing of the program may be left. Tauri's uninstaller deletes each file once, and a file in use
+; at that moment (a virus scanner looking at a program that has just closed) stays, alone in the folder with no entry in
+; Settings to remove it by (found by the update tests, 2026-12-23). So the program and its encoder are deleted again
+; every half second for up to 30 seconds, then the folder. If a file still cannot be deleted, the uninstaller says
+; which folder to delete by hand and ends with an error (exit code 2). When an installer runs this uninstaller first,
+; uninstall.exe is still in the folder (it cannot delete itself there) or this is an update: then nothing is said and
+; it is no error, because that installer replaces the file and tries again itself (above). (Checked by
+; tools/dev/drive-locked-uninstall.mjs.)
+!macro NSIS_HOOK_POSTUNINSTALL
+  StrCpy $R8 0
+  ${Do}
+    Delete "$INSTDIR\${MAINBINARYNAME}.exe"
+    Delete "$INSTDIR\libmp3lame.dll"
+    ${IfNot} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
+    ${AndIfNot} ${FileExists} "$INSTDIR\libmp3lame.dll"
+      ${ExitDo}
+    ${EndIf}
+    ${If} $R8 >= 60
+      ${ExitDo}
+    ${EndIf}
+    IntOp $R8 $R8 + 1
+    Sleep 500
+  ${Loop}
+  ${IfNot} ${FileExists} "$INSTDIR\uninstall.exe"
+    ; The folder goes only when it is empty: a file someone else put there keeps it.
+    StrCpy $R8 0
+    ${Do}
+      RMDir "$INSTDIR"
+      ${IfNot} ${FileExists} "$INSTDIR\*.*"
+        ${ExitDo}
+      ${EndIf}
+      ${If} $R8 >= 5
+        ${ExitDo}
+      ${EndIf}
+      IntOp $R8 $R8 + 1
+      Sleep 300
+    ${Loop}
+    ${If} $UpdateMode <> 1
+      ${If} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
+      ${OrIf} ${FileExists} "$INSTDIR\libmp3lame.dll"
+        SetErrorLevel 2
+        IfSilent +2
+        MessageBox MB_ICONEXCLAMATION|MB_OK "OpenStage Narrate was uninstalled, but Windows is still using one of its files. Restart the computer, then delete this folder:$\n$\n$INSTDIR$\n$\nYour books are not affected."
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
+!macroend

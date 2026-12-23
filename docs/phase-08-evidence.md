@@ -793,4 +793,31 @@ published.** An installer is built only from a tagged commit, so its tests wait 
 - **Not done:** the installer and the update from 0.0.4. `drive-update.mjs` refuses to run while Narrate is installed,
   and the owner has 0.0.4 installed on this computer. The booth's accessibility run needs the owner's go-ahead.
 
-**Next:** commit, tag `v0.0.5` on the owner's word, build the installer from the tag, and test the update.
+### Later the same day: the installer, and the update from 0.0.4
+
+**State: verified in a test on Windows 11, with the unsigned installer built from the local tag `v0.0.5` (`85fe7d7`),
+SHA-256 `A2B89B17…329940E`, over the published signed 0.0.4. The tag is not pushed.**
+
+| 0.0.4 to 0.0.5 (`drive-update.mjs`) | Checks |
+|---|---|
+| Silent, program closed | 25 of 25 |
+| Silent, program open and idle | 26 of 27 |
+| Silent, program open and mastering a one-hour book | 26 of 26 |
+| Through the installer's pages | 26 of 26 |
+| Through the pages, keeping the old version in place | 25 of 26 |
+
+- **Every update worked**: the program, its version, its entry in Settings, its shortcuts and settings, and the 0.0.4
+  book with every take unchanged. Both failures are the uninstall at the end of the run.
+- **Found: the uninstaller can leave the program file behind.** `openstage-narrate.exe` stayed alone in its folder,
+  while the shortcuts and the Settings entry were gone. It happened twice in the runs with 0.0.5's uninstaller, and the
+  first uninstall of 0.0.4 that day also left the folder. The uninstaller (Tauri's) tries once to delete the file, and a
+  file in use at that moment stays. What held it was not seen; a virus scanner is likely. Books and settings are not
+  touched. Installing again works. Fixed after these runs: the uninstaller now tries again for up to 30 seconds
+  (`installer-hooks.nsh`), tested by `drive-locked-uninstall.mjs` (new).
+- `drive-update.mjs` now allows a newer book format, with the comparison `drive-old-book.mjs` uses (`same-book.mjs`).
+- The runs were made in the owner's own Terminal, not in Claude's shell: the desktop app keeps a private copy of the
+  registry and of new program folders, which hides an installed copy. The owner's 0.0.4 was taken off with their
+  go-ahead and put back; its files, entry, shortcuts and settings match what was recorded before.
+- `target/lame/libmp3lame.dll` was from before `5f61fac` and was built again first; the delivery and MP3 tests pass
+  with it. `build-installer.ps1` builds it only when it is missing.
+- Raw results: `docs/evidence/phase-08-update-005.json`.

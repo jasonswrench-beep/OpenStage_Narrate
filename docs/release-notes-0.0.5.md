@@ -54,6 +54,7 @@ These are off until you turn them on in a preset, and your recordings are never 
 **Installing**
 
 - An update now makes the Start menu and desktop shortcuts when both are missing.
+- Uninstalling keeps trying when Windows is still using a file, so the program file is no longer left behind.
 
 Everything 0.0.4 does is still here. The
 [user guide](https://github.com/jasonswrench-beep/OpenStage_Narrate/blob/main/docs/user-guide.md) describes every
