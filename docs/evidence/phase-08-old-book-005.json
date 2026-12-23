@@ -1,0 +1,67 @@
+{
+  "when": "2026-12-23T13:58:53.054Z",
+  "oldVersion": "0.0.4",
+  "newVersion": "0.0.5",
+  "results": [
+    {
+      "name": "0.0.4: opens the book, takes a note and masters every section",
+      "ok": true,
+      "detail": "Opening Credits: current, Chapter One: current, Chapter Two: current, Closing Credits: current, Retail Sample: current"
+    },
+    {
+      "name": "0.0.4: closes",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "0.0.5: opens it with nothing replayed, recovered or missing",
+      "ok": true,
+      "detail": "{\"replayed\":0,\"discarded_partial_line\":false,\"missing\":[],\"leftover_temp\":false,\"recovered_takes\":[],\"not_saved\":null}"
+    },
+    {
+      "name": "0.0.5: every master made in 0.0.4 is still current",
+      "ok": true,
+      "detail": "Opening Credits: current, Chapter One: current, Chapter Two: current, Closing Credits: current, Retail Sample: current"
+    },
+    {
+      "name": "0.0.5: the MP3 encoder is found",
+      "ok": true,
+      "detail": "{\"found\":true,\"version\":\"3.100\",\"problem\":null}"
+    },
+    {
+      "name": "0.0.5: closes",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "0.0.5: nothing in the book was lost or changed",
+      "ok": true,
+      "detail": "format 5 to 10; new fields: copyright"
+    },
+    {
+      "name": "0.0.5: the book is saved in a newer format",
+      "ok": true,
+      "detail": "5 to 10"
+    },
+    {
+      "name": "0.0.5: every take, master and manuscript is byte for byte as it was",
+      "ok": true,
+      "detail": "12 files"
+    },
+    {
+      "name": "0.0.4: refuses the updated book in words",
+      "ok": true,
+      "detail": "this project was saved by a newer version of the program (schema 10); this one reads up to 5"
+    },
+    {
+      "name": "0.0.4: closes",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "0.0.4: left the updated book as it was",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}

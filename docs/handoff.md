@@ -5,6 +5,15 @@ session can resume. What was done, and how it was checked, is in `docs/phase-NN-
 do are in `TESTING-TODO.md`. The last work commit is the booth's accessibility checks (2026-12-06; see "Last verified
 task"); the tree is clean and `RUN TESTS.bat` passed before it.
 
+## 2026-12-23: 0.0.5 is prepared, not tagged
+
+Version, user guide, README and draft release notes (`docs/release-notes-0.0.5.md`) are done and every automated check
+passes (`docs/phase-08-evidence.md`, the same date). What is left, in order, each on the owner's word: tag `v0.0.5`;
+build the installer from it and test the update from 0.0.4 (the owner's installed 0.0.4 is in the way of
+`drive-update.mjs`); push the tag, which makes GitHub sign the Mac build and add it to a draft release; the owner signs
+the Windows setup with the .bat; fill in the notes; publish; update the Hub catalog. A short chapter recorded by the
+owner in the booth is best done before publishing.
+
 ## 2026-12-07: done today, and what waits on the owner
 
 Done:

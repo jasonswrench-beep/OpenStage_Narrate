@@ -526,7 +526,7 @@ dependencies = [
 
 [[package]]
 name = "narrate-core"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "libc",
  "libloading",
@@ -543,7 +543,7 @@ dependencies = [
 
 [[package]]
 name = "narrate-prototype"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "cpal",
  "mp3lame-encoder",

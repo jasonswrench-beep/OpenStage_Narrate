@@ -21,6 +21,17 @@ the Apache License 2.0.
 
 ## Where this stands
 
+**Released: 0.0.4, for Windows and for Macs with Apple silicon**, on the
+[releases page](https://github.com/jasonswrench-beep/OpenStage_Narrate/releases). An early release for trying the
+program, not yet for a book you depend on. The phases below say what is built and what a person has still to try.
+
+**Phase 07b built: repair and clean-up.** Noise and mains-hum reduction learned from the room tone, equalisation, a
+spectrogram, and finding and repairing mouth clicks, plosives and loud breaths, each repair heard before it is kept.
+Measured on real narration; not yet judged by a second listener. In the version after 0.0.4.
+
+**Phase 07 built: mastering and the ACX package.** Chapter masters, the MP3s, the credits, sample and cover, and a check
+of every file as it was written. Not yet put through ACX's own upload.
+
 **Phase 06 under way: proofing and pickups.** The engine keeps each problem a listener hears tied to its passage
 and its recording, so it stays found through edits; follows it from open to recorded, placed and verified, or
 accepted as read with a reason; writes a pickup packet (CSV, a readable list and clips); and records chapter and book
@@ -49,18 +60,17 @@ line.
 
 **Phase 02 built: the ACX checker preview.** The window checks finished WAV and MP3 files against ACX's published
 requirements. Add files or a folder (or drop them), check each file on its own or as one book with roles and order,
-read and listen to the findings, and save a PDF or JSON report. It has not been released yet: the comparison with
-ACX Audio Lab, the clean-install test and the signed installer are still to do.
+read and listen to the findings, and save a PDF or JSON report. The comparison with ACX Audio Lab and the
+clean-install test are still to do.
 
 | Part | What it is | State |
 |---|---|---|
 | `core/` | The engine (Rust): reading WAV and MP3 by their contents, one-pass measurement, room tone, spacing, the versioned ACX profile, file and book rules, text and tagged PDF reports, and playback ranges. `narrate-check` is its command line | Tested, including golden files at every ACX limit |
-| `app/` | The window (Tauri, TypeScript): the checker preview | Built and driven on Windows by automated scripts; not yet used by a person |
+| `app/` | The window (Tauri, TypeScript): the book and the checker | Built and driven on Windows by automated scripts; not yet used by a person |
 | `prototype/` | Phase 00's prototypes, the MP3 golden tests, and the Audio Lab comparison set | Not shipped |
 | `docs/` | [quick-start.md](docs/quick-start.md) (manuscript to ACX files, step by step), [user-guide.md](docs/user-guide.md) (the whole program), [checker-preview.md](docs/checker-preview.md) (how to use it, and its limits), [backup-and-recovery.md](docs/backup-and-recovery.md) (keeping a book safe), [acx-upload.md](docs/acx-upload.md) (handing the package to ACX), [checks.md](docs/checks.md), [measurement.md](docs/measurement.md), decisions, and each phase's evidence | |
 
-What the checks have **not** met yet: real narration (every test file is generated) and ACX Audio Lab's readings of
-the same files. [docs/phase-02-evidence.md](docs/phase-02-evidence.md) has the detail.
+What the checks have **not** met yet: ACX Audio Lab's readings of the same files. [docs/phase-02-evidence.md](docs/phase-02-evidence.md) has the detail.
 
 ## Using it
 

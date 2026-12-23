@@ -6,7 +6,7 @@ without losing the rest, listen through and log what needs recording again, and 
 checked as it was actually written. It runs on your own computer, needs no account and no internet, and keeps
 everything in one folder per book.
 
-This guide follows the program as it is today, version 0.0.3. Where something is not built yet, or has not been tried
+This guide follows the program as it is today, version 0.0.5. Where something is not built yet, or has not been tried
 yet, it says so; the list is at the end. For a short first walk through, read [the quick start](quick-start.md).
 
 ## Contents
@@ -56,18 +56,21 @@ yet, it says so; the list is at the end. For a short first walk through, read [t
 
 ## Installing and opening it
 
-Run `OpenStage-Narrate-0.0.3-Setup.exe`. It installs for you alone, with no administrator password, and brings
+On Windows, run `OpenStage-Narrate-0.0.5-Setup.exe`. It installs for you alone, with no administrator password, and brings
 Microsoft's web view if the computer does not have it. The setup and every program in it are signed by Jason Wrench.
 To check the signature: right-click the file, Properties, Digital Signatures.
 
 Open **OpenStage Narrate** from the Start menu or the desktop.
 
-Guides are installed with the program, as web pages in its folder (`%LOCALAPPDATA%\OpenStage Narrate`): **Keeping a
-book safe** and **Handing the book to ACX**, and in versions after 0.0.3 also this guide and the quick start. After
-0.0.3, the **Guides** button at the right of the navy bar lists them, on either tab, and opens each one in your web
-browser. In 0.0.3, open them from that folder.
+On a Mac with Apple silicon, open the disk image, drag **OpenStage Narrate** onto **Applications**, and open it from
+there. The Mac version has the same features; where this guide says Ctrl, press Cmd.
 
-To update, run the newer setup: your books and settings stay where they are. To remove the program, use Settings,
+Four guides are installed with the program: this one, the quick start, **Keeping a book safe** and **Handing the book
+to ACX**. The **Guides** button at the right of the navy bar lists them, on either tab, and opens each one in your web
+browser.
+
+To update, run the newer setup: your books and settings stay where they are. Back up your books first: version 0.0.5
+changes a book's format when it opens it, and 0.0.4 and earlier then refuse that book. To remove the program, use Settings,
 Apps, Installed apps. Your books are not removed.
 
 ## The window
@@ -736,16 +739,20 @@ Not built, and not in this version:
 - Destinations other than ACX.
 - More than one narrator in a book.
 - Importing a PDF manuscript; spectral repair.
-- A Mac version of this release.
-- A Settings screen. (A link from the window to the guides, the **Guides** button, comes after 0.0.3.)
+- A version for Macs with Intel processors.
+- A Settings screen.
 
 Built and tested by the program's own tests with generated audio, but **not yet tried by a person**:
 
 - Recording with real microphones and audio interfaces, monitoring, a foot pedal, and room tone in a real room.
 - Punch and roll and pickups on a real reading, and proof-listening by a second listener.
-- A real voice from recording through mastering to the package, and a cover through ACX's own upload.
+- A book recorded in the booth with a real voice and taken through to the package, and a cover through ACX's own upload.
 - The program's measurements, checked against files ACX has accepted.
 - Windows 10, a clean install on a standard account, a screen reader, high contrast and large Windows text sizes, and
   an unplugged real microphone.
+
+The noise and hum reduction, and the click, plosive and breath repairs, have been measured on real narration. One
+listener compared some of them and heard no change to the voice; no second listener has judged them yet. Listen to each
+repair before you keep it.
 
 The installer and updating over an earlier version have been tested on Windows 11.

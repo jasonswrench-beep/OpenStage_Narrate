@@ -246,8 +246,13 @@ try {
   await until(`!!document.querySelector(".proof .proof-queue, .proof table, .proof ul") || /Proof-listening:/.test(document.body.innerText)`, 20000);
   await screen("proof");
   await click("Close proof-listening");
+  // With a cover that fails (2000 by 3000 pixels), so its lines and Leave the cover out are on the screen too.
+  const cover = join(outDir, "not-square.jpg");
+  writeFileSync(cover, Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1, 2, 1, 0x01, 0x2c, 0x01, 0x2c, 0, 0, 0xff, 0xc0, 0x00, 0x11, 8, 0x0b, 0xb8, 2000 >> 8, 2000 & 0xff, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
+  await inv("dev_deliver_cover_path", { path: cover });
   await click("Master and deliver");
   await until(`!!document.getElementById("dl-sections")`, 60000);
+  check("deliver: a failing cover and Leave the cover out are on the screen", await ev(`document.body.innerText.includes("is not square") && [...document.querySelectorAll("button")].some(b => b.textContent.trim() === "Leave the cover out" && b.offsetParent !== null)`));
   await screen("deliver");
   await click("Close delivery");
   await focusReturn("the book details", "Book details", "Hide book details", "details");

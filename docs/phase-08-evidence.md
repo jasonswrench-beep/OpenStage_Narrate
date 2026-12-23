@@ -770,3 +770,27 @@ the program itself). The same computer as on 4 December, with the real-time hour
 Checks: the engine and prototype tests, the window's Rust and TypeScript tests and the type check pass;
 `drive-clicks.mjs` 28 of 28. The limit on suggestions was then made (the same
 notes). **Next unblocked task:** none left in 8.02 without the owner.
+
+## 2026-12-23: 0.0.5 prepared (8.06, 8.07)
+
+**State: verified in a test on Windows 11 with generated audio. Not tagged, no installer built, not signed, not
+published.** An installer is built only from a tagged commit, so its tests wait for the tag.
+
+- The version is 0.0.5 in every file that carries it. The user guide and README follow it, and
+  `docs/release-notes-0.0.5.md` is the draft of the release notes, with what must be filled in marked.
+- On the 0.0.5 working tree: engine and prototypes 228 passed, 0 failed (3 timing tests ignored as always); window Rust
+  11; the page's tests and the type check pass. `npx tauri build --no-bundle` builds.
+- GitHub's Windows and Mac runs both passed on `cd73b44`, the commit before this work. The two Mac runs before it are
+  shown as failed because GitHub had no Mac to give them; no test ran in them.
+- **A book from 0.0.4** (`tools/dev/drive-old-book.mjs`, new; 12 of 12): made by 0.0.4's own code and mastered in the
+  0.0.4 program, then opened in the 0.0.5 release program. Its format goes from 5 to 10. Nothing in it was lost, its
+  masters are still current, and every take, master and manuscript is byte for byte as it was. 0.0.4 then refuses the
+  book in words and leaves it alone. Raw results: `docs/evidence/phase-08-old-book-005.json`.
+  - The first run failed on one stored peak whose last digit had moved (4e-15 dB): reading a decimal back can do that
+    (`serde_json` without `float_roundtrip`), and nothing compares those values. The script now allows it.
+- **Accessibility** (`drive-a11y.mjs`, without the booth; 61 of 61). The delivery panel is now measured with a failing
+  cover on it, so **Leave the cover out** is covered.
+- **Not done:** the installer and the update from 0.0.4. `drive-update.mjs` refuses to run while Narrate is installed,
+  and the owner has 0.0.4 installed on this computer. The booth's accessibility run needs the owner's go-ahead.
+
+**Next:** commit, tag `v0.0.5` on the owner's word, build the installer from the tag, and test the update.
